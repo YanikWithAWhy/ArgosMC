@@ -1,0 +1,32 @@
+# Core and PostgreSQL. Copy .env.example to .env first and build the jar: ./gradlew :argos-core:bootJar
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: argos
+      POSTGRES_USER: argos
+      POSTGRES_PASSWORD: ${ARGOS_DB_PASSWORD:?set ARGOS_DB_PASSWORD in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U argos -d argos"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  core:
+    build: ../argos-core
+    restart: unless-stopped
+    environment:
+      ARGOS_DB_URL: jdbc:postgresql://postgres:5432/argos
+      ARGOS_DB_USER: argos
+      ARGOS_DB_PASSWORD: ${ARGOS_DB_PASSWORD}
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres-data:

@@ -1,0 +1,36 @@
+# Gradle
+.gradle/
+.kotlin/
+build/
+
+# Local test network, created from dev/ by the run tasks
+run/
+
+# IntelliJ IDEA
+.idea/
+*.iml
+*.ipr
+*.iws
+out/
+
+# Eclipse
+.classpath
+.project
+.settings/
+bin/
+
+# VS Code
+.vscode/
+
+# Operating systems
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs and JVM crash files
+*.log
+hs_err_pid*.log
+replay_pid*.log
+
+# Secrets (deploy/.env.example stays tracked)
+.env

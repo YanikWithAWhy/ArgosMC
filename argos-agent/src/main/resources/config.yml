@@ -1,0 +1,6 @@
+# Connection to the Argos Core.
+core:
+  # WebSocket address of the Core, e.g. wss://argos.example.com/agent
+  url: "ws://localhost:8080/agent"
+  # Token of this server. Create one with the Core's --add-server option (later in the Console).
+  token: ""

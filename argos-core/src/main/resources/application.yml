@@ -1,0 +1,17 @@
+spring:
+  application:
+    name: argos-core
+  main:
+    banner-mode: off
+  datasource:
+    url: ${ARGOS_DB_URL:jdbc:postgresql://localhost:5432/argos}
+    username: ${ARGOS_DB_USER:argos}
+    password: ${ARGOS_DB_PASSWORD:argos}
+
+server:
+  port: ${ARGOS_PORT:8080}
+
+argos:
+  core:
+    # Servers whose token is set here instead of being created with --add-server. Development only.
+    bootstrap-servers: []

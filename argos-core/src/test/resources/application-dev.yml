@@ -1,0 +1,12 @@
+argos:
+  core:
+    bootstrap-servers:
+      - name: proxy
+        role: GATEWAY
+        token: dev-token-proxy
+      - name: lobby
+        role: AGENT
+        token: dev-token-lobby
+      - name: survival
+        role: AGENT
+        token: dev-token-survival

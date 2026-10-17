@@ -1,0 +1,4 @@
+name: Argos
+version: '${version}'
+main: dev.argos.gateway.bungee.ArgosBungeePlugin
+description: Reports, anticheat and punishments for Spigot and Paper networks
