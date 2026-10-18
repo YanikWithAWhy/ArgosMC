@@ -6,6 +6,13 @@ build/
 # Local test network, created from dev/ by the run tasks
 run/
 
+# Secrets: the Core's IP hash key (created in data/ of the directory the Core starts in) and environment files.
+# Back the key up instead of committing it; deploy/.env.example stays tracked.
+/data/
+/argos-core/data/
+*.key
+.env
+
 # IntelliJ IDEA
 .idea/
 *.iml
@@ -19,8 +26,16 @@ out/
 .settings/
 bin/
 
-# VS Code
+# VS Code, Fleet
 .vscode/
+.fleet/
+
+# Editor leftovers
+*.swp
+*~
+
+# Claude Code, personal settings only
+.claude/settings.local.json
 
 # Operating systems
 .DS_Store
@@ -31,6 +46,3 @@ desktop.ini
 *.log
 hs_err_pid*.log
 replay_pid*.log
-
-# Secrets (deploy/.env.example stays tracked)
-.env

@@ -8,15 +8,17 @@ import com.velocitypowered.api.plugin.Plugin;
 import com.velocitypowered.api.plugin.annotation.DataDirectory;
 import com.velocitypowered.api.proxy.ProxyServer;
 import com.velocitypowered.api.util.ProxyVersion;
-import dev.argos.common.CoreClient;
-import dev.argos.common.CoreConnectionConfig;
 import dev.argos.gateway.GatewayConfig;
-import dev.argos.gateway.GatewayEvents;
+import dev.argos.gateway.GatewayPlatform;
+import dev.argos.gateway.GatewayRuntime;
 import dev.argos.protocol.Hello;
 import dev.argos.protocol.ProtocolVersion;
 import dev.argos.protocol.ServerRole;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.UUID;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.slf4j.Logger;
 
 @Plugin(
@@ -24,12 +26,12 @@ import org.slf4j.Logger;
         name = "Argos",
         version = BuildInfo.VERSION,
         description = "Reports, anticheat and punishments for Spigot and Paper networks")
-public final class ArgosVelocityPlugin {
+public final class ArgosVelocityPlugin implements GatewayPlatform {
 
     private final ProxyServer proxy;
     private final Logger logger;
     private final Path dataDirectory;
-    private CoreClient client;
+    private GatewayRuntime runtime;
 
     @Inject
     public ArgosVelocityPlugin(ProxyServer proxy, Logger logger, @DataDirectory Path dataDirectory) {
@@ -40,9 +42,9 @@ public final class ArgosVelocityPlugin {
 
     @Subscribe
     public void onProxyInitialize(ProxyInitializeEvent event) {
-        CoreConnectionConfig connection;
+        GatewayConfig config;
         try {
-            connection = GatewayConfig.load(dataDirectory);
+            config = GatewayConfig.load(dataDirectory);
         } catch (IOException e) {
             logger.error("Could not read {}", dataDirectory.resolve(GatewayConfig.FILE_NAME), e);
             return;
@@ -53,19 +55,33 @@ public final class ArgosVelocityPlugin {
         }
 
         ProxyVersion version = proxy.getVersion();
-        Hello hello = new Hello(ProtocolVersion.CURRENT, ServerRole.GATEWAY, version.getName(), version.getVersion(),
-                BuildInfo.VERSION);
-        client = new CoreClient(connection, hello, new Slf4jLogger(logger));
-        client.start();
-        client.send(GatewayEvents.proxyStart(version.getName(), version.getVersion()));
-        proxy.getEventManager().register(this, new PlayerListener(client));
+        Hello hello = new Hello(ProtocolVersion.CURRENT, ServerRole.GATEWAY, false, version.getName(),
+                version.getVersion(), BuildInfo.VERSION);
+        runtime = new GatewayRuntime(dataDirectory, config, hello, new Slf4jLogger(logger), this);
+        runtime.start(version.getName(), version.getVersion());
+        proxy.getEventManager().register(this, new PlayerListener(runtime));
     }
 
     @Subscribe
     public void onProxyShutdown(ProxyShutdownEvent event) {
-        if (client != null) {
-            client.close();
-            client = null;
+        if (runtime != null) {
+            runtime.close();
+            runtime = null;
         }
+    }
+
+    @Override
+    public void kick(UUID playerId, String message) {
+        proxy.getPlayer(playerId).ifPresent(player -> player.disconnect(component(message)));
+    }
+
+    @Override
+    public void connect(UUID playerId, String server) {
+        proxy.getPlayer(playerId).ifPresent(player -> proxy.getServer(server)
+                .ifPresent(target -> player.createConnectionRequest(target).fireAndForget()));
+    }
+
+    static Component component(String legacyText) {
+        return LegacyComponentSerializer.legacySection().deserialize(legacyText);
     }
 }

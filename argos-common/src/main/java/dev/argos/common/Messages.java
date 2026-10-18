@@ -1,0 +1,114 @@
+package dev.argos.common;
+
+import dev.argos.protocol.PunishmentType;
+import dev.argos.protocol.rpc.PunishmentInfo;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.Reader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.text.MessageFormat;
+import java.time.Duration;
+import java.util.Locale;
+import java.util.Properties;
+import java.util.concurrent.CompletionException;
+import java.util.regex.Pattern;
+
+/**
+ * Texts shown in the game. English by default; a {@code messages.properties} in the plugin folder overrides
+ * single keys, which is how translations will plug in. {@code &} starts a colour code.
+ */
+public final class Messages {
+
+    public static final String FILE_NAME = "messages.properties";
+    private static final String DEFAULTS = "/argos-messages.properties";
+    private static final Pattern COLOR_CODE = Pattern.compile("&([0-9a-fk-orA-FK-OR])");
+
+    private final Properties texts;
+
+    private Messages(Properties texts) {
+        this.texts = texts;
+    }
+
+    public static Messages load(Path dataDirectory, ArgosLogger logger) {
+        Properties texts = new Properties();
+        try (InputStream defaults = Messages.class.getResourceAsStream(DEFAULTS)) {
+            if (defaults == null) {
+                throw new IllegalStateException(DEFAULTS + " is missing from the plugin jar");
+            }
+            texts.load(new InputStreamReader(defaults, StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            throw new IllegalStateException("Could not read " + DEFAULTS, e);
+        }
+        Path overrides = dataDirectory == null ? null : dataDirectory.resolve(FILE_NAME);
+        if (overrides != null && Files.exists(overrides)) {
+            Properties custom = new Properties();
+            try (Reader reader = Files.newBufferedReader(overrides, StandardCharsets.UTF_8)) {
+                custom.load(reader);
+                texts.putAll(custom);
+            } catch (IOException e) {
+                logger.warn("Ignoring " + overrides + ": " + e.getMessage());
+            }
+        }
+        return new Messages(texts);
+    }
+
+    /** Pass strings, not numbers, as arguments; numbers would be formatted with grouping separators. */
+    public String get(String key, Object... args) {
+        String pattern = texts.getProperty(key);
+        if (pattern == null) {
+            return key;
+        }
+        String text = args.length == 0 ? pattern : new MessageFormat(pattern, Locale.ROOT).format(args);
+        return COLOR_CODE.matcher(text).replaceAll("§$1");
+    }
+
+    public boolean has(String key) {
+        return texts.containsKey(key);
+    }
+
+    /** The message for a failed request: a translation of the error code, else the Core's English text. */
+    public String error(Throwable failure) {
+        Throwable cause = failure instanceof CompletionException && failure.getCause() != null ? failure.getCause() : failure;
+        if (cause instanceof CoreRequestException request) {
+            String key = "error." + request.code();
+            return has(key) ? get(key, request.getMessage()) : get("error.generic", request.getMessage());
+        }
+        return get("error.generic", String.valueOf(cause.getMessage()));
+    }
+
+    /** What a player sees when a ban keeps them out. */
+    public String denial(PunishmentInfo punishment) {
+        if (punishment.type() == PunishmentType.SECURITY_BAN) {
+            return get("login.security-ban", caseNumber(punishment), String.valueOf(punishment.id()));
+        }
+        return get("login.banned", reasons(punishment), expiry(punishment), String.valueOf(punishment.id()));
+    }
+
+    public String reasons(PunishmentInfo punishment) {
+        return punishment.reasons().isEmpty() ? "-" : String.join(", ", punishment.reasons());
+    }
+
+    /** {@code permanent}, or the date and how long is left. */
+    public String expiry(PunishmentInfo punishment) {
+        if (punishment.endsAt() == null) {
+            return get(punishment.type() == PunishmentType.SECURITY_BAN ? "time.until-review" : "time.permanent");
+        }
+        long left = punishment.endsAt() - System.currentTimeMillis();
+        return get("time.until", TimeFormat.dateTime(punishment.endsAt()), TimeFormat.duration(Duration.ofMillis(left)));
+    }
+
+    /** How long a punishment lasts in total, for confirmations. */
+    public String length(PunishmentInfo punishment) {
+        if (punishment.endsAt() == null) {
+            return get(punishment.type() == PunishmentType.SECURITY_BAN ? "time.until-review" : "time.permanent");
+        }
+        return TimeFormat.duration(Duration.ofMillis(punishment.endsAt() - punishment.startsAt()));
+    }
+
+    private static String caseNumber(PunishmentInfo punishment) {
+        return punishment.caseId() == null ? "-" : String.valueOf(punishment.caseId());
+    }
+}

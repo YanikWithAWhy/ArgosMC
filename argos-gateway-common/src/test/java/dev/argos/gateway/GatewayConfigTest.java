@@ -1,10 +1,10 @@
 package dev.argos.gateway;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.argos.common.CoreConnectionConfig;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
@@ -27,11 +27,20 @@ class GatewayConfigTest {
     @Test
     void readsConfiguredValues() throws Exception {
         Files.writeString(dataDirectory.resolve(GatewayConfig.FILE_NAME),
-                "core.url=wss://argos.example.com/agent\ncore.token=abc\n");
+                "core.url=wss://argos.example.com/agent\ncore.token=abc\nlogin.allow-when-core-unknown=false\n");
 
-        CoreConnectionConfig config = GatewayConfig.load(dataDirectory);
+        GatewayConfig config = GatewayConfig.load(dataDirectory);
 
-        assertEquals("argos.example.com", config.uri().getHost());
-        assertEquals("abc", config.token());
+        assertEquals("argos.example.com", config.connection().uri().getHost());
+        assertEquals("abc", config.connection().token());
+        assertFalse(config.allowWhenCoreUnknown());
+    }
+
+    @Test
+    void letsPlayersInByDefault() throws Exception {
+        Files.writeString(dataDirectory.resolve(GatewayConfig.FILE_NAME),
+                "core.url=ws://localhost:8080/agent\ncore.token=abc\n");
+
+        assertTrue(GatewayConfig.load(dataDirectory).allowWhenCoreUnknown());
     }
 }

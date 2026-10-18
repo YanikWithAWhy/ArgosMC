@@ -4,3 +4,20 @@ core:
   url: "ws://localhost:8080/agent"
   # Token of this server. Create one with the Core's --add-server option (later in the Console).
   token: ""
+
+# true on a single server without proxy. The Agent then also turns banned players away at login.
+standalone: false
+
+# Standalone only: let players in while no punishments are known yet, e.g. on the very first start with the
+# Core unreachable. Once the server has talked to the Core, it keeps a copy and checks against that.
+allow-when-core-unknown: true
+
+reports:
+  # Seconds a player has to wait between two reports.
+  cooldown-seconds: 60
+
+# Commands never sent to the Core, because they contain passwords.
+hidden-commands: [login, l, log, register, reg, changepassword, changepw, cp, unregister, 2fa, totp]
+
+# Commands a muted player cannot use.
+muted-commands: [msg, tell, w, whisper, m, t, me, r, reply, mail, say]

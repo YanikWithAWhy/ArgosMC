@@ -24,9 +24,13 @@ services:
       ARGOS_DB_PASSWORD: ${ARGOS_DB_PASSWORD}
     ports:
       - "8080:8080"
+    volumes:
+      # IP hash key. Back it up apart from the database: without it, stored IP hashes no longer match.
+      - core-data:/app/data
     depends_on:
       postgres:
         condition: service_healthy
 
 volumes:
   postgres-data:
+  core-data:

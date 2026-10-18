@@ -3,3 +3,38 @@ version: '${version}'
 main: dev.argos.agent.ArgosAgentPlugin
 api-version: '1.21'
 description: Reports, anticheat and punishments for Spigot and Paper networks
+softdepend: [floodgate]
+
+commands:
+  report:
+    description: Report a player to the staff
+    usage: /report <player>
+  punish:
+    description: Punish a player for reasons from the catalogue
+    permission: argos.staff
+  securityban:
+    description: Lock an account until its case is reviewed
+    aliases: [sban]
+    permission: argos.staff
+  kick:
+    description: Kick a player
+    permission: argos.staff
+  mute:
+    description: Mute a player for up to an hour
+    permission: argos.staff
+  unpunish:
+    description: Revoke a punishment
+    permission: argos.staff
+  history:
+    description: Show the punishments of a player
+    permission: argos.staff
+  argos:
+    description: Argos status and staff tools
+    permission: argos.staff
+
+permissions:
+  argos.staff:
+    description: >-
+      Shows the staff commands. Argos grants it itself to everyone with a staff role in the Core. Giving it out
+      with a permission plugin grants nothing: the Core checks every action against its own roles.
+    default: false

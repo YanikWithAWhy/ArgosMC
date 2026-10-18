@@ -1,4 +1,4 @@
-package dev.argos.core.ingest;
+package dev.argos.core.connections;
 
 import dev.argos.core.servers.RegisteredServer;
 import dev.argos.core.servers.ServerRegistry;

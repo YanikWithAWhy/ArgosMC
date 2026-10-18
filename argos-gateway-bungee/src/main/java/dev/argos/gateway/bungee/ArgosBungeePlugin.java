@@ -1,28 +1,31 @@
 package dev.argos.gateway.bungee;
 
-import dev.argos.common.CoreClient;
-import dev.argos.common.CoreConnectionConfig;
 import dev.argos.common.JulLogger;
 import dev.argos.gateway.GatewayConfig;
-import dev.argos.gateway.GatewayEvents;
+import dev.argos.gateway.GatewayPlatform;
+import dev.argos.gateway.GatewayRuntime;
 import dev.argos.protocol.Hello;
 import dev.argos.protocol.ProtocolVersion;
 import dev.argos.protocol.ServerRole;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.UUID;
 import java.util.logging.Level;
+import net.md_5.bungee.api.chat.TextComponent;
+import net.md_5.bungee.api.config.ServerInfo;
+import net.md_5.bungee.api.connection.ProxiedPlayer;
 import net.md_5.bungee.api.plugin.Plugin;
 
-public final class ArgosBungeePlugin extends Plugin {
+public final class ArgosBungeePlugin extends Plugin implements GatewayPlatform {
 
-    private CoreClient client;
+    private GatewayRuntime runtime;
 
     @Override
     public void onEnable() {
         Path dataDirectory = getDataFolder().toPath();
-        CoreConnectionConfig connection;
+        GatewayConfig config;
         try {
-            connection = GatewayConfig.load(dataDirectory);
+            config = GatewayConfig.load(dataDirectory);
         } catch (IOException e) {
             getLogger().log(Level.SEVERE, "Could not read " + dataDirectory.resolve(GatewayConfig.FILE_NAME), e);
             return;
@@ -34,19 +37,35 @@ public final class ArgosBungeePlugin extends Plugin {
 
         String platform = getProxy().getName();
         String version = getProxy().getVersion();
-        Hello hello = new Hello(ProtocolVersion.CURRENT, ServerRole.GATEWAY, platform, version,
+        Hello hello = new Hello(ProtocolVersion.CURRENT, ServerRole.GATEWAY, false, platform, version,
                 getDescription().getVersion());
-        client = new CoreClient(connection, hello, new JulLogger(getLogger()));
-        client.start();
-        client.send(GatewayEvents.proxyStart(platform, version));
-        getProxy().getPluginManager().registerListener(this, new PlayerListener(client));
+        runtime = new GatewayRuntime(dataDirectory, config, hello, new JulLogger(getLogger()), this);
+        runtime.start(platform, version);
+        getProxy().getPluginManager().registerListener(this, new PlayerListener(runtime));
     }
 
     @Override
     public void onDisable() {
-        if (client != null) {
-            client.close();
-            client = null;
+        if (runtime != null) {
+            runtime.close();
+            runtime = null;
+        }
+    }
+
+    @Override
+    public void kick(UUID playerId, String message) {
+        ProxiedPlayer player = getProxy().getPlayer(playerId);
+        if (player != null) {
+            player.disconnect(TextComponent.fromLegacy(message));
+        }
+    }
+
+    @Override
+    public void connect(UUID playerId, String server) {
+        ProxiedPlayer player = getProxy().getPlayer(playerId);
+        ServerInfo target = getProxy().getServerInfo(server);
+        if (player != null && target != null) {
+            player.connect(target);
         }
     }
 }

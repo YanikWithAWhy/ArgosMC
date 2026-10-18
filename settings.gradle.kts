@@ -19,6 +19,9 @@ dependencyResolutionManagement {
         maven("https://repo.papermc.io/repository/maven-public/") {
             name = "papermc"
         }
+        maven("https://repo.opencollab.dev/main/") {
+            name = "opencollab"
+        }
     }
 }
 

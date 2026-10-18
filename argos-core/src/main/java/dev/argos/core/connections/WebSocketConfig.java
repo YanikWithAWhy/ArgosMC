@@ -1,4 +1,4 @@
-package dev.argos.core.ingest;
+package dev.argos.core.connections;
 
 import java.time.Duration;
 import org.springframework.context.annotation.Bean;

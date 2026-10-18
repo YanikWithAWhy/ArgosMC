@@ -1,12 +1,36 @@
 package dev.argos.core;
 
+import static org.junit.jupiter.api.Assertions.fail;
+
+import dev.argos.common.CoreClient;
+import dev.argos.common.CoreConnectionConfig;
+import dev.argos.core.players.PlayerDirectory;
+import dev.argos.core.staff.StaffDirectory;
+import dev.argos.protocol.Hello;
+import dev.argos.protocol.ProtocolVersion;
+import dev.argos.protocol.ServerRole;
+import dev.argos.protocol.StaffRole;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.function.BooleanSupplier;
+import org.junit.jupiter.api.AfterEach;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
 
-/** Base for tests that need the running Core. All subclasses share one application context. */
+/**
+ * Base for tests against the running Core, with real WebSocket clients. All subclasses share one application
+ * context and one database, so tests use fresh player ids and names.
+ */
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
+                "argos.core.ip-hash-key-file=build/test-data/ip-hash.key",
                 "argos.core.bootstrap-servers[0].name=test-lobby",
                 "argos.core.bootstrap-servers[0].role=AGENT",
                 "argos.core.bootstrap-servers[0].token=test-token-lobby",
@@ -19,4 +43,68 @@ public abstract class CoreIntegrationTest {
 
     protected static final String AGENT_TOKEN = "test-token-lobby";
     protected static final String GATEWAY_TOKEN = "test-token-proxy";
+
+    @Value("${local.server.port}")
+    protected int port;
+
+    @Autowired
+    protected JdbcClient jdbc;
+
+    @Autowired
+    protected PlayerDirectory players;
+
+    @Autowired
+    protected StaffDirectory staff;
+
+    private final List<CoreClient> clients = new ArrayList<>();
+
+    @AfterEach
+    void closeClients() {
+        clients.forEach(CoreClient::close);
+        clients.clear();
+    }
+
+    /** A client that is not started yet, so listeners can be registered first. */
+    protected CoreClient client(String token, ServerRole role, RecordingLogger logger) {
+        CoreConnectionConfig config = CoreConnectionConfig.of("ws://localhost:" + port + "/agent", token);
+        String platform = role == ServerRole.AGENT ? "Paper" : "Velocity";
+        CoreClient client = new CoreClient(config, new Hello(ProtocolVersion.CURRENT, role, false, platform, "test",
+                "test"), logger, null);
+        clients.add(client);
+        return client;
+    }
+
+    protected CoreClient connected(String token, ServerRole role) throws InterruptedException {
+        CoreClient client = client(token, role, new RecordingLogger());
+        client.start();
+        awaitUntil(client::isConnected);
+        return client;
+    }
+
+    /** Creates a player who has "joined" the network. */
+    protected TestPlayer player(String prefix) {
+        UUID id = UUID.randomUUID();
+        String name = prefix + id.toString().substring(0, 8);
+        players.touch(id, name, Instant.now());
+        return new TestPlayer(id, name);
+    }
+
+    protected TestPlayer staffMember(StaffRole role) {
+        TestPlayer player = player(role.name().substring(0, 3));
+        staff.assign(player.id(), role);
+        return player;
+    }
+
+    protected static void awaitUntil(BooleanSupplier condition) throws InterruptedException {
+        long deadline = System.nanoTime() + Duration.ofSeconds(15).toNanos();
+        while (!condition.getAsBoolean()) {
+            if (System.nanoTime() > deadline) {
+                fail("Condition not met within 15 seconds");
+            }
+            Thread.sleep(50);
+        }
+    }
+
+    public record TestPlayer(UUID id, String name) {
+    }
 }

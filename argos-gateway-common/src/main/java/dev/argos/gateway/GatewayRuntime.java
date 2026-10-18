@@ -1,0 +1,98 @@
+package dev.argos.gateway;
+
+import com.google.gson.JsonObject;
+import dev.argos.common.ArgosLogger;
+import dev.argos.common.CoreClient;
+import dev.argos.common.Events;
+import dev.argos.common.LoginGuard;
+import dev.argos.common.Messages;
+import dev.argos.common.PunishmentCache;
+import dev.argos.protocol.EventTypes;
+import dev.argos.protocol.Hello;
+import dev.argos.protocol.rpc.ConnectPlayer;
+import dev.argos.protocol.rpc.KickPlayer;
+import dev.argos.protocol.rpc.Payloads;
+import dev.argos.protocol.rpc.Topics;
+import java.net.InetAddress;
+import java.nio.file.Path;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * Everything the Gateway does, independent of the proxy software: checks logins against the punishments, reports
+ * sessions to the Core and carries out kicks and moves the Core asks for.
+ */
+public final class GatewayRuntime implements AutoCloseable {
+
+    private final CoreClient client;
+    private final LoginGuard guard;
+    private final Messages messages;
+
+    public GatewayRuntime(Path dataDirectory, GatewayConfig config, Hello hello, ArgosLogger logger,
+            GatewayPlatform platform) {
+        this.messages = Messages.load(dataDirectory, logger);
+        this.client = new CoreClient(config.connection(), hello, logger, dataDirectory.resolve("event-buffer.json"));
+        PunishmentCache cache = new PunishmentCache(dataDirectory.resolve("punishments.json"), logger);
+        this.guard = new LoginGuard(cache, messages, config.allowWhenCoreUnknown());
+
+        cache.bind(client);
+        guard.bind(client);
+        // A new ban takes effect at once: the player, and for an IP ban everyone on that address, has to go.
+        cache.onAdded(punishment -> guard.playersToKick(punishment)
+                .forEach(playerId -> platform.kick(playerId, messages.denial(punishment))));
+        client.onPush(Topics.KICK_PLAYER, json -> {
+            KickPlayer kick = Payloads.fromJson(json, KickPlayer.class);
+            platform.kick(kick.playerId(), messages.get("kick.message", messages.reasons(kick.punishment())));
+        });
+        client.onPush(Topics.CONNECT_PLAYER, json -> {
+            ConnectPlayer connect = Payloads.fromJson(json, ConnectPlayer.class);
+            platform.connect(connect.playerId(), connect.server());
+        });
+    }
+
+    public void start(String platformName, String platformVersion) {
+        client.start();
+        JsonObject data = new JsonObject();
+        data.addProperty("platform", platformName);
+        data.addProperty("version", platformVersion);
+        client.send(Events.server(EventTypes.SERVER_START, data));
+    }
+
+    /** @return the message to turn the player away with, or empty to let them in */
+    public Optional<String> checkLogin(UUID playerId, InetAddress address) {
+        return guard.check(playerId, address);
+    }
+
+    public void loggedIn(UUID playerId, String name, InetAddress address, int protocolVersion, String virtualHost) {
+        guard.loggedIn(playerId, address);
+        client.send(Events.player(EventTypes.SESSION_START, playerId, name,
+                guard.sessionData(playerId, address, protocolVersion, virtualHost)));
+    }
+
+    public void loggedOut(UUID playerId, String name) {
+        guard.loggedOut(playerId);
+        client.send(Events.player(EventTypes.SESSION_END, playerId, name, null));
+    }
+
+    /** @param from the server the player left, or {@code null} right after logging in */
+    public void switched(UUID playerId, String name, String from, String to) {
+        JsonObject data = new JsonObject();
+        if (from != null) {
+            data.addProperty("from", from);
+        }
+        data.addProperty("to", to);
+        client.send(Events.player(EventTypes.SERVER_SWITCH, playerId, name, data));
+    }
+
+    /** Client details that arrive after login: brand, language, view distance and so on. */
+    public void clientInfo(UUID playerId, String name, JsonObject info) {
+        if (info.size() > 0) {
+            client.send(Events.player(EventTypes.CLIENT_INFO, playerId, name, info));
+        }
+    }
+
+    @Override
+    public void close() {
+        client.close();
+    }
+}

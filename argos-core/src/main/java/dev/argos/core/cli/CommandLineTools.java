@@ -1,0 +1,101 @@
+package dev.argos.core.cli;
+
+import dev.argos.core.players.KnownPlayer;
+import dev.argos.core.players.PlayerDirectory;
+import dev.argos.core.servers.ServerRegistry;
+import dev.argos.core.staff.StaffDirectory;
+import dev.argos.protocol.ServerRole;
+import dev.argos.protocol.StaffRole;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.boot.SpringApplication;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.stereotype.Component;
+
+/**
+ * Admin tasks from the command line, until the Console can do them. Each one runs and exits:
+ * <pre>
+ * java -jar argos-core.jar --add-server=lobby --role=agent
+ * java -jar argos-core.jar --set-role=Steve --role=moderator
+ * java -jar argos-core.jar --remove-role=Steve
+ * </pre>
+ */
+@Component
+public class CommandLineTools implements ApplicationRunner {
+
+    private static final String ADD_SERVER = "add-server";
+    private static final String SET_ROLE = "set-role";
+    private static final String REMOVE_ROLE = "remove-role";
+    private static final List<String> TOOLS = List.of(ADD_SERVER, SET_ROLE, REMOVE_ROLE);
+
+    private final ServerRegistry servers;
+    private final PlayerDirectory players;
+    private final StaffDirectory staff;
+    private final ConfigurableApplicationContext context;
+
+    CommandLineTools(ServerRegistry servers, PlayerDirectory players, StaffDirectory staff,
+            ConfigurableApplicationContext context) {
+        this.servers = servers;
+        this.players = players;
+        this.staff = staff;
+        this.context = context;
+    }
+
+    public static boolean isRequested(String[] args) {
+        return Arrays.stream(args).anyMatch(arg -> TOOLS.stream().anyMatch(tool -> arg.startsWith("--" + tool)));
+    }
+
+    @Override
+    public void run(ApplicationArguments args) {
+        if (args.containsOption(ADD_SERVER)) {
+            addServer(value(args, ADD_SERVER), args);
+        } else if (args.containsOption(SET_ROLE)) {
+            setRole(value(args, SET_ROLE), args);
+        } else if (args.containsOption(REMOVE_ROLE)) {
+            removeRole(value(args, REMOVE_ROLE));
+        } else {
+            return;
+        }
+        System.exit(SpringApplication.exit(context, () -> 0));
+    }
+
+    private void addServer(String name, ApplicationArguments args) {
+        ServerRole role = args.containsOption("role")
+                ? ServerRole.valueOf(value(args, "role").toUpperCase(Locale.ROOT))
+                : ServerRole.AGENT;
+        String token = servers.register(name, role);
+        System.out.println();
+        System.out.println("Registered " + role.name().toLowerCase(Locale.ROOT) + " '" + name
+                + "'. Put this token into its config, it is shown only once:");
+        System.out.println(token);
+    }
+
+    private void setRole(String playerName, ApplicationArguments args) {
+        StaffRole role = StaffRole.valueOf(value(args, "role").toUpperCase(Locale.ROOT).replace('-', '_'));
+        KnownPlayer player = player(playerName);
+        staff.assign(player.id(), role);
+        System.out.println(player.name() + " is now " + role + ". Servers pick this up within a minute.");
+    }
+
+    private void removeRole(String playerName) {
+        KnownPlayer player = player(playerName);
+        staff.revoke(player.id());
+        System.out.println(player.name() + " has no staff role any more.");
+    }
+
+    private KnownPlayer player(String name) {
+        return players.findByName(name).orElseThrow(() -> new IllegalArgumentException(
+                "Nobody called " + name + " has played on the network yet; they need to join once first"));
+    }
+
+    private static String value(ApplicationArguments args, String option) {
+        List<String> values = args.getOptionValues(option);
+        if (values == null || values.size() != 1 || values.getFirst().isBlank()) {
+            throw new IllegalArgumentException("--" + option + " needs exactly one value, e.g. --" + option + "=Steve");
+        }
+        return values.getFirst();
+    }
+}

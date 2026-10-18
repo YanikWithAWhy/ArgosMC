@@ -1,10 +1,10 @@
-package dev.argos.core.ingest;
+package dev.argos.core;
 
 import dev.argos.common.ArgosLogger;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-final class RecordingLogger implements ArgosLogger {
+public final class RecordingLogger implements ArgosLogger {
 
     private final List<String> warnings = new CopyOnWriteArrayList<>();
 
@@ -22,7 +22,7 @@ final class RecordingLogger implements ArgosLogger {
         warnings.add(message + ": " + error);
     }
 
-    boolean warned(String fragment) {
+    public boolean warned(String fragment) {
         return warnings.stream().anyMatch(warning -> warning.contains(fragment));
     }
 }

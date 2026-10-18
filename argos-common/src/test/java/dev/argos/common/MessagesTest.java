@@ -1,0 +1,62 @@
+package dev.argos.common;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.argos.protocol.PunishmentType;
+import dev.argos.protocol.rpc.ErrorCodes;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.UUID;
+import java.util.concurrent.CompletionException;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class MessagesTest {
+
+    @TempDir
+    Path directory;
+
+    @Test
+    void fillsArgumentsAndTranslatesColourCodes() {
+        Messages messages = Messages.load(directory, new PunishmentCacheTest.SilentLogger());
+
+        assertEquals("§aKicked §fSteve§a.", messages.get("command.kicked", "Steve"));
+    }
+
+    @Test
+    void fileInTheDataFolderOverridesSingleKeys() throws Exception {
+        Files.writeString(directory.resolve(Messages.FILE_NAME), "command.kicked=&a{0} wurde gekickt.\n");
+
+        Messages messages = Messages.load(directory, new PunishmentCacheTest.SilentLogger());
+
+        assertEquals("§aSteve wurde gekickt.", messages.get("command.kicked", "Steve"));
+        assertTrue(messages.get("command.players-only").contains("Only players"));
+    }
+
+    @Test
+    void securityBanMessageNamesTheCase() {
+        Messages messages = Messages.load(directory, new PunishmentCacheTest.SilentLogger());
+
+        String denial = messages.denial(PunishmentCacheTest.ban(9, PunishmentType.SECURITY_BAN, UUID.randomUUID(), null, null));
+
+        assertTrue(denial.contains("case #3"), denial);
+    }
+
+    @Test
+    void unknownErrorFallsBackToTheCoresText() {
+        Messages messages = Messages.load(directory, new PunishmentCacheTest.SilentLogger());
+
+        String text = messages.error(new CompletionException(new CoreRequestException(ErrorCodes.NO_PERMISSION, "Nope")));
+
+        assertEquals("§cNope", text);
+    }
+
+    @Test
+    void durationsUseTheTwoLargestUnits() {
+        assertEquals("29d 23h", TimeFormat.duration(Duration.ofDays(30).minusHours(1)));
+        assertEquals("5h 12m", TimeFormat.duration(Duration.ofMinutes(312)));
+        assertEquals("<1m", TimeFormat.duration(Duration.ofSeconds(20)));
+    }
+}

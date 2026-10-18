@@ -160,12 +160,15 @@ CREATE TABLE reports (
 CREATE INDEX reports_target_idx ON reports (target_uuid, created_at);
 
 -- The punishment catalogue: each reason escalates through its levels with every repeat offence.
+-- Senior-Admins will maintain it in the Console; V2 fills in a starting catalogue.
 CREATE TABLE punishment_reasons (
-    id     BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    code   TEXT    NOT NULL UNIQUE,          -- e.g. 'hacking'; the display name comes from the translations
-    kind   TEXT    NOT NULL CHECK (kind IN ('BAN', 'MUTE', 'WARN')),
-    levels JSONB   NOT NULL,                 -- durations per offence, e.g. ["P30D", "P60D", "permanent"]
-    active BOOLEAN NOT NULL DEFAULT TRUE
+    id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    code       TEXT    NOT NULL UNIQUE,      -- typed in commands, e.g. 'hacking'
+    name       TEXT    NOT NULL,             -- shown to players and staff
+    kind       TEXT    NOT NULL CHECK (kind IN ('BAN', 'MUTE', 'WARN')),
+    levels     JSONB   NOT NULL,             -- duration per offence, e.g. ["P30D", "P90D", "permanent"]
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    active     BOOLEAN NOT NULL DEFAULT TRUE
 );
 
 CREATE TABLE punishments (

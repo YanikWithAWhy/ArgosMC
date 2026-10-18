@@ -9,15 +9,11 @@ import dev.argos.protocol.ServerRole;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.simple.JdbcClient;
 
 class ServerRegistryTest extends CoreIntegrationTest {
 
     @Autowired
     ServerRegistry registry;
-
-    @Autowired
-    JdbcClient jdbc;
 
     @Test
     void registeredServerAuthenticatesWithItsToken() {

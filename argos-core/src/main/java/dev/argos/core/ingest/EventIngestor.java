@@ -1,0 +1,143 @@
+package dev.argos.core.ingest;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import dev.argos.core.connections.Connection;
+import dev.argos.core.ip.IpHashKey;
+import dev.argos.core.ip.IpHashRepository;
+import dev.argos.core.ip.IpInfo;
+import dev.argos.core.ip.IpIntelligence;
+import dev.argos.core.players.OnlinePlayers;
+import dev.argos.core.players.PlayerDirectory;
+import dev.argos.core.players.SessionRepository;
+import dev.argos.protocol.Event;
+import dev.argos.protocol.EventTypes;
+import java.net.InetAddress;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Stores incoming events and keeps players, sessions and IP hashes up to date. This is the only place an IP
+ * address passes through: it is hashed and looked up, then dropped before anything is written.
+ */
+@Service
+public class EventIngestor {
+
+    private static final Logger log = LoggerFactory.getLogger(EventIngestor.class);
+
+    private final EventStore store;
+    private final PlayerDirectory players;
+    private final SessionRepository sessions;
+    private final OnlinePlayers online;
+    private final IpHashKey ipHashKey;
+    private final IpHashRepository ipHashes;
+    private final IpIntelligence ipIntelligence;
+
+    EventIngestor(EventStore store, PlayerDirectory players, SessionRepository sessions, OnlinePlayers online,
+            IpHashKey ipHashKey, IpHashRepository ipHashes, IpIntelligence ipIntelligence) {
+        this.store = store;
+        this.players = players;
+        this.sessions = sessions;
+        this.online = online;
+        this.ipHashKey = ipHashKey;
+        this.ipHashes = ipHashes;
+        this.ipIntelligence = ipIntelligence;
+    }
+
+    @Transactional
+    public void ingest(Connection connection, List<Event> events) {
+        List<Event> stored = new ArrayList<>(events.size());
+        for (Event event : events) {
+            JsonObject data = event.data() == null ? null : event.data().deepCopy();
+            Instant time = Instant.ofEpochMilli(event.timestamp());
+            if (event.playerId() != null && event.playerName() != null) {
+                players.touch(event.playerId(), event.playerName(), time);
+            }
+            if (event.playerId() != null) {
+                apply(connection, event, data, time);
+            }
+            stored.add(new Event(event.id(), event.type(), event.timestamp(), event.playerId(), event.playerName(),
+                    data));
+        }
+        store.insert(connection.server().id(), stored);
+    }
+
+    private void apply(Connection connection, Event event, JsonObject data, Instant time) {
+        boolean loginServer = connection.hello().handlesLogins();
+        switch (event.type()) {
+            case EventTypes.SESSION_START -> {
+                // Never keep an address, even from a server that should not have sent one.
+                String ip = removeString(data, "ip");
+                if (loginServer) {
+                    startSession(connection, event, data, ip, time);
+                }
+            }
+            case EventTypes.SESSION_END -> {
+                if (loginServer) {
+                    sessions.end(event.playerId(), time);
+                    online.offline(event.playerId());
+                }
+            }
+            case EventTypes.SERVER_SWITCH -> {
+                if (data != null && data.has("to")) {
+                    online.at(event.playerId(), data.get("to").getAsString());
+                }
+            }
+            case EventTypes.PLAYER_JOIN -> {
+                if (connection.hello().standalone()) {
+                    online.at(event.playerId(), connection.server().name());
+                }
+            }
+            case EventTypes.CLIENT_INFO -> {
+                if (data != null) {
+                    sessions.mergeClientInfo(event.playerId(), data);
+                }
+            }
+            default -> {
+                // Stored as it is.
+            }
+        }
+    }
+
+    private void startSession(Connection connection, Event event, JsonObject data, String ip, Instant time) {
+        String ipHash = removeString(data, "ipHash");
+        String subnetHash = removeString(data, "subnetHash");
+        IpInfo info = IpInfo.UNKNOWN;
+        if (ip != null) {
+            try {
+                // Literal only: a host name would make the Core resolve whatever a server sends.
+                InetAddress address = InetAddress.ofLiteral(ip);
+                ipHash = ipHashKey.hasher().hash(address);
+                subnetHash = ipHashKey.hasher().subnetHash(address);
+                info = ipIntelligence.lookup(address);
+            } catch (IllegalArgumentException e) {
+                log.warn("Ignoring invalid address in a session of {}", event.playerName());
+            }
+        }
+        Long ipHashId = ipHash != null && subnetHash != null ? ipHashes.upsert(ipHash, subnetHash, info, time) : null;
+
+        if (data != null && data.has("bedrock") && data.get("bedrock").isJsonObject()) {
+            JsonObject bedrock = data.getAsJsonObject("bedrock");
+            players.markBedrock(event.playerId(), bedrock.has("xuid") ? bedrock.get("xuid").getAsString() : null);
+        }
+        String clientVersion = data != null && data.has("protocolVersion") ? data.get("protocolVersion").getAsString() : null;
+        sessions.start(event.id(), event.playerId(), time, connection.server().id(), ipHashId, clientVersion, data);
+        online.online(event.playerId());
+        if (connection.hello().standalone()) {
+            online.at(event.playerId(), connection.server().name());
+        }
+    }
+
+    private static String removeString(JsonObject data, String key) {
+        if (data == null) {
+            return null;
+        }
+        JsonElement value = data.remove(key);
+        return value != null && value.isJsonPrimitive() ? value.getAsString() : null;
+    }
+}

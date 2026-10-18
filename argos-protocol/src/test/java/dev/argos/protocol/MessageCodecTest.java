@@ -6,6 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonObject;
+import dev.argos.protocol.rpc.Actions;
+import dev.argos.protocol.rpc.Payloads;
+import dev.argos.protocol.rpc.PunishRequest;
+import dev.argos.protocol.rpc.PunishmentInfo;
+import dev.argos.protocol.rpc.Topics;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -14,9 +19,12 @@ class MessageCodecTest {
 
     @Test
     void helloSurvivesRoundTrip() {
-        Hello hello = new Hello(ProtocolVersion.CURRENT, ServerRole.GATEWAY, "Velocity", "4.2.0", "0.1.0");
+        Hello hello = new Hello(ProtocolVersion.CURRENT, ServerRole.AGENT, true, "Paper", "26.3", "0.1.0");
 
-        assertEquals(hello, MessageCodec.decode(MessageCodec.encode(hello)));
+        Hello decoded = (Hello) MessageCodec.decode(MessageCodec.encode(hello));
+
+        assertEquals(hello, decoded);
+        assertTrue(decoded.handlesLogins());
     }
 
     @Test
@@ -37,8 +45,34 @@ class MessageCodecTest {
     }
 
     @Test
-    void encodedMessageNamesItsType() {
-        assertTrue(MessageCodec.encode(new Ack(7)).contains("\"type\":\"ack\""));
+    void requestCarriesTypedPayload() {
+        PunishRequest punish = new PunishRequest(UUID.randomUUID(), "Steve", List.of("hacking", "bug_abuse"), false,
+                "KillAura in the arena");
+        Request request = new Request(7, Actions.PUNISH, Payloads.toJson(punish));
+
+        Request decoded = (Request) MessageCodec.decode(MessageCodec.encode(request));
+
+        assertEquals(punish, Payloads.fromJson(decoded.payload(), PunishRequest.class));
+    }
+
+    @Test
+    void pushWithPunishmentSurvivesRoundTrip() {
+        PunishmentInfo info = new PunishmentInfo(5, UUID.randomUUID(), "Steve", PunishmentType.BAN,
+                List.of("Hacking"), 1_000, null, 12L, null);
+        Push push = new Push(Topics.PUNISHMENT_ADDED, Payloads.toJson(info));
+
+        Push decoded = (Push) MessageCodec.decode(MessageCodec.encode(push));
+
+        assertEquals(info, Payloads.fromJson(decoded.payload(), PunishmentInfo.class));
+    }
+
+    @Test
+    void failedResponseHasNoPayload() {
+        Response response = (Response) MessageCodec.decode(MessageCodec.encode(
+                Response.failure(3, "no_permission", "You may not do that")));
+
+        assertEquals("no_permission", response.errorCode());
+        assertNull(response.payload());
     }
 
     @Test

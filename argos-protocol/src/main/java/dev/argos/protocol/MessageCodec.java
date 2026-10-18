@@ -13,13 +13,16 @@ import java.util.Map;
  */
 public final class MessageCodec {
 
+    static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
+
     private static final Map<String, Class<? extends Message>> TYPES = Map.of(
             "hello", Hello.class,
             "welcome", Welcome.class,
             "event_batch", EventBatch.class,
-            "ack", Ack.class);
-
-    private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
+            "ack", Ack.class,
+            "request", Request.class,
+            "response", Response.class,
+            "push", Push.class);
 
     private MessageCodec() {
     }
@@ -58,6 +61,9 @@ public final class MessageCodec {
             case Welcome ignored -> "welcome";
             case EventBatch ignored -> "event_batch";
             case Ack ignored -> "ack";
+            case Request ignored -> "request";
+            case Response ignored -> "response";
+            case Push ignored -> "push";
         };
     }
 }

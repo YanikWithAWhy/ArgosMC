@@ -1,0 +1,29 @@
+package dev.argos.protocol.rpc;
+
+/** Values of {@link dev.argos.protocol.Push#topic()}, each with its payload record. */
+public final class Topics {
+
+    /** {@link PunishmentSnapshot}: all active bans and mutes, sent right after the Welcome. */
+    public static final String PUNISHMENT_SNAPSHOT = "punishment_snapshot";
+
+    /** {@link PunishmentInfo}: a new ban, mute, warning or kick. */
+    public static final String PUNISHMENT_ADDED = "punishment_added";
+
+    /** {@link PunishmentRevoked}. */
+    public static final String PUNISHMENT_REVOKED = "punishment_revoked";
+
+    /** {@link StaffSnapshot}: everyone with a staff role, sent after the Welcome and on changes. */
+    public static final String STAFF_SNAPSHOT = "staff_snapshot";
+
+    /** {@link StaffAlert}: show a message to staff members who are online. */
+    public static final String STAFF_ALERT = "staff_alert";
+
+    /** {@link KickPlayer}: disconnect a player. Gateways act on it, Agents only when standalone. */
+    public static final String KICK_PLAYER = "kick_player";
+
+    /** {@link ConnectPlayer}: send a player to another server of the network. Gateways only. */
+    public static final String CONNECT_PLAYER = "connect_player";
+
+    private Topics() {
+    }
+}
