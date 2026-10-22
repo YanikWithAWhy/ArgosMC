@@ -18,6 +18,8 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-jdbc")
     implementation("org.springframework.boot:spring-boot-starter-flyway")
     implementation("org.flywaydb:flyway-database-postgresql")
+    // Password hashing only; the Console's login and sessions are Argos' own.
+    implementation("org.springframework.security:spring-security-crypto")
     runtimeOnly("org.postgresql:postgresql")
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
@@ -27,6 +29,25 @@ dependencies {
 
 springBoot {
     buildInfo()
+}
+
+// The Console (web app) is served by the Core from static/. Building it needs Node.js; leave it out with
+// -Pargos.skipConsole=true, e.g. to work on the Core alone. The API works either way.
+val console = configurations.create("console") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+
+dependencies {
+    if (!providers.gradleProperty("argos.skipConsole").map(String::toBoolean).getOrElse(false)) {
+        console(project(path = ":argos-console", configuration = "consoleDist"))
+    }
+}
+
+tasks.processResources {
+    from(console) {
+        into("static")
+    }
 }
 
 tasks.bootJar {

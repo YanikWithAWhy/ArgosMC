@@ -11,6 +11,8 @@ public final class ErrorCodes {
     public static final String ALREADY_REVOKED = "already_revoked";
     public static final String COOLDOWN = "cooldown";
     public static final String INVALID_REQUEST = "invalid_request";
+    /** Punishments are issued in the Console; in game only while the emergency mode is on. */
+    public static final String CONSOLE_ONLY = "console_only";
     public static final String INTERNAL = "internal";
 
     /** Set by the plugin itself when the Core cannot be reached or does not answer in time. */

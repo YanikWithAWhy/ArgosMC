@@ -46,3 +46,10 @@ desktop.ini
 *.log
 hs_err_pid*.log
 replay_pid*.log
+
+# Python bytecode from skill scripts
+__pycache__/
+
+# Console (web app): dependencies and build output
+node_modules/
+/argos-console/dist/

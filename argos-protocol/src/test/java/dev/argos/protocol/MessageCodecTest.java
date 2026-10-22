@@ -19,7 +19,7 @@ class MessageCodecTest {
 
     @Test
     void helloSurvivesRoundTrip() {
-        Hello hello = new Hello(ProtocolVersion.CURRENT, ServerRole.AGENT, true, "Paper", "26.3", "0.1.0");
+        Hello hello = new Hello(ProtocolVersion.CURRENT, ServerRole.AGENT, true, false, "Paper", "26.3", "0.1.0");
 
         Hello decoded = (Hello) MessageCodec.decode(MessageCodec.encode(hello));
 

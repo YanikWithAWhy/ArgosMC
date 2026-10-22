@@ -1,0 +1,90 @@
+package dev.argos.core.console.auth;
+
+import dev.argos.core.servers.Tokens;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+/**
+ * Slows down password guessing: after five failed logins for one name, or twenty from one address, within 15
+ * minutes, further attempts are refused until the oldest failure is 15 minutes old. Kept in memory only; the
+ * addresses are hashed even there.
+ */
+@Component
+public class LoginThrottle {
+
+    static final Duration WINDOW = Duration.ofMinutes(15);
+    static final int MAX_PER_ACCOUNT = 5;
+    static final int MAX_PER_ADDRESS = 20;
+
+    private final Map<String, Deque<Instant>> failures = new ConcurrentHashMap<>();
+
+    /** @return how long to wait, or {@link Duration#ZERO} if an attempt is allowed */
+    public Duration wait(String name, String address, Instant now) {
+        Duration account = wait(accountKey(name), MAX_PER_ACCOUNT, now);
+        Duration client = wait(addressKey(address), MAX_PER_ADDRESS, now);
+        return account.compareTo(client) > 0 ? account : client;
+    }
+
+    public void failed(String name, String address, Instant now) {
+        add(accountKey(name), now);
+        add(addressKey(address), now);
+    }
+
+    public void succeeded(String name) {
+        failures.remove(accountKey(name));
+    }
+
+    private Duration wait(String key, int max, Instant now) {
+        Deque<Instant> times = failures.get(key);
+        if (times == null) {
+            return Duration.ZERO;
+        }
+        synchronized (times) {
+            prune(times, now);
+            if (times.size() < max) {
+                return Duration.ZERO;
+            }
+            return Duration.between(now, times.peekFirst().plus(WINDOW));
+        }
+    }
+
+    private void add(String key, Instant now) {
+        Deque<Instant> times = failures.computeIfAbsent(key, ignored -> new ArrayDeque<>());
+        synchronized (times) {
+            prune(times, now);
+            times.addLast(now);
+        }
+    }
+
+    private static void prune(Deque<Instant> times, Instant now) {
+        while (!times.isEmpty() && !times.peekFirst().plus(WINDOW).isAfter(now)) {
+            times.removeFirst();
+        }
+    }
+
+    @Scheduled(fixedDelay = 600_000)
+    void forgetOld() {
+        Instant now = Instant.now();
+        failures.entrySet().removeIf(entry -> {
+            synchronized (entry.getValue()) {
+                prune(entry.getValue(), now);
+                return entry.getValue().isEmpty();
+            }
+        });
+    }
+
+    private static String accountKey(String name) {
+        return "name:" + (name == null ? "" : name.strip().toLowerCase(Locale.ROOT));
+    }
+
+    private static String addressKey(String address) {
+        return "addr:" + Tokens.hash(address == null ? "" : address);
+    }
+}

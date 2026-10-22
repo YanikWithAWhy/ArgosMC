@@ -43,4 +43,14 @@ class GatewayConfigTest {
 
         assertTrue(GatewayConfig.load(dataDirectory).allowWhenCoreUnknown());
     }
+
+    @Test
+    void keepsPunishmentsInTheConsoleByDefault() throws Exception {
+        Path file = dataDirectory.resolve(GatewayConfig.FILE_NAME);
+        Files.writeString(file, "core.url=ws://localhost:8080/agent\ncore.token=abc\n");
+        assertFalse(GatewayConfig.load(dataDirectory).inGamePunishments());
+
+        Files.writeString(file, "core.url=ws://localhost:8080/agent\ncore.token=abc\npunishments.in-game=true\n");
+        assertTrue(GatewayConfig.load(dataDirectory).inGamePunishments());
+    }
 }

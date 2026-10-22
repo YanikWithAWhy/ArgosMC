@@ -27,7 +27,7 @@ final class Alerts {
         BaseComponent text = TextComponent.fromLegacy(messages.get(alert.key(), alert.args().toArray()));
         BaseComponent button = alert.teleportTarget() == null ? null : teleportButton(alert.teleportTarget());
         for (Player player : plugin.getServer().getOnlinePlayers()) {
-            if (!roster.hasRole(player.getUniqueId(), alert.minRole())) {
+            if (!roster.has(player.getUniqueId(), alert.permission())) {
                 continue;
             }
             if (button == null) {

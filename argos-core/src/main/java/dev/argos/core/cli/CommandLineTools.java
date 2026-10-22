@@ -3,9 +3,10 @@ package dev.argos.core.cli;
 import dev.argos.core.players.KnownPlayer;
 import dev.argos.core.players.PlayerDirectory;
 import dev.argos.core.servers.ServerRegistry;
+import dev.argos.core.staff.Role;
+import dev.argos.core.staff.RoleRepository;
 import dev.argos.core.staff.StaffDirectory;
 import dev.argos.protocol.ServerRole;
-import dev.argos.protocol.StaffRole;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -19,7 +20,7 @@ import org.springframework.stereotype.Component;
  * Admin tasks from the command line, until the Console can do them. Each one runs and exits:
  * <pre>
  * java -jar argos-core.jar --add-server=lobby --role=agent
- * java -jar argos-core.jar --set-role=Steve --role=moderator
+ * java -jar argos-core.jar --set-role=Steve --role=manager
  * java -jar argos-core.jar --remove-role=Steve
  * </pre>
  */
@@ -34,13 +35,15 @@ public class CommandLineTools implements ApplicationRunner {
     private final ServerRegistry servers;
     private final PlayerDirectory players;
     private final StaffDirectory staff;
+    private final RoleRepository roles;
     private final ConfigurableApplicationContext context;
 
-    CommandLineTools(ServerRegistry servers, PlayerDirectory players, StaffDirectory staff,
+    CommandLineTools(ServerRegistry servers, PlayerDirectory players, StaffDirectory staff, RoleRepository roles,
             ConfigurableApplicationContext context) {
         this.servers = servers;
         this.players = players;
         this.staff = staff;
+        this.roles = roles;
         this.context = context;
     }
 
@@ -74,10 +77,12 @@ public class CommandLineTools implements ApplicationRunner {
     }
 
     private void setRole(String playerName, ApplicationArguments args) {
-        StaffRole role = StaffRole.valueOf(value(args, "role").toUpperCase(Locale.ROOT).replace('-', '_'));
+        String wanted = value(args, "role");
+        Role role = roles.findByName(wanted).orElseThrow(() -> new IllegalArgumentException("There is no role "
+                + wanted + ". Roles: " + String.join(", ", roles.all().stream().map(Role::name).toList())));
         KnownPlayer player = player(playerName);
         staff.assign(player.id(), role);
-        System.out.println(player.name() + " is now " + role + ". Servers pick this up within a minute.");
+        System.out.println(player.name() + " is now " + role.name() + ". Servers pick this up within a minute.");
     }
 
     private void removeRole(String playerName) {

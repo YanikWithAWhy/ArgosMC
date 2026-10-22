@@ -7,6 +7,8 @@ import dev.argos.protocol.rpc.Actions;
 import dev.argos.protocol.rpc.CatalogEntry;
 import dev.argos.protocol.rpc.CatalogRequest;
 import dev.argos.protocol.rpc.CatalogResult;
+import dev.argos.protocol.rpc.EmergencyRequest;
+import dev.argos.protocol.rpc.EmergencyResult;
 import dev.argos.protocol.rpc.GotoRequest;
 import dev.argos.protocol.rpc.GotoResult;
 import dev.argos.protocol.rpc.HistoryEntry;
@@ -35,7 +37,8 @@ import org.bukkit.entity.Player;
 
 /**
  * The staff commands. They only collect arguments and pass them to the Core, which checks the role of the staff
- * member and every rule; in Phase 2 they move into the Console and stay here for emergencies.
+ * member and every rule. Punishments belong in the Console; {@code /punish} only works in game while the emergency
+ * mode is on, or where the proxy's config allows it. Immediate measures always work.
  */
 final class StaffCommands implements CommandExecutor, TabCompleter {
 
@@ -144,7 +147,7 @@ final class StaffCommands implements CommandExecutor, TabCompleter {
                 this::historyLines);
     }
 
-    /** {@code /argos [status|goto <player>]} */
+    /** {@code /argos [status|goto <player>|emergency [on <justification>|off]]} */
     private void argos(Player actor, String[] args) {
         if (args.length == 0 || args[0].equalsIgnoreCase("status")) {
             actor.sendMessage(plugin.client().isConnected()
@@ -156,7 +159,30 @@ final class StaffCommands implements CommandExecutor, TabCompleter {
             goTo(actor, args[1]);
             return;
         }
+        if (args[0].equalsIgnoreCase("emergency")) {
+            emergency(actor, args);
+            return;
+        }
         actor.sendMessage(messages.get("command.usage.argos"));
+    }
+
+    /** Staff allowed to switch the emergency mode turn it on for 24 hours, e.g. while the Console is down. */
+    private void emergency(Player actor, String[] args) {
+        Boolean enable = null;
+        String justification = null;
+        if (args.length >= 3 && args[1].equalsIgnoreCase("on")) {
+            enable = true;
+            justification = join(args, 2);
+        } else if (args.length == 2 && args[1].equalsIgnoreCase("off")) {
+            enable = false;
+        } else if (args.length != 1) {
+            actor.sendMessage(messages.get("command.usage.emergency"));
+            return;
+        }
+        send(actor, Actions.EMERGENCY, new EmergencyRequest(actor.getUniqueId(), enable, justification),
+                EmergencyResult.class, result -> List.of(result.active()
+                        ? messages.get("emergency.active", TimeFormat.dateTime(result.until()), result.enabledBy())
+                        : messages.get("emergency.inactive")));
     }
 
     private void goTo(Player actor, String targetName) {
@@ -246,8 +272,14 @@ final class StaffCommands implements CommandExecutor, TabCompleter {
             return matching(onlineNames(), current);
         }
         if (name.equals("argos")) {
-            return args.length == 1 ? matching(Stream.of("status", "goto"), current)
-                    : args.length == 2 && args[0].equalsIgnoreCase("goto") ? matching(onlineNames(), current) : List.of();
+            if (args.length == 1) {
+                return matching(Stream.of("status", "goto", "emergency"), current);
+            }
+            if (args.length == 2 && args[0].equalsIgnoreCase("goto")) {
+                return matching(onlineNames(), current);
+            }
+            return args.length == 2 && args[0].equalsIgnoreCase("emergency")
+                    ? matching(Stream.of("on", "off"), current) : List.of();
         }
         if (name.equals("punish") && args.length == 2) {
             // Loaded in the background on first use; suggestions appear on the next keystroke.

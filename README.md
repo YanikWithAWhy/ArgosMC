@@ -5,17 +5,20 @@ Open-source reports, anticheat and punishments for Spigot/Paper servers and netw
 Argos collects what happens on your servers, flags suspicious players, bundles reports and flags into cases,
 and ranks them by risk and urgency so your staff handles the most important ones first.
 
-> **Status:** early development (Phase 1). Punishments, reports, sessions and staff roles work in game; the web
-> Console comes next. Until then staff punish with commands, which later stay as an emergency fallback.
+> **Status:** early development (Phase 2). Staff work through cases in the web Console and punish with the
+> verdict of a case. In game they keep immediate measures (security ban, kick, mute up to an hour); `/punish`
+> works there only in emergency mode. Argos' own anticheat checks come next.
 
 ## How it fits together
 
 | Module | What it is |
 |---|---|
-| `argos-agent` | Plugin for every Spigot/Paper server (1.21 and 26.x): commands, reports, mutes, data collection |
+| `argos-agent` | Plugin for every Spigot/Paper server (1.21 and 26.x): commands, reports, mutes, data collection, flags from Grim and Vulcan |
 | `argos-gateway-velocity`, `argos-gateway-bungee` | Plugin for the proxy: turns banned players away, records sessions |
-| `argos-core` | Central service (Spring Boot + PostgreSQL). The only part that talks to the database |
+| `argos-core` | Central service (Spring Boot + PostgreSQL). The only part that talks to the database; serves the Console |
+| `argos-console` | The web Console for staff (React), built into the Core |
 | `argos-protocol` | Messages between plugins and Core (JSON over WebSocket) |
+| `argos-api` | For other plugins: report flags of your own checks to Argos |
 | `argos-common`, `argos-gateway-common` | Code shared by the plugins: Core connection, ban cache, messages |
 
 Agents and Gateways keep one WebSocket connection to the Core open, authenticated with a token per server. They
@@ -23,18 +26,59 @@ send events, ask the Core to punish or report, and the Core pushes bans, mutes a
 a copy of all active bans, so logins are still checked while the Core is down.
 
 IP addresses are never stored. The Core keeps keyed hashes of the address and its subnet; the key lives in
-`data/ip-hash.key` next to the Core, never in the database. Back it up separately.
+`data/ip-hash.key` next to the Core, never in the database. A second key, `data/console.key`, encrypts the staff's
+two-factor secrets. Back up both, apart from the database.
+
+## Cases and the Console
+
+Reports, security bans and anticheat flags land in one case per player. Each case has a **risk** (flags, reports
+weighted by the reporter's track record, earlier punishments, a new account, VPN) and an **urgency** (a security
+ban grows more urgent every hour, and every case gains a little each day it waits). The queue sorts by both, and
+the Console shows every point of the score with its reason. When flags alone push a player's risk past a
+threshold, Argos opens a case by itself.
+
+Whoever takes a case closes it with a verdict: justified (with reasons from the punishment catalogue), unjustified
+or unclear. Each level of a catalogue reason names its own punishment, so a reason can start with a warning and
+end with a ban. Any verdict ends a security ban; a justified one replaces it with the punishment. Whoever decided
+can change the verdict for five minutes. A case put on hold says what it waits for and is back in progress after
+at most two weeks.
+
+### Roles and permissions
+
+Managers create roles in the Console (Manage → Roles), order them by rank and give each role permissions,
+which count in the Console and in game alike: which commands work, which cases may be decided, which alerts show
+up in chat. The rank matters too: a role revokes punishments only of lower ranks (unless it may revoke any),
+punishes staff only below it, and hands cases only to its own rank or below. A fresh Core starts with these roles,
+which are ordinary roles Managers can change, rename or delete:
+
+| Role | Starts with |
+|---|---|
+| Supporter | reads cases, player files and punishments, to answer questions in support |
+| Moderator | takes cases and decides the ones they took; kicks and short mutes in game |
+| Senior Moderator | also security bans, permanent and IP bans, cases with a security ban, handing cases to others, revoking punishments of lower ranks |
+| Admin | also what a score is made of and country, provider and VPN use of a player's connections (both logged), revoking any punishment, the audit log |
+| Manager | everything, always; the only role that manages staff, roles and Console accounts. It stays on top and cannot be changed |
+
+Everything done in the Console that changes something lands in the audit log, as do looks at sensitive data.
+Sensitive actions need a code from the authenticator app: most of them one from the last few minutes, while
+locking, unlocking, approving or resetting a Console account and every change to roles need their own code each
+time.
+
+Each catalogue reason has a small icon, which staff see when they pick reasons for a verdict; Managers choose it
+when they edit the catalogue.
 
 ## Building
 
-Requires JDK 25 (Gradle downloads it if missing).
+Requires JDK 25 (Gradle downloads it if missing) and Node.js 22 or newer for the Console.
 
 ```bash
 ./gradlew build
 ```
 
 Plugin jars end up in `argos-agent/build/libs/Argos-Agent-*.jar`, `argos-gateway-velocity/build/libs/Argos-Velocity-*.jar`
-and `argos-gateway-bungee/build/libs/Argos-BungeeCord-*.jar`; the Core in `argos-core/build/libs/argos-core.jar`.
+and `argos-gateway-bungee/build/libs/Argos-BungeeCord-*.jar`; the Core, with the Console inside, in
+`argos-core/build/libs/argos-core.jar`. Add `-Pargos.skipConsole=true` to build the Core without Node.js; its API
+then works without the web interface.
 
 ## Setting up
 
@@ -45,33 +89,67 @@ and `argos-gateway-bungee/build/libs/Argos-BungeeCord-*.jar`; the Core in `argos
    java -jar argos-core.jar --add-server=lobby --role=agent
    ```
 
+   Later you can do this in the Console under Manage, Servers.
+
 2. Put the Core's address (e.g. `wss://argos.example.com/agent`) and the token into
    `plugins/argos/config.properties` on the proxy and `plugins/Argos/config.yml` on each game server.
    A single server without proxy sets `standalone: true` in its `config.yml`.
-3. Give your staff their roles once they have joined. Roles live in the Core only; permission plugins cannot
-   grant them:
+3. Give the first staff member the role Manager once they have joined. Roles live in the Core only;
+   permission plugins cannot grant them:
 
    ```bash
-   java -jar argos-core.jar --set-role=Steve --role=moderator
-   java -jar argos-core.jar --remove-role=Steve
+   java -jar argos-core.jar --set-role=Steve --role=manager
    ```
 
-   Roles: `supporter`, `moderator`, `senior_moderator`, `admin`, `senior_admin`.
+4. Set `ARGOS_PUBLIC_URL` to the address staff open the Console at (e.g. `https://argos.example.com`). Put the
+   Core behind a reverse proxy with HTTPS; login cookies are only marked secure when this address starts with
+   `https`.
+5. The Manager runs `/console setup` in game, opens the link, chooses a password and connects an
+   authenticator app. The Core prints a one-time **bootstrap code** to its log while no Manager has a Console
+   account; entering it during setup activates the account at once. Every later account waits for a Manager
+   to approve it in the Console.
+
+Staff need the permission `argos.console.access` (ops have it) on every server they join, or the Core locks their
+Console account: a permission plugin can take Console access away, never give it. Set `console-access-check: false`
+in an Agent's `config.yml` on servers whose permissions you do not maintain.
 
 ## Commands
 
 | Command | Who | What |
 |---|---|---|
 | `/report <player>` | everyone | report a player; the menu asks for the category |
-| `/punish <player> <reason>[,<reason>...] [-ip] <justification>` | Moderator | punish for reasons from the catalogue; permanent and IP bans need Senior Moderator |
-| `/kick <player> <justification>` | Moderator | kick |
-| `/mute <player> <minutes> <justification>` | Moderator | mute for up to an hour |
-| `/securityban <player> <justification>` | Senior Moderator | lock the account until its case is reviewed |
-| `/unpunish <id> <reason>` | one level above the issuer | revoke; your own punishment within 5 minutes |
-| `/history <player>` | Supporter | punishments, reports, open case |
-| `/argos [status\|goto <player>]` | Moderator | connection status; go to a player's server |
+| `/securityban <player> <justification>` | `punish.security_ban` | lock the account until its case is reviewed |
+| `/kick <player> <justification>` | `punish.kick` | kick |
+| `/mute <player> <minutes> <justification>` | `punish.mute` | mute for up to an hour |
+| `/punish <player> <reason>[,<reason>...] [-ip] <justification>` | `punish.in_game` | only in emergency mode, see below; `-ip` needs `punish.ip` |
+| `/unpunish <id> <reason>` | `punish.revoke` and a higher rank, or `punish.revoke_any` | revoke; your own punishment within 5 minutes |
+| `/history <player>` | `cases.view` | punishments, reports, open case |
+| `/console setup` | staff | one-time link to create your Console account |
+| `/argos [status\|goto <player>]` | staff; `goto` needs `players.goto` | connection status; go to a player's server |
+| `/argos emergency [on <justification>\|off]` | `emergency.switch` | switch the emergency mode, which ends by itself after 24 hours |
+
+Punishments are verdicts of cases in the Console. While the emergency mode is on, `/punish` works in game too, e.g.
+when the Console is down during a wave of cheaters. A network that does not use the Console at all can allow
+`/punish` permanently with `punishments.in-game=true` in the proxy's `config.properties` (or
+`punishments-in-game: true` on a standalone server); game servers behind a proxy cannot switch this on.
 
 All texts are English and can be changed per key in a `messages.properties` in the plugin folder.
+
+## Anticheats
+
+The Agent reads the flags of [Grim](https://github.com/GrimAnticheat/Grim) (plugin `GrimAC`, API 1.6) and Vulcan
+when they are installed. Flags of one check are folded together per minute and weighed into the player's risk;
+high ping lowers their weight. The Vulcan bridge is written against Vulcan's documented flag event but has not
+been tried on a server yet.
+
+Other plugins report their own checks through `argos-api`:
+
+```java
+ArgosApi argos = Bukkit.getServicesManager().load(ArgosApi.class); // null without Argos
+if (argos != null) {
+    argos.flag(player.getUniqueId(), "myanticheat", "Reach", violations, "3.4 blocks");
+}
+```
 
 ## Local test network
 
@@ -79,16 +157,37 @@ A Core, a Velocity proxy and two Paper servers (`lobby`, `survival`), each start
 Server files live in `run/`, which is created from the templates in `dev/` and ignored by Git.
 
 ```bash
-./gradlew :argos-core:bootTestRun                # Core on :8080 with an embedded PostgreSQL (wiped on restart)
+./gradlew :argos-core:bootTestRun                # Core and Console on :8080, embedded PostgreSQL (wiped on restart)
 ./gradlew :argos-gateway-velocity:runVelocity    # Proxy on :25565
 ./gradlew :argos-agent:runServer                 # lobby on :25566
 ./gradlew :argos-agent:runSurvival               # survival on :25567
 ```
 
-Paper only starts once you accept the [Minecraft EULA](https://aka.ms/MinecraftEULA): set `eula=true` in
-`run/lobby/eula.txt` and `run/survival/eula.txt` after the first start. Then connect to `localhost:25565`.
+The Core fills its empty database with example players, flags, reports and cases, and creates Console accounts
+for `DevAdmin` (Manager), `SrMod_Sky` (Senior Moderator), `Mod_Mara` (Moderator) and `Support_Sam`
+(Supporter). Their password and TOTP secret are in `argos-core/src/test/resources/application-dev.yml`; add the
+secret to an authenticator app and open `http://localhost:8080`.
 
-The dev tokens in `dev/` match `argos-core/src/test/resources/application-dev.yml`. Never use them on a real server.
+To work on the Console with instant reloads, keep the Core running and start Vite, which passes API calls on to
+the Core:
+
+```bash
+cd argos-console
+npm ci
+npm run dev                                      # http://localhost:5173
+```
+
+Paper only starts once you accept the [Minecraft EULA](https://aka.ms/MinecraftEULA). If you agree to it, run
+this once before starting the servers; it writes `eula=true` into `run/lobby/eula.txt` and `run/survival/eula.txt`:
+
+```bash
+./gradlew acceptMinecraftEula
+```
+
+Then connect to `localhost:25565`.
+
+The dev tokens in `dev/` and the dev logins match `argos-core/src/test/resources/application-dev.yml`. Never use
+them on a real server.
 
 ## Running the Core
 
@@ -96,7 +195,7 @@ The Core needs PostgreSQL. With Docker:
 
 ```bash
 cd deploy
-cp .env.example .env    # then set a real password
+cp .env.example .env    # then set a real password and ARGOS_PUBLIC_URL
 docker compose up -d --build
 ```
 

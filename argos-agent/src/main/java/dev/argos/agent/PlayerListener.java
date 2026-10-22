@@ -50,6 +50,12 @@ public final class PlayerListener implements Listener {
         }
         plugin.client().send(Events.player(EventTypes.PLAYER_JOIN, player.getUniqueId(), player.getName(), null));
         plugin.roster().refresh(player);
+        if (plugin.config().consoleAccessCheck() && plugin.roster().memberOf(player.getUniqueId()).isPresent()) {
+            JsonObject access = new JsonObject();
+            access.addProperty("granted", player.hasPermission(ConsoleCommand.PERMISSION));
+            plugin.client().send(Events.player(EventTypes.CONSOLE_ACCESS, player.getUniqueId(), player.getName(),
+                    access));
+        }
         plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
             if (player.isOnline()) {
                 plugin.client().send(Events.player(EventTypes.CLIENT_INFO, player.getUniqueId(), player.getName(),
@@ -68,6 +74,8 @@ public final class PlayerListener implements Listener {
             plugin.client().send(Events.player(EventTypes.SESSION_END, player.getUniqueId(), player.getName(), null));
         }
         plugin.chatHistory().forget(player.getUniqueId());
+        plugin.flags().flush(player.getUniqueId());
+        plugin.consoleCommand().forget(player.getUniqueId());
         plugin.roster().forget(player);
     }
 

@@ -15,6 +15,9 @@ public final class CloseCodes {
     /** The token belongs to a server with another {@link ServerRole}. */
     public static final int ROLE_MISMATCH = 4004;
 
+    /** The server's token was revoked or replaced in the Console. */
+    public static final int TOKEN_REVOKED = 4005;
+
     private CloseCodes() {
     }
 }

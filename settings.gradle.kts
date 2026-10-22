@@ -22,12 +22,19 @@ dependencyResolutionManagement {
         maven("https://repo.opencollab.dev/main/") {
             name = "opencollab"
         }
+        maven("https://repo.grim.ac/snapshots") {
+            name = "grim"
+            content {
+                includeGroup("ac.grim.grimac")
+            }
+        }
     }
 }
 
 rootProject.name = "argos"
 
 include(
+    "argos-api",
     "argos-protocol",
     "argos-common",
     "argos-agent",
@@ -35,4 +42,5 @@ include(
     "argos-gateway-velocity",
     "argos-gateway-bungee",
     "argos-core",
+    "argos-console",
 )

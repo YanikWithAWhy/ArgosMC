@@ -56,6 +56,22 @@ public class PlayerDirectory {
                 .update();
     }
 
+    /** Notes the name a player joined with, so renamed accounts can still be recognised. */
+    public void recordName(UUID id, String name, Instant seen) {
+        OffsetDateTime time = OffsetDateTime.ofInstant(seen, ZoneOffset.UTC);
+        jdbc.sql("UPDATE name_history SET seen_to = ? WHERE player_uuid = ? AND name <> ? AND seen_to IS NULL")
+                .params(time, id, name)
+                .update();
+        jdbc.sql("""
+                INSERT INTO name_history (player_uuid, name, seen_from)
+                SELECT ?, ?, ? WHERE NOT EXISTS (
+                    SELECT 1 FROM name_history WHERE player_uuid = ? AND name = ? AND seen_to IS NULL)
+                ON CONFLICT DO NOTHING
+                """)
+                .params(id, name, time, id, name)
+                .update();
+    }
+
     public void markBedrock(UUID id, String xuid) {
         jdbc.sql("UPDATE players SET platform = 'bedrock', xuid = COALESCE(?, xuid) WHERE uuid = ?")
                 .params(xuid, id)

@@ -1,0 +1,35 @@
+import { NavLink, Outlet } from "react-router";
+import type { Permission } from "../../api/types";
+import { useSession } from "../../session/session";
+
+/** Pages with a permission are hidden from everyone without it. */
+const PAGES: { to: string; label: string; permission?: Permission; hint: string }[] = [
+  { to: "/manage/catalog", label: "Punishment catalogue", hint: "Reasons and their durations" },
+  { to: "/manage/emergency", label: "Emergency mode", hint: "/punish in game" },
+  { to: "/manage/audit", label: "Audit log", permission: "audit.view", hint: "Who did what" },
+  { to: "/manage/staff", label: "Staff and access", permission: "staff.manage", hint: "Who has which role" },
+  { to: "/manage/roles", label: "Roles", permission: "staff.manage", hint: "What each role may do" },
+  { to: "/manage/servers", label: "Servers", permission: "servers.manage", hint: "Connections and tokens" },
+];
+
+export default function ManageLayout() {
+  const { can } = useSession();
+  return (
+    <div className="mx-auto grid w-full max-w-6xl gap-x-10 gap-y-6 px-4 pb-16 pt-6 md:grid-cols-[14rem_minmax(0,1fr)]">
+      <nav aria-label="Manage" className="flex flex-col gap-0.5">
+        <h1 className="mb-3">Manage</h1>
+        {PAGES.filter((page) => !page.permission || can(page.permission)).map((page) => (
+          <NavLink key={page.to} to={page.to}
+            className={({ isActive }) => `flex flex-col rounded-md px-3 py-2 no-underline ${isActive
+              ? "bg-teal-soft text-teal" : "hover:bg-surface-2"}`}>
+            <span className="font-medium">{page.label}</span>
+            <span className="text-xs text-ink-3">{page.hint}</span>
+          </NavLink>
+        ))}
+      </nav>
+      <div className="min-w-0">
+        <Outlet />
+      </div>
+    </div>
+  );
+}

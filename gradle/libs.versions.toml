@@ -2,6 +2,7 @@
 # Compiled against the oldest supported Minecraft version (1.21); runs on 26.x as well.
 spigot = "1.21.11-R0.2-SNAPSHOT"
 floodgate = "2.2.5-SNAPSHOT"
+grim-api = "1.6.0.12"
 velocity = "4.2.0"
 bungeecord = "1.21-R0.3"
 gson = "2.14.0"
@@ -16,6 +17,7 @@ spigot-api = { module = "org.spigotmc:spigot-api", version.ref = "spigot" }
 velocity-api = { module = "com.velocitypowered:velocity-api", version.ref = "velocity" }
 bungeecord-api = { module = "net.md-5:bungeecord-api", version.ref = "bungeecord" }
 floodgate-api = { module = "org.geysermc.floodgate:api", version.ref = "floodgate" }
+grim-api = { module = "ac.grim.grimac:GrimAPI", version.ref = "grim-api" }
 gson = { module = "com.google.code.gson:gson", version.ref = "gson" }
 embedded-postgres = { module = "io.zonky.test:embedded-postgres", version.ref = "embedded-postgres" }
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }

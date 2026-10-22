@@ -55,7 +55,7 @@ public final class ArgosVelocityPlugin implements GatewayPlatform {
         }
 
         ProxyVersion version = proxy.getVersion();
-        Hello hello = new Hello(ProtocolVersion.CURRENT, ServerRole.GATEWAY, false, version.getName(),
+        Hello hello = new Hello(ProtocolVersion.CURRENT, ServerRole.GATEWAY, false, config.inGamePunishments(), version.getName(),
                 version.getVersion(), BuildInfo.VERSION);
         runtime = new GatewayRuntime(dataDirectory, config, hello, new Slf4jLogger(logger), this);
         runtime.start(version.getName(), version.getVersion());

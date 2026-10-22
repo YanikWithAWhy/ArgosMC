@@ -4,7 +4,7 @@ package dev.argos.protocol;
 public final class ProtocolVersion {
 
     /** Bump this on every incompatible change to a message in this package. */
-    public static final int CURRENT = 2;
+    public static final int CURRENT = 4;
 
     private ProtocolVersion() {
     }

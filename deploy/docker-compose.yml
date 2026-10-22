@@ -22,10 +22,12 @@ services:
       ARGOS_DB_URL: jdbc:postgresql://postgres:5432/argos
       ARGOS_DB_USER: argos
       ARGOS_DB_PASSWORD: ${ARGOS_DB_PASSWORD}
+      ARGOS_PUBLIC_URL: ${ARGOS_PUBLIC_URL:?set ARGOS_PUBLIC_URL in .env}
     ports:
       - "8080:8080"
     volumes:
-      # IP hash key. Back it up apart from the database: without it, stored IP hashes no longer match.
+      # IP hash key and Console key. Back them up apart from the database: without them, stored IP hashes no
+      # longer match and every staff member has to set up their Console account again.
       - core-data:/app/data
     depends_on:
       postgres:

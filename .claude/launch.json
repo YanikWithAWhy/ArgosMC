@@ -1,0 +1,15 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "argos-core-dev",
+      "runtimeExecutable": "E:/MCPlugin/gradlew.bat",
+      "runtimeArgs": [
+        ":argos-core:bootTestRun",
+        "--console=plain"
+      ],
+      "port": 8080,
+      "autoPort": false
+    }
+  ]
+}

@@ -30,6 +30,15 @@ public final class Actions {
     /** {@link GotoRequest} → {@link GotoResult}. Moves a staff member to the server of another player. */
     public static final String GOTO = "goto";
 
+    /** {@link ConsoleSetupRequest} → {@link ConsoleSetupResult}. A one-time link to create a Console account. */
+    public static final String CONSOLE_SETUP = "console_setup";
+
+    /** {@link ConsoleConfirmRequest} → {@link ConsoleConfirmResult}. Answer to a {@link ConsoleConfirmPrompt}. */
+    public static final String CONSOLE_CONFIRM = "console_confirm";
+
+    /** {@link EmergencyRequest} → {@link EmergencyResult}. Shows or switches the emergency mode. */
+    public static final String EMERGENCY = "emergency";
+
     private Actions() {
     }
 }

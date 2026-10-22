@@ -6,6 +6,7 @@ import dev.argos.protocol.Message;
 import dev.argos.protocol.MessageCodec;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 
@@ -36,6 +37,14 @@ public final class Connection {
             session.sendMessage(new TextMessage(MessageCodec.encode(message)));
         } catch (IOException e) {
             throw new UncheckedIOException("Could not send to " + server.name(), e);
+        }
+    }
+
+    void close(int code, String reason) {
+        try {
+            session.close(new CloseStatus(code, reason));
+        } catch (IOException e) {
+            // Gone already.
         }
     }
 

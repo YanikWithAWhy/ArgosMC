@@ -19,6 +19,13 @@ jobs:
           distribution: temurin
           java-version: 25
 
+      # The Console (web app) is built with npm and goes into the Core's jar.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: argos-console/package-lock.json
+
       - uses: gradle/actions/setup-gradle@v6
 
       - name: Build and test
@@ -30,6 +37,7 @@ jobs:
           name: argos-${{ github.sha }}
           path: |
             argos-agent/build/libs/Argos-*.jar
+            argos-api/build/libs/argos-api-*.jar
             argos-gateway-velocity/build/libs/Argos-*.jar
             argos-gateway-bungee/build/libs/Argos-*.jar
             argos-core/build/libs/argos-core.jar

@@ -37,8 +37,8 @@ public final class ArgosBungeePlugin extends Plugin implements GatewayPlatform {
 
         String platform = getProxy().getName();
         String version = getProxy().getVersion();
-        Hello hello = new Hello(ProtocolVersion.CURRENT, ServerRole.GATEWAY, false, platform, version,
-                getDescription().getVersion());
+        Hello hello = new Hello(ProtocolVersion.CURRENT, ServerRole.GATEWAY, false, config.inGamePunishments(),
+                platform, version, getDescription().getVersion());
         runtime = new GatewayRuntime(dataDirectory, config, hello, new JulLogger(getLogger()), this);
         runtime.start(platform, version);
         getProxy().getPluginManager().registerListener(this, new PlayerListener(runtime));

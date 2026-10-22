@@ -1,0 +1,223 @@
+package dev.argos.core.console.api;
+
+import dev.argos.core.cases.CaseEvents;
+import dev.argos.core.cases.CaseRepository;
+import dev.argos.core.cases.CaseRepository.StoredCase;
+import dev.argos.core.cases.CaseService;
+import dev.argos.core.cases.Priority;
+import dev.argos.core.cases.Resolution;
+import dev.argos.core.connections.RequestException;
+import dev.argos.core.console.auth.ConsoleAuth.ConsoleUser;
+import dev.argos.core.players.PlayerDirectory;
+import dev.argos.core.punishments.PunishmentService;
+import dev.argos.core.risk.RiskEngine;
+import dev.argos.core.staff.Permission;
+import dev.argos.core.staff.Role;
+import dev.argos.core.audit.AuditLog;
+import com.google.gson.JsonObject;
+import dev.argos.protocol.rpc.ErrorCodes;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+/** The case queue and everything done to a case. */
+@RestController
+@RequestMapping("/api")
+class CaseController {
+
+    private final CaseQueries queries;
+    private final PunishmentQueries punishmentQueries;
+    private final PunishmentService punishments;
+    private final PlayerQueries playerQueries;
+    private final PlayerProfiles profiles;
+    private final CaseRepository cases;
+    private final CaseEvents events;
+    private final CaseService service;
+    private final PlayerDirectory players;
+    private final Notes notes;
+    private final RiskEngine risk;
+    private final AdminQueries admin;
+    private final AuditLog audit;
+    private final Access access;
+
+    CaseController(CaseQueries queries, PunishmentQueries punishmentQueries, PunishmentService punishments,
+            PlayerQueries playerQueries,
+            PlayerProfiles profiles, CaseRepository cases, CaseEvents events, CaseService service,
+            PlayerDirectory players, Notes notes, RiskEngine risk, AdminQueries admin, AuditLog audit,
+            Access access) {
+        this.queries = queries;
+        this.punishmentQueries = punishmentQueries;
+        this.punishments = punishments;
+        this.playerQueries = playerQueries;
+        this.profiles = profiles;
+        this.cases = cases;
+        this.events = events;
+        this.service = service;
+        this.players = players;
+        this.notes = notes;
+        this.risk = risk;
+        this.admin = admin;
+        this.audit = audit;
+        this.access = access;
+    }
+
+    record AssignRequest(UUID assignee) {
+    }
+
+    record WaitRequest(String waitingFor, Instant until) {
+    }
+
+    record VerdictRequest(Resolution resolution, List<String> reasons, Boolean ipBan, String justification) {
+    }
+
+    record NoteRequest(String body) {
+    }
+
+    record PreviewRequest(List<String> reasons) {
+    }
+
+    /** @param seconds {@code null} for a permanent punishment; 0 for a warning */
+    record PreviewItem(String kind, Long seconds, List<String> reasons, List<Integer> offences) {
+    }
+
+    record Opened(long id) {
+    }
+
+    @GetMapping("/cases")
+    Views.Page<Views.CaseRow> list(ConsoleUser user, @RequestParam(defaultValue = "open") String view,
+            @RequestParam(required = false) String q, @RequestParam(required = false) Priority priority,
+            @RequestParam(defaultValue = "0") int page) {
+        access.require(user, Permission.CASES_VIEW);
+        CaseQueries.View selected = CaseQueries.View.valueOf(view.toUpperCase(Locale.ROOT));
+        return queries.list(selected, user.id(), q, priority, page);
+    }
+
+    @GetMapping("/cases/{id}")
+    Views.CaseDetail detail(ConsoleUser user, @PathVariable long id) {
+        access.require(user, Permission.CASES_VIEW);
+        StoredCase stored = cases.find(id).orElseThrow(() -> new RequestException(ErrorCodes.NOT_FOUND,
+                "There is no case #" + id));
+        Views.CaseRow row = queries.row(id).orElseThrow();
+        Instant correctableUntil = null;
+        if (!stored.open() && user.id().equals(stored.decidedBy()) && stored.decidedAt() != null) {
+            Instant until = stored.decidedAt().plus(CaseService.CORRECTION_WINDOW);
+            correctableUntil = until.isAfter(Instant.now()) ? until : null;
+        }
+        Views.PlayerRef decidedBy = stored.decidedBy() == null ? null : new Views.PlayerRef(stored.decidedBy(),
+                players.find(stored.decidedBy()).map(p -> p.name()).orElse("?"));
+        List<Views.CaseEvent> history = events.of(id).stream()
+                .map(e -> new Views.CaseEvent(e.id(), e.occurredAt(),
+                        e.actor() == null ? null : new Views.PlayerRef(e.actor(), e.actorName()), e.kind(), e.details()))
+                .toList();
+        List<Views.Note> caseNotes = queries.notes(stored.target()).stream()
+                .filter(note -> note.caseId() != null && note.caseId() == id)
+                .toList();
+        return new Views.CaseDetail(row, stored.justification(), decidedBy,
+                correctableUntil, profiles.profile(user, stored.target()), queries.reports(id),
+                playerQueries.flagSummary(stored.target(), stored.openedAt().minus(PlayerProfiles.FLAG_SUMMARY),
+                        stored.decidedAt()),
+                punishmentQueries.ofCase(user, id), history, caseNotes);
+    }
+
+    /** What the score is made of: worked out now while the case is open, as decided once it is closed. */
+    @GetMapping("/cases/{id}/breakdown")
+    List<Views.Factor> breakdown(ConsoleUser user, @PathVariable long id) {
+        access.require(user, Permission.SCORE_BREAKDOWN);
+        StoredCase stored = cases.find(id).orElseThrow(() -> new RequestException(ErrorCodes.NOT_FOUND,
+                "There is no case #" + id));
+        JsonObject details = new JsonObject();
+        details.addProperty("case", id);
+        audit.record(user.id(), "view_score_breakdown", stored.target(), details);
+        return stored.open()
+                ? PlayerProfiles.factors(risk.assess(stored.target(), stored.id(), stored.openedAt(), Instant.now()))
+                : queries.factors(stored.breakdown());
+    }
+
+    /** Staff this user may hand the case to: those who work on cases, of the same or a lower rank. */
+    @GetMapping("/cases/{id}/assignees")
+    List<Views.Assignee> assignees(ConsoleUser user, @PathVariable long id) {
+        access.require(user, Permission.CASES_ASSIGN);
+        cases.find(id).orElseThrow(() -> new RequestException(ErrorCodes.NOT_FOUND, "There is no case #" + id));
+        Role role = user.role();
+        return admin.assignees(other -> other.has(Permission.CASES_WORK) && !other.outranks(role));
+    }
+
+    @PostMapping("/cases/{id}/assign")
+    Views.CaseDetail assign(ConsoleUser user, @PathVariable long id, @RequestBody AssignRequest request) {
+        access.require(user, Permission.CASES_WORK);
+        service.assign(id, user.id(), request.assignee());
+        return detail(user, id);
+    }
+
+    @PostMapping("/cases/{id}/waiting")
+    Views.CaseDetail waiting(ConsoleUser user, @PathVariable long id, @RequestBody WaitRequest request) {
+        access.require(user, Permission.CASES_WORK);
+        service.putOnHold(id, user.id(), request.waitingFor(), request.until());
+        return detail(user, id);
+    }
+
+    @PostMapping("/cases/{id}/resume")
+    Views.CaseDetail resume(ConsoleUser user, @PathVariable long id) {
+        access.require(user, Permission.CASES_WORK);
+        service.resume(id, user.id());
+        return detail(user, id);
+    }
+
+    @PostMapping("/cases/{id}/verdict")
+    Views.CaseDetail verdict(ConsoleUser user, @PathVariable long id, @RequestBody VerdictRequest request) {
+        access.require(user, Permission.CASES_WORK);
+        service.decide(id, user.id(), request.resolution(), request.reasons(), Boolean.TRUE.equals(request.ipBan()),
+                request.justification());
+        return detail(user, id);
+    }
+
+    /** What a justified verdict with these reasons would issue for this player. */
+    @PostMapping("/cases/{id}/verdict/preview")
+    List<PreviewItem> preview(ConsoleUser user, @PathVariable long id, @RequestBody PreviewRequest request) {
+        access.require(user, Permission.CASES_WORK);
+        StoredCase stored = cases.find(id).orElseThrow(() -> new RequestException(ErrorCodes.NOT_FOUND,
+                "There is no case #" + id));
+        if (request.reasons() == null || request.reasons().isEmpty()) {
+            return List.of();
+        }
+        return punishments.preview(stored.target(), request.reasons()).stream()
+                .map(p -> new PreviewItem(p.kind().name(), p.length().map(Duration::toSeconds).orElse(null),
+                        p.reasons(), p.offences()))
+                .toList();
+    }
+
+    @PostMapping("/cases/{id}/reopen")
+    Views.CaseDetail reopen(ConsoleUser user, @PathVariable long id) {
+        access.require(user, Permission.CASES_WORK);
+        service.reopen(id, user.id());
+        return detail(user, id);
+    }
+
+    @PostMapping("/cases/{id}/notes")
+    Views.Note note(ConsoleUser user, @PathVariable long id, @RequestBody NoteRequest request) {
+        access.require(user, Permission.CASES_WORK);
+        StoredCase stored = cases.find(id).orElseThrow(() -> new RequestException(ErrorCodes.NOT_FOUND,
+                "There is no case #" + id));
+        Views.Note note = notes.add(stored.target(), user.id(), user.name(), request.body(), id);
+        JsonObject details = new JsonObject();
+        details.addProperty("case", id);
+        details.addProperty("note", note.id());
+        audit.record(user.id(), "note_added", stored.target(), details);
+        return note;
+    }
+
+    @PostMapping("/players/{player}/cases")
+    Opened open(ConsoleUser user, @PathVariable UUID player) {
+        access.require(user, Permission.CASES_WORK);
+        return new Opened(service.open(user.id(), player));
+    }
+}

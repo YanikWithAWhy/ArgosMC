@@ -1,0 +1,142 @@
+package dev.argos.core.console.api;
+
+import dev.argos.core.audit.AuditLog;
+import dev.argos.core.connections.RequestException;
+import dev.argos.core.console.auth.ConsoleAuth.ConsoleUser;
+import dev.argos.core.punishments.PunishmentPublisher;
+import dev.argos.core.punishments.PunishmentService;
+import dev.argos.core.punishments.PunishmentSource;
+import dev.argos.core.staff.Permission;
+import com.google.gson.JsonObject;
+import dev.argos.protocol.rpc.ErrorCodes;
+import dev.argos.protocol.rpc.PunishmentInfo;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+/** Player search and the player file. Addresses are for Admins only, after a fresh code, and logged. */
+@RestController
+@RequestMapping("/api/players")
+class PlayerController {
+
+    private static final int SEARCH_LIMIT = 20;
+    private static final int TIMELINE_LIMIT = 60;
+
+    private final PlayerQueries queries;
+    private final PlayerProfiles profiles;
+    private final CaseQueries cases;
+    private final PunishmentQueries punishments;
+    private final PunishmentService punishmentService;
+    private final PunishmentPublisher publisher;
+    private final Notes notes;
+    private final AuditLog audit;
+    private final Access access;
+
+    PlayerController(PlayerQueries queries, PlayerProfiles profiles, CaseQueries cases, PunishmentQueries punishments,
+            PunishmentService punishmentService, PunishmentPublisher publisher, Notes notes, AuditLog audit,
+            Access access) {
+        this.queries = queries;
+        this.profiles = profiles;
+        this.cases = cases;
+        this.punishments = punishments;
+        this.punishmentService = punishmentService;
+        this.publisher = publisher;
+        this.notes = notes;
+        this.audit = audit;
+        this.access = access;
+    }
+
+    record NoteRequest(String body) {
+    }
+
+    record SecurityBanBody(String justification) {
+    }
+
+    @GetMapping
+    List<Views.PlayerRow> search(ConsoleUser user, @RequestParam(required = false) String q) {
+        access.require(user, Permission.CASES_VIEW);
+        return queries.search(q, SEARCH_LIMIT);
+    }
+
+    @GetMapping("/{id}")
+    Views.PlayerProfile profile(ConsoleUser user, @PathVariable UUID id) {
+        access.require(user, Permission.CASES_VIEW);
+        return profiles.profile(user, id);
+    }
+
+    /**
+     * @param before only entries older than this, for paging; now if left out
+     * @param kinds comma-separated, see {@link Views.TimelineEntry#kind()}; all if left out
+     */
+    @GetMapping("/{id}/timeline")
+    Views.Timeline timeline(ConsoleUser user, @PathVariable UUID id, @RequestParam(required = false) Instant before,
+            @RequestParam(required = false) String kinds) {
+        access.require(user, Permission.CASES_VIEW);
+        Set<String> selected = kinds == null || kinds.isBlank() ? PlayerQueries.TIMELINE_KINDS
+                : Arrays.stream(kinds.split(",")).map(kind -> kind.strip().toLowerCase(Locale.ROOT))
+                        .filter(PlayerQueries.TIMELINE_KINDS::contains).collect(Collectors.toUnmodifiableSet());
+        return queries.timeline(id, before == null ? Instant.now() : before, TIMELINE_LIMIT, selected);
+    }
+
+    @GetMapping("/{id}/breakdown")
+    List<Views.Factor> breakdown(ConsoleUser user, @PathVariable UUID id) {
+        access.require(user, Permission.SCORE_BREAKDOWN);
+        List<Views.Factor> factors = profiles.breakdown(id);
+        audit.record(user.id(), "view_score_breakdown", id, null);
+        return factors;
+    }
+
+    @GetMapping("/{id}/punishments")
+    List<Views.PunishmentRow> punishments(ConsoleUser user, @PathVariable UUID id) {
+        access.require(user, Permission.CASES_VIEW);
+        return punishments.ofPlayer(user, id);
+    }
+
+    @GetMapping("/{id}/cases")
+    List<Views.CaseRow> cases(ConsoleUser user, @PathVariable UUID id) {
+        access.require(user, Permission.CASES_VIEW);
+        return cases.ofPlayer(id);
+    }
+
+    /** Country, provider and VPN of the hashed addresses. Never the addresses themselves; Argos has none. */
+    @GetMapping("/{id}/addresses")
+    List<Views.Address> addresses(ConsoleUser user, @PathVariable UUID id) {
+        access.requireStepUp(user, Permission.PLAYERS_CONNECTIONS);
+        queries.basics(id).orElseThrow(() -> new RequestException(ErrorCodes.UNKNOWN_PLAYER,
+                "This player has never been on the network"));
+        audit.record(user.id(), "view_addresses", id, null);
+        return queries.addresses(id);
+    }
+
+    @PostMapping("/{id}/notes")
+    Views.Note note(ConsoleUser user, @PathVariable UUID id, @RequestBody NoteRequest request) {
+        access.require(user, Permission.CASES_WORK);
+        queries.basics(id).orElseThrow(() -> new RequestException(ErrorCodes.UNKNOWN_PLAYER,
+                "This player has never been on the network"));
+        Views.Note note = notes.add(id, user.id(), user.name(), request.body(), null);
+        JsonObject details = new JsonObject();
+        details.addProperty("note", note.id());
+        audit.record(user.id(), "note_added", id, details);
+        return note;
+    }
+
+    @PostMapping("/{id}/security-ban")
+    Views.PlayerProfile securityBan(ConsoleUser user, @PathVariable UUID id, @RequestBody SecurityBanBody request) {
+        access.require(user, Permission.PUNISH_SECURITY_BAN);
+        PunishmentInfo info = punishmentService.securityBan(user.id(), id, request.justification(),
+                PunishmentSource.CONSOLE);
+        publisher.issued(user.name(), List.of(info));
+        return profiles.profile(user, id);
+    }
+}

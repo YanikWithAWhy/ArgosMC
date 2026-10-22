@@ -12,8 +12,10 @@ import java.util.Properties;
  *
  * @param allowWhenCoreUnknown let players in while no punishments from the Core are known at all, e.g. on the very
  *     first start with the Core unreachable
+ * @param inGamePunishments allow {@code /punish} in game at any time, not only in emergency mode. Only the proxy
+ *     can switch this on, never a game server behind it.
  */
-public record GatewayConfig(CoreConnectionConfig connection, boolean allowWhenCoreUnknown) {
+public record GatewayConfig(CoreConnectionConfig connection, boolean allowWhenCoreUnknown, boolean inGamePunishments) {
 
     public static final String FILE_NAME = "config.properties";
 
@@ -27,6 +29,12 @@ public record GatewayConfig(CoreConnectionConfig connection, boolean allowWhenCo
             # Let players in while no punishments are known yet, e.g. on the very first start with the Core
             # unreachable. Once the proxy has talked to the Core, it keeps a copy and checks against that.
             login.allow-when-core-unknown=true
+
+            # Punishments are issued in the Console, as the verdict of a case. In game, staff only have immediate
+            # measures (/securityban, /kick, /mute up to an hour), and /punish works while the emergency mode
+            # is on. Set this to true to allow /punish in game at any time, e.g. on a network without anyone
+            # using the Console.
+            punishments.in-game=false
             """;
 
     /**
@@ -46,6 +54,7 @@ public record GatewayConfig(CoreConnectionConfig connection, boolean allowWhenCo
         }
         return new GatewayConfig(
                 CoreConnectionConfig.of(properties.getProperty("core.url"), properties.getProperty("core.token")),
-                Boolean.parseBoolean(properties.getProperty("login.allow-when-core-unknown", "true").trim()));
+                Boolean.parseBoolean(properties.getProperty("login.allow-when-core-unknown", "true").trim()),
+                Boolean.parseBoolean(properties.getProperty("punishments.in-game", "false").trim()));
     }
 }

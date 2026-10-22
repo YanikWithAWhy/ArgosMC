@@ -1,7 +1,6 @@
 package dev.argos.agent;
 
 import dev.argos.common.CoreClient;
-import dev.argos.protocol.StaffRole;
 import dev.argos.protocol.rpc.Payloads;
 import dev.argos.protocol.rpc.StaffMember;
 import dev.argos.protocol.rpc.StaffSnapshot;
@@ -15,8 +14,8 @@ import org.bukkit.entity.Player;
 import org.bukkit.permissions.PermissionAttachment;
 
 /**
- * The staff roles as the Core knows them. Decides who sees alerts and grants {@code argos.staff}, which only makes
- * the staff commands visible; the Core still checks every action itself.
+ * The staff as the Core knows them, with what their roles allow. Decides who sees which alerts and grants
+ * {@code argos.staff}, which only makes the staff commands visible; the Core still checks every action itself.
  */
 final class StaffRoster {
 
@@ -24,7 +23,7 @@ final class StaffRoster {
 
     private final ArgosAgentPlugin plugin;
     private final Map<UUID, PermissionAttachment> attachments = new HashMap<>();
-    private volatile Map<UUID, StaffRole> roles = Map.of();
+    private volatile Map<UUID, StaffMember> members = Map.of();
 
     StaffRoster(ArgosAgentPlugin plugin) {
         this.plugin = plugin;
@@ -32,23 +31,24 @@ final class StaffRoster {
 
     void bind(CoreClient client) {
         client.onPush(Topics.STAFF_SNAPSHOT, json -> {
-            roles = Payloads.fromJson(json, StaffSnapshot.class).staff().stream()
-                    .collect(Collectors.toUnmodifiableMap(StaffMember::id, StaffMember::role));
+            members = Payloads.fromJson(json, StaffSnapshot.class).staff().stream()
+                    .collect(Collectors.toUnmodifiableMap(StaffMember::id, member -> member));
             plugin.sync(() -> plugin.getServer().getOnlinePlayers().forEach(this::refresh));
         });
     }
 
-    Optional<StaffRole> roleOf(UUID playerId) {
-        return Optional.ofNullable(roles.get(playerId));
+    Optional<StaffMember> memberOf(UUID playerId) {
+        return Optional.ofNullable(members.get(playerId));
     }
 
-    boolean hasRole(UUID playerId, StaffRole minimum) {
-        return roleOf(playerId).map(role -> role.atLeast(minimum)).orElse(false);
+    /** @param permission {@code null} for any staff member */
+    boolean has(UUID playerId, String permission) {
+        return memberOf(playerId).map(member -> member.has(permission)).orElse(false);
     }
 
     /** Main thread only. */
     void refresh(Player player) {
-        boolean staff = roles.containsKey(player.getUniqueId());
+        boolean staff = members.containsKey(player.getUniqueId());
         PermissionAttachment attachment = attachments.get(player.getUniqueId());
         if (staff && attachment == null) {
             attachments.put(player.getUniqueId(), player.addAttachment(plugin, PERMISSION, true));

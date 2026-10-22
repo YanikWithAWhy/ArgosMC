@@ -6,9 +6,9 @@ import dev.argos.core.connections.RequestException;
 import dev.argos.core.connections.RequestHandler;
 import dev.argos.core.punishments.PunishmentRepository;
 import dev.argos.core.reports.ReportRepository;
+import dev.argos.core.staff.Permission;
 import dev.argos.core.staff.StaffDirectory;
 import dev.argos.protocol.ServerRole;
-import dev.argos.protocol.StaffRole;
 import dev.argos.protocol.rpc.Actions;
 import dev.argos.protocol.rpc.ConnectPlayer;
 import dev.argos.protocol.rpc.ErrorCodes;
@@ -35,7 +35,7 @@ class PlayerHandlers {
     @Bean
     RequestHandler historyHandler(PunishmentRepository punishments, ReportRepository reports, CaseRepository cases) {
         return RequestHandler.of(Actions.HISTORY, HistoryRequest.class, (connection, request) -> {
-            staff.require(request.actor(), StaffRole.SUPPORTER);
+            staff.require(request.actor(), Permission.CASES_VIEW);
             KnownPlayer target = players.require(request.target());
             return new HistoryResult(target.id(), target.name(), target.firstSeen().toEpochMilli(),
                     target.lastSeen().toEpochMilli(), target.playtimeSeconds(), reports.countAgainst(target.id()),
@@ -47,7 +47,7 @@ class PlayerHandlers {
     @Bean
     RequestHandler gotoHandler(OnlinePlayers online, ConnectionRegistry connections) {
         return RequestHandler.of(Actions.GOTO, GotoRequest.class, (connection, request) -> {
-            staff.require(request.actor(), StaffRole.MODERATOR);
+            staff.require(request.actor(), Permission.PLAYERS_GOTO);
             KnownPlayer target = players.require(request.target());
             String server = online.serverOf(target.id()).orElseThrow(() -> new RequestException(ErrorCodes.NOT_FOUND,
                     target.name() + " is not online"));

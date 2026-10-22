@@ -4,7 +4,6 @@ import dev.argos.core.connections.RequestHandler;
 import dev.argos.core.players.KnownPlayer;
 import dev.argos.core.players.PlayerDirectory;
 import dev.argos.core.staff.StaffDirectory;
-import dev.argos.protocol.StaffRole;
 import dev.argos.protocol.rpc.Actions;
 import dev.argos.protocol.rpc.CatalogEntry;
 import dev.argos.protocol.rpc.CatalogRequest;
@@ -63,9 +62,9 @@ class PunishmentHandlers {
     @Bean
     RequestHandler catalogHandler(PunishmentCatalog catalog, StaffDirectory staff) {
         return RequestHandler.of(Actions.CATALOG, CatalogRequest.class, (connection, request) -> {
-            staff.require(request.actor(), StaffRole.MODERATOR);
+            staff.requireStaff(request.actor());
             return new CatalogResult(catalog.active().stream()
-                    .map(reason -> new CatalogEntry(reason.code(), reason.name(), reason.kind().name()))
+                    .map(reason -> new CatalogEntry(reason.code(), reason.name(), reason.levels().getFirst().kind().name()))
                     .toList());
         });
     }

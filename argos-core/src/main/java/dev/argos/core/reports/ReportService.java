@@ -4,6 +4,7 @@ import dev.argos.core.cases.CaseRepository;
 import dev.argos.core.connections.RequestException;
 import dev.argos.core.players.KnownPlayer;
 import dev.argos.core.players.PlayerDirectory;
+import dev.argos.core.risk.RiskQueue;
 import dev.argos.protocol.rpc.ErrorCodes;
 import dev.argos.protocol.rpc.ReportCategories;
 import dev.argos.protocol.rpc.ReportRequest;
@@ -22,11 +23,13 @@ public class ReportService {
     private final ReportRepository reports;
     private final PlayerDirectory players;
     private final CaseRepository cases;
+    private final RiskQueue risk;
 
-    ReportService(ReportRepository reports, PlayerDirectory players, CaseRepository cases) {
+    ReportService(ReportRepository reports, PlayerDirectory players, CaseRepository cases, RiskQueue risk) {
         this.reports = reports;
         this.players = players;
         this.cases = cases;
+        this.risk = risk;
     }
 
     public record Filed(long reportId, long caseId, KnownPlayer target) {
@@ -53,6 +56,7 @@ public class ReportService {
         String comment = request.comment() == null || request.comment().isBlank() ? null : request.comment().trim();
         long reportId = reports.insert(request.reporter(), target.id(), serverId, request.category(), comment,
                 request.evidence(), caseId);
+        risk.mark(target.id());
         return new Filed(reportId, caseId, target);
     }
 }

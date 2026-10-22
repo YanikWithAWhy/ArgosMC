@@ -15,3 +15,7 @@ argos:
   core:
     # Servers whose token is set here instead of being created with --add-server. Development only.
     bootstrap-servers: []
+    console:
+      # Address your staff open the Console at, e.g. https://argos.example.com. Setup links point here, and
+      # login cookies are marked secure when it starts with https.
+      public-url: ${ARGOS_PUBLIC_URL:http://localhost:8080}

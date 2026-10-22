@@ -3,8 +3,10 @@ package dev.argos.core.connections;
 import dev.argos.protocol.Push;
 import dev.argos.protocol.rpc.Payloads;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -23,6 +25,21 @@ public class ConnectionRegistry {
 
     void remove(String sessionId) {
         connections.remove(sessionId);
+    }
+
+    /** Closes the connections of a server, e.g. after its token was revoked. */
+    public void disconnect(long serverId, int code, String reason) {
+        for (Connection connection : connections.values()) {
+            if (connection.server().id() == serverId) {
+                connection.close(code, reason);
+            }
+        }
+    }
+
+    /** Names of the servers connected right now. */
+    public Set<String> connectedServers() {
+        return connections.values().stream().filter(Connection::isOpen).map(c -> c.server().name())
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     public void push(String topic, Object payload) {

@@ -1,0 +1,173 @@
+package dev.argos.core.console.api;
+
+import com.fasterxml.jackson.annotation.JsonRawValue;
+import dev.argos.core.cases.CaseOrigin;
+import dev.argos.core.cases.CaseStatus;
+import dev.argos.core.cases.Priority;
+import dev.argos.core.cases.Resolution;
+import dev.argos.core.console.auth.ConsoleAccounts;
+import dev.argos.core.punishments.PunishmentSource;
+import dev.argos.protocol.PunishmentType;
+import dev.argos.protocol.ServerRole;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/** What the Console API sends. Times are ISO-8601 in UTC, ids of players are UUIDs. */
+public final class Views {
+
+    private Views() {
+    }
+
+    public record PlayerRef(UUID id, String name) {
+    }
+
+    public record Page<T>(List<T> items, int total, int page, int pageSize) {
+    }
+
+    /** @param permissions the keys of {@link dev.argos.core.staff.Permission}s the user has */
+    public record Me(UUID id, String name, String role, int rank, boolean owner, List<String> permissions,
+            Instant stepUpUntil, Instant sessionExpiresAt) {
+    }
+
+    public record RoleRef(long id, String name, int rank, boolean owner) {
+    }
+
+    /** A staff role with what it allows; {@code owner} is Manager, which always has every permission. */
+    public record RoleView(long id, String name, int rank, boolean owner, List<String> permissions, int members) {
+    }
+
+    public record PermissionView(String key, String group, String description, boolean assignable) {
+    }
+
+    public record Roles(List<RoleView> roles, List<PermissionView> permissions) {
+    }
+
+    /** Someone a case can be handed to, with how many open cases they already have. */
+    public record Assignee(UUID id, String name, String role, boolean online, int openCases) {
+    }
+
+    public record Emergency(Instant since, Instant until, PlayerRef enabledBy, String justification) {
+    }
+
+    public record Factor(String key, int points, String detail, boolean urgency) {
+    }
+
+    /** @param waitingFor what a waiting case waits for, until {@code waitingUntil} */
+    public record CaseRow(long id, PlayerRef player, CaseStatus status, CaseOrigin origin, Priority priority,
+            int score, int risk, int urgency, PlayerRef assignee, int reports, int flags, boolean securityBan,
+            boolean online, Instant openedAt, Instant decidedAt, Resolution resolution, String waitingFor,
+            Instant waitingUntil) {
+    }
+
+    public record SearchResult(List<CaseRow> cases, List<PlayerRow> players) {
+    }
+
+    /** @param correctableUntil set while the user may still change the verdict */
+    public record CaseDetail(CaseRow summary, String justification, PlayerRef decidedBy,
+            Instant correctableUntil, PlayerProfile player, List<Report> reports, List<CheckSummary> flags,
+            List<PunishmentRow> punishments, List<CaseEvent> events, List<Note> notes) {
+    }
+
+    public record Report(long id, PlayerRef reporter, String category, String comment, String server,
+            Instant createdAt, @JsonRawValue String evidence, Long caseId, PlayerRef target) {
+    }
+
+    public record CheckSummary(String source, String check, int clusters, int flags, double maxViolations,
+            Instant lastAt) {
+    }
+
+    public record CaseEvent(long id, Instant at, PlayerRef actor, String kind, @JsonRawValue String details) {
+    }
+
+    public record Note(long id, PlayerRef author, String body, Long caseId, Instant createdAt) {
+    }
+
+    public record PunishmentRow(long id, PlayerRef player, PunishmentType type, List<String> reasons,
+            String justification, PlayerRef issuedBy, String issuerRole, PunishmentSource source, Long caseId,
+            Instant startsAt, Instant endsAt, Instant revokedAt, PlayerRef revokedBy, String revokeReason,
+            boolean active, boolean mayRevoke) {
+    }
+
+    public record PlayerRow(UUID id, String name, String platform, Instant lastSeen, boolean online, Long openCaseId,
+            boolean banned) {
+    }
+
+    public record NameChange(String name, Instant from, Instant to) {
+    }
+
+    public record Client(String brand, String version, String locale, Instant seenAt) {
+    }
+
+    public record Risk(int risk, int urgency, Priority priority) {
+    }
+
+    public record Counts(int reportsAgainst, int reportsFiled, int punishments, int cases) {
+    }
+
+    public record PlayerProfile(UUID id, String name, String platform, Instant firstSeen, Instant lastSeen,
+            long playtimeSeconds, boolean online, String server, List<NameChange> names, Client client, Risk risk,
+            CaseRow openCase, List<PunishmentRow> activePunishments, Counts counts, List<CheckSummary> flags,
+            List<Note> notes, String staffRole) {
+    }
+
+    /**
+     * One thing in a player's timeline.
+     *
+     * @param kind {@code session}, {@code punishment}, {@code revoked}, {@code report}, {@code reported},
+     *     {@code flag}, {@code note}, {@code case}, {@code chat}, {@code command}
+     */
+    public record TimelineEntry(String kind, Instant at, String title, String detail, Map<String, Object> data) {
+    }
+
+    public record Timeline(List<TimelineEntry> entries, Instant next) {
+    }
+
+    /** Only for Admins. {@code hash} is a short prefix, enough to tell addresses apart. */
+    public record Address(String hash, String country, String provider, Integer asn, Boolean vpn, Instant firstSeen,
+            Instant lastSeen, int sessions, int sharedWith) {
+    }
+
+    /** @param duration ISO-8601 or {@code permanent}; {@code null} for a warning */
+    public record Level(dev.argos.core.punishments.CatalogReason.Kind kind, String duration) {
+    }
+
+    /** @param levels what the 1st, 2nd, 3rd... offence brings; the last level repeats */
+    /** @param icon name of a Lucide icon, e.g. {@code crosshair}; {@code null} for the default */
+    public record CatalogReason(long id, String code, String name, String icon, List<Level> levels, String description,
+            int sortOrder, boolean active) {
+    }
+
+    public record Account(ConsoleAccounts.Status status, String statusReason, Instant createdAt, Instant approvedAt,
+            Instant lastLoginAt) {
+    }
+
+    public record StaffRow(UUID id, String name, RoleRef role, Account account, boolean online) {
+    }
+
+    public record Server(String name, ServerRole role, String platform, String platformVersion, String pluginVersion,
+            Integer protocolVersion, boolean inGamePunishments, Instant createdAt, Instant lastSeen,
+            Instant revokedAt, boolean connected) {
+    }
+
+    public record AuditEntry(long id, Instant at, PlayerRef actor, String action, PlayerRef target,
+            @JsonRawValue String details) {
+    }
+
+    public record AuditPage(List<AuditEntry> entries, Long next) {
+    }
+
+    public record SessionView(String id, Instant createdAt, Instant lastSeenAt, Instant expiresAt, String userAgent,
+            boolean current) {
+    }
+
+    public record AccountView(UUID id, String name, String role, int backupCodesLeft, Instant stepUpUntil,
+            List<SessionView> sessions) {
+    }
+
+    public record Dashboard(int openCases, Map<Priority, Integer> byPriority, int unassigned, int mine,
+            int securityBans, int reportsToday, int flagsLastHour, int playersOnline, int serversConnected,
+            int serversTotal, Emergency emergency, Integer pendingAccess, List<CaseRow> topCases) {
+    }
+}

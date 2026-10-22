@@ -3,7 +3,7 @@ version: '${version}'
 main: dev.argos.agent.ArgosAgentPlugin
 api-version: '1.21'
 description: Reports, anticheat and punishments for Spigot and Paper networks
-softdepend: [floodgate]
+softdepend: [floodgate, GrimAC, Vulcan]
 
 commands:
   report:
@@ -31,6 +31,10 @@ commands:
   argos:
     description: Argos status and staff tools
     permission: argos.staff
+  console:
+    description: Create your Argos Console account
+    usage: /console setup
+    permission: argos.console.access
 
 permissions:
   argos.staff:
@@ -38,3 +42,9 @@ permissions:
       Shows the staff commands. Argos grants it itself to everyone with a staff role in the Core. Giving it out
       with a permission plugin grants nothing: the Core checks every action against its own roles.
     default: false
+  argos.console.access:
+    description: >-
+      Needed to use the Argos Console. Without it on a server, the Core locks the staff member's Console account
+      when they join. Having it grants nothing by itself: Console accounts also need a staff role in the Core and
+      the approval of a Manager.
+    default: op

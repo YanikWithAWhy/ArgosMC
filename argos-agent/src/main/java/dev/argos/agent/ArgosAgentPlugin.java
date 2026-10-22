@@ -1,6 +1,7 @@
 package dev.argos.agent;
 
 import com.google.gson.JsonObject;
+import dev.argos.api.ArgosApi;
 import dev.argos.common.CoreClient;
 import dev.argos.common.Events;
 import dev.argos.common.JulLogger;
@@ -23,9 +24,12 @@ import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
+import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class ArgosAgentPlugin extends JavaPlugin {
+
+    private static final long FLAG_FLUSH_TICKS = 100;
 
     private AgentConfig config;
     private CoreClient client;
@@ -33,6 +37,8 @@ public final class ArgosAgentPlugin extends JavaPlugin {
     private PunishmentCache punishments;
     private StaffRoster roster;
     private LoginGuard loginGuard;
+    private FlagCollector flags;
+    private ConsoleCommand consoleCommand;
     private final ChatHistory chatHistory = new ChatHistory();
     private volatile String serverName = "?";
 
@@ -50,7 +56,9 @@ public final class ArgosAgentPlugin extends JavaPlugin {
         Path dataDirectory = getDataFolder().toPath();
         JulLogger logger = new JulLogger(getLogger());
         messages = Messages.load(dataDirectory, logger);
-        Hello hello = new Hello(ProtocolVersion.CURRENT, ServerRole.AGENT, config.standalone(), getServer().getName(),
+        // Behind a proxy only the proxy's config can allow /punish in game; the Core ignores it from here.
+        Hello hello = new Hello(ProtocolVersion.CURRENT, ServerRole.AGENT, config.standalone(),
+                config.standalone() && config.inGamePunishments(), getServer().getName(),
                 getServer().getBukkitVersion(), getDescription().getVersion());
         client = new CoreClient(config.connection(), hello, logger, dataDirectory.resolve("event-buffer.json"));
         client.onWelcome(welcome -> serverName = welcome.serverName());
@@ -80,6 +88,10 @@ public final class ArgosAgentPlugin extends JavaPlugin {
             });
         }
 
+        flags = new FlagCollector(client::send);
+        consoleCommand = new ConsoleCommand(this);
+        consoleCommand.bind(client);
+
         client.start();
         JsonObject data = new JsonObject();
         data.addProperty("platform", getServer().getName());
@@ -90,6 +102,11 @@ public final class ArgosAgentPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new ChatListener(this), this);
         getServer().getPluginManager().registerEvents(new ReportMenu.Listener(this), this);
         register("report", new ReportCommand(this));
+        register(ConsoleCommand.NAME, consoleCommand);
+        connectAnticheats();
+        getServer().getServicesManager().register(ArgosApi.class, new AgentApi(this, flags), this, ServicePriority.Normal);
+        getServer().getScheduler().runTaskTimerAsynchronously(this,
+                () -> flags.flushDue(System.currentTimeMillis()), FLAG_FLUSH_TICKS, FLAG_FLUSH_TICKS);
         StaffCommands staffCommands = new StaffCommands(this);
         for (String command : StaffCommands.NAMES) {
             register(command, staffCommands);
@@ -98,6 +115,9 @@ public final class ArgosAgentPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (flags != null) {
+            flags.flushAll();
+        }
         if (client != null) {
             client.close();
             client = null;
@@ -142,6 +162,27 @@ public final class ArgosAgentPlugin extends JavaPlugin {
 
     String serverName() {
         return serverName;
+    }
+
+    FlagCollector flags() {
+        return flags;
+    }
+
+    ConsoleCommand consoleCommand() {
+        return consoleCommand;
+    }
+
+    /** Grim and Vulcan are optional; their bridges are only loaded when the plugin is there. */
+    private void connectAnticheats() {
+        if (getServer().getPluginManager().getPlugin(GrimBridge.PLUGIN_NAME) != null) {
+            try {
+                GrimBridge.register(this, flags);
+            } catch (LinkageError e) {
+                getLogger().warning("This Grim version has a different API than Argos expects; its flags are not "
+                        + "read (" + e + ")");
+            }
+        }
+        VulcanBridge.register(this, flags);
     }
 
     private void register(String name, CommandExecutor executor) {

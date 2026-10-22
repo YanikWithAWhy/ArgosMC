@@ -5,11 +5,12 @@ import static org.junit.jupiter.api.Assertions.fail;
 import dev.argos.common.CoreClient;
 import dev.argos.common.CoreConnectionConfig;
 import dev.argos.core.players.PlayerDirectory;
+import dev.argos.core.staff.Role;
+import dev.argos.core.staff.RoleRepository;
 import dev.argos.core.staff.StaffDirectory;
 import dev.argos.protocol.Hello;
 import dev.argos.protocol.ProtocolVersion;
 import dev.argos.protocol.ServerRole;
-import dev.argos.protocol.StaffRole;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -56,6 +57,9 @@ public abstract class CoreIntegrationTest {
     @Autowired
     protected StaffDirectory staff;
 
+    @Autowired
+    protected RoleRepository roles;
+
     private final List<CoreClient> clients = new ArrayList<>();
 
     @AfterEach
@@ -68,7 +72,7 @@ public abstract class CoreIntegrationTest {
     protected CoreClient client(String token, ServerRole role, RecordingLogger logger) {
         CoreConnectionConfig config = CoreConnectionConfig.of("ws://localhost:" + port + "/agent", token);
         String platform = role == ServerRole.AGENT ? "Paper" : "Velocity";
-        CoreClient client = new CoreClient(config, new Hello(ProtocolVersion.CURRENT, role, false, platform, "test",
+        CoreClient client = new CoreClient(config, new Hello(ProtocolVersion.CURRENT, role, false, false, platform, "test",
                 "test"), logger, null);
         clients.add(client);
         return client;
@@ -89,9 +93,11 @@ public abstract class CoreIntegrationTest {
         return new TestPlayer(id, name);
     }
 
-    protected TestPlayer staffMember(StaffRole role) {
-        TestPlayer player = player(role.name().substring(0, 3));
-        staff.assign(player.id(), role);
+    /** A player with the role of this name, e.g. one of {@link dev.argos.core.staff.TestRoles}. */
+    protected TestPlayer staffMember(Role role) {
+        Role stored = roles.findByName(role.name()).orElseThrow();
+        TestPlayer player = player(role.name().replace(" ", "").substring(0, 3));
+        staff.assign(player.id(), stored);
         return player;
     }
 

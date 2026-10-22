@@ -8,7 +8,13 @@ plugins {
 
 dependencies {
     compileOnly(libs.spigot.api)
+    // Optional at runtime: the bridge is only loaded when Grim is installed.
+    compileOnly(libs.grim.api) {
+        isTransitive = false
+    }
     implementation(project(":argos-common"))
+    implementation(project(":argos-api"))
+    testImplementation(libs.gson)
 }
 
 tasks.processResources {

@@ -8,21 +8,26 @@ import java.util.Base64;
 import java.util.HexFormat;
 
 /** Server tokens. Only their hash is stored, so a database leak does not let anyone connect as a server. */
-final class Tokens {
+public final class Tokens {
 
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private Tokens() {
     }
 
-    static String generate() {
-        byte[] bytes = new byte[32];
-        RANDOM.nextBytes(bytes);
+    public static String generate() {
         // The prefix lets secret scanners recognise leaked tokens.
-        return "argos_" + Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        return "argos_" + random(32);
     }
 
-    static String hash(String token) {
+    /** URL-safe random text with the given number of random bytes. */
+    public static String random(int bytes) {
+        byte[] random = new byte[bytes];
+        RANDOM.nextBytes(random);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(random);
+    }
+
+    public static String hash(String token) {
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8));
             return HexFormat.of().formatHex(digest);

@@ -24,6 +24,12 @@ public final class Topics {
     /** {@link ConnectPlayer}: send a player to another server of the network. Gateways only. */
     public static final String CONNECT_PLAYER = "connect_player";
 
+    /**
+     * {@link ConsoleConfirmPrompt}: a staff member logs into the Console and confirms it in game. Agents show the
+     * prompt to that player if they are on the server.
+     */
+    public static final String CONSOLE_CONFIRM_PROMPT = "console_confirm_prompt";
+
     private Topics() {
     }
 }

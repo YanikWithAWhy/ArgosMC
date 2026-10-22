@@ -3,6 +3,7 @@ package dev.argos.core.punishments;
 import com.google.gson.JsonObject;
 import dev.argos.core.CoreProperties;
 import dev.argos.core.audit.AuditLog;
+import dev.argos.core.cases.CaseOrigin;
 import dev.argos.core.cases.CaseRepository;
 import dev.argos.core.connections.RequestException;
 import dev.argos.core.players.KnownPlayer;
@@ -11,9 +12,11 @@ import dev.argos.core.players.PlayerDirectory;
 import dev.argos.core.players.SessionRepository;
 import dev.argos.core.punishments.PunishmentRepository.NewPunishment;
 import dev.argos.core.punishments.PunishmentRepository.StoredPunishment;
+import dev.argos.core.risk.RiskQueue;
+import dev.argos.core.staff.Permission;
+import dev.argos.core.staff.Role;
 import dev.argos.core.staff.StaffDirectory;
 import dev.argos.protocol.PunishmentType;
-import dev.argos.protocol.StaffRole;
 import dev.argos.protocol.rpc.ErrorCodes;
 import dev.argos.protocol.rpc.KickRequest;
 import dev.argos.protocol.rpc.PunishRequest;
@@ -26,6 +29,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -33,14 +37,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Issues and revokes punishments and enforces who may do what. Servers only pass requests on; every rule is
- * checked here.
+ * Issues and revokes punishments and enforces who may do what. Servers and the Console only pass requests on;
+ * every rule is checked here.
  */
 @Service
 public class PunishmentService {
 
     /** How long staff may take back their own punishment, e.g. after picking the wrong reason. */
-    static final Duration CORRECTION_WINDOW = Duration.ofMinutes(5);
+    public static final Duration CORRECTION_WINDOW = Duration.ofMinutes(5);
     static final int MAX_QUICK_MUTE_MINUTES = 60;
 
     private final PunishmentRepository punishments;
@@ -51,11 +55,13 @@ public class PunishmentService {
     private final CaseRepository cases;
     private final OnlinePlayers online;
     private final AuditLog audit;
+    private final InGamePolicy inGame;
+    private final RiskQueue risk;
     private final CoreProperties.DurationCombination combination;
 
     PunishmentService(PunishmentRepository punishments, PunishmentCatalog catalog, PlayerDirectory players,
             StaffDirectory staff, SessionRepository sessions, CaseRepository cases, OnlinePlayers online,
-            AuditLog audit, CoreProperties properties) {
+            AuditLog audit, InGamePolicy inGame, RiskQueue risk, CoreProperties properties) {
         this.punishments = punishments;
         this.catalog = catalog;
         this.players = players;
@@ -64,43 +70,65 @@ public class PunishmentService {
         this.cases = cases;
         this.online = online;
         this.audit = audit;
+        this.inGame = inGame;
+        this.risk = risk;
         this.combination = properties.punishments().combine();
     }
 
     /**
-     * Punishes for one or more catalogue reasons. Every reason escalates on its own, by how often the player was
-     * punished for it before. Reasons of the same kind become one punishment whose durations are combined; a
-     * single permanent level makes it permanent.
+     * {@code /punish} in game. Only allowed while the emergency mode is on or where the proxy's config allows it;
+     * otherwise punishments are the verdicts of cases in the Console.
      */
     @Transactional
     public List<PunishmentInfo> punish(PunishRequest request) {
-        StaffRole actorRole = staff.require(request.actor(), StaffRole.MODERATOR);
+        Role actorRole = staff.require(request.actor(), Permission.PUNISH_IN_GAME);
+        PunishmentSource source = inGame.commandSource().orElseThrow(() -> new RequestException(ErrorCodes.CONSOLE_ONLY,
+                "Punishments are issued in the Console. In game, use /securityban, /kick or /mute"));
         KnownPlayer target = players.require(request.target());
-        protect(target, request.actor(), actorRole);
-        String justification = requireText(request.justification(), "a justification");
-        Map<CatalogReason.Kind, List<CatalogReason>> byKind = reasonsByKind(request.reasons());
-        if (request.ipBan()) {
-            requireRole(actorRole, StaffRole.SENIOR_MODERATOR, "IP bans");
+        List<PunishmentInfo> issued = issue(request.actor(), actorRole, target, request.reasons(), request.ipBan(),
+                request.justification(), source, cases.openCaseOf(target.id()).orElse(null));
+        record(request.actor(), "punish", target.id(), issued);
+        return issued;
+    }
+
+    /**
+     * Punishes as the verdict of a case. The caller has checked the case; the rules for reasons, roles and
+     * protected targets apply here as for every punishment.
+     */
+    @Transactional
+    public List<PunishmentInfo> punishForVerdict(UUID actor, Role actorRole, KnownPlayer target,
+            List<String> reasons, boolean ipBan, String justification, long caseId) {
+        return issue(actor, actorRole, target, reasons, ipBan, justification, PunishmentSource.CONSOLE, caseId);
+    }
+
+    /**
+     * Every reason escalates on its own, by how often the player was punished for it before, and its level says
+     * what follows: a warning, a mute or a ban. Levels of the same kind become one punishment whose durations are
+     * combined; a single permanent level makes it permanent.
+     */
+    private List<PunishmentInfo> issue(UUID actor, Role actorRole, KnownPlayer target, List<String> codes,
+            boolean ipBan, String justificationText, PunishmentSource source, Long caseId) {
+        protect(target, actor, actorRole);
+        String justification = requireText(justificationText, "a justification");
+        Map<CatalogReason.Kind, List<Offence>> byKind = offencesByKind(target, codes);
+        if (ipBan) {
+            requirePermission(actorRole, Permission.PUNISH_IP);
             if (!byKind.containsKey(CatalogReason.Kind.BAN)) {
                 throw new RequestException(ErrorCodes.INVALID_REQUEST, "An IP ban needs at least one ban reason");
             }
         }
 
         Instant now = Instant.now();
-        Long caseId = cases.openCaseOf(target.id()).orElse(null);
         List<PunishmentInfo> issued = new ArrayList<>();
-        for (Map.Entry<CatalogReason.Kind, List<CatalogReason>> entry : byKind.entrySet()) {
+        for (Map.Entry<CatalogReason.Kind, List<Offence>> entry : byKind.entrySet()) {
             CatalogReason.Kind kind = entry.getKey();
-            List<CatalogReason> reasons = entry.getValue();
-            List<Integer> levels = reasons.stream()
-                    .map(reason -> punishments.previousOffences(target.id(), reason.id()))
-                    .toList();
-            Optional<Duration> duration = combine(reasons, levels);
+            List<Offence> offences = entry.getValue();
+            Optional<Duration> duration = combine(offences);
             if (kind == CatalogReason.Kind.BAN && duration.isEmpty()) {
-                requireRole(actorRole, StaffRole.SENIOR_MODERATOR, "Permanent bans");
+                requirePermission(actorRole, Permission.PUNISH_PERMANENT);
             }
             PunishmentType type = switch (kind) {
-                case BAN -> request.ipBan() ? PunishmentType.IP_BAN : PunishmentType.BAN;
+                case BAN -> ipBan ? PunishmentType.IP_BAN : PunishmentType.BAN;
                 case MUTE -> PunishmentType.MUTE;
                 case WARN -> PunishmentType.WARN;
             };
@@ -110,32 +138,74 @@ public class PunishmentService {
                     : null;
             Instant endsAt = kind == CatalogReason.Kind.WARN ? now : duration.map(now::plus).orElse(null);
             long id = punishments.insert(new NewPunishment(target.id(), type,
-                    reasons.stream().map(CatalogReason::id).toList(), levels, justification, ipHashId,
-                    request.actor(), actorRole, caseId, now, endsAt));
+                    offences.stream().map(offence -> offence.reason().id()).toList(),
+                    offences.stream().map(Offence::number).toList(), justification, ipHashId, actor, actorRole, source,
+                    caseId, now, endsAt));
             issued.add(punishments.info(id));
         }
-        record(request.actor(), "punish", target.id(), issued);
+        risk.mark(target.id());
         return issued;
+    }
+
+    /**
+     * What punishing for these reasons would do right now, without doing it: one entry per resulting punishment.
+     *
+     * @param length empty for a permanent one
+     */
+    public record Preview(CatalogReason.Kind kind, Optional<Duration> length, List<String> reasons, List<Integer> offences) {
+    }
+
+    @Transactional(readOnly = true)
+    public List<Preview> preview(UUID target, List<String> codes) {
+        KnownPlayer player = players.find(target).orElseThrow(() -> new RequestException(ErrorCodes.UNKNOWN_PLAYER,
+                "This player has never been on the network"));
+        return offencesByKind(player, codes).entrySet().stream()
+                .map(entry -> new Preview(entry.getKey(), combine(entry.getValue()),
+                        entry.getValue().stream().map(offence -> offence.reason().name()).toList(),
+                        entry.getValue().stream().map(offence -> offence.number() + 1).toList()))
+                .toList();
     }
 
     /** Locks the account until the case is decided. Never issued automatically. */
     @Transactional
     public PunishmentInfo securityBan(SecurityBanRequest request) {
-        StaffRole actorRole = staff.require(request.actor(), StaffRole.SENIOR_MODERATOR);
-        KnownPlayer target = players.require(request.target());
-        protect(target, request.actor(), actorRole);
-        String justification = requireText(request.justification(), "a justification");
-        long caseId = cases.openOrCreate(target.id());
+        return securityBan(request, PunishmentSource.INGAME);
+    }
+
+    /** From the Console, which knows the player's id rather than a typed name. */
+    @Transactional
+    public PunishmentInfo securityBan(UUID actor, UUID targetId, String justificationText, PunishmentSource source) {
+        Role actorRole = staff.require(actor, Permission.PUNISH_SECURITY_BAN);
+        KnownPlayer target = players.find(targetId).orElseThrow(() -> new RequestException(ErrorCodes.UNKNOWN_PLAYER,
+                "This player has never been on the network"));
+        return securityBan(actor, actorRole, target, justificationText, source);
+    }
+
+    private PunishmentInfo securityBan(SecurityBanRequest request, PunishmentSource source) {
+        Role actorRole = staff.require(request.actor(), Permission.PUNISH_SECURITY_BAN);
+        return securityBan(request.actor(), actorRole, players.require(request.target()), request.justification(),
+                source);
+    }
+
+    private PunishmentInfo securityBan(UUID actor, Role actorRole, KnownPlayer target, String justificationText,
+            PunishmentSource source) {
+        protect(target, actor, actorRole);
+        String justification = requireText(justificationText, "a justification");
+        if (!punishments.activeSecurityBans(target.id()).isEmpty()) {
+            throw new RequestException(ErrorCodes.INVALID_REQUEST, target.name() + " is locked by a security ban already");
+        }
+        long caseId = cases.openOrCreate(target.id(), CaseOrigin.SECURITY_BAN);
         long id = punishments.insert(new NewPunishment(target.id(), PunishmentType.SECURITY_BAN, List.of(), List.of(),
-                justification, null, request.actor(), actorRole, caseId, Instant.now(), null));
+                justification, null, actor, actorRole, source, caseId, Instant.now(), null));
         PunishmentInfo info = punishments.info(id);
-        record(request.actor(), "security_ban", target.id(), List.of(info));
+        risk.mark(target.id());
+        record(actor, "security_ban", target.id(), List.of(info));
         return info;
     }
 
     @Transactional
     public PunishmentInfo kick(KickRequest request) {
-        StaffRole actorRole = staff.require(request.actor(), StaffRole.MODERATOR);
+        Role actorRole = staff.require(request.actor(), Permission.PUNISH_KICK);
         KnownPlayer target = players.require(request.target());
         protect(target, request.actor(), actorRole);
         String justification = requireText(request.justification(), "a justification");
@@ -144,7 +214,8 @@ public class PunishmentService {
         }
         Instant now = Instant.now();
         long id = punishments.insert(new NewPunishment(target.id(), PunishmentType.KICK, List.of(), List.of(),
-                justification, null, request.actor(), actorRole, cases.openCaseOf(target.id()).orElse(null), now, now));
+                justification, null, request.actor(), actorRole, PunishmentSource.INGAME,
+                cases.openCaseOf(target.id()).orElse(null), now, now));
         PunishmentInfo info = punishments.info(id);
         record(request.actor(), "kick", target.id(), List.of(info));
         return info;
@@ -153,7 +224,7 @@ public class PunishmentService {
     /** Immediate mute of at most an hour, e.g. against a spam wave. */
     @Transactional
     public PunishmentInfo quickMute(QuickMuteRequest request) {
-        StaffRole actorRole = staff.require(request.actor(), StaffRole.MODERATOR);
+        Role actorRole = staff.require(request.actor(), Permission.PUNISH_MUTE);
         if (request.minutes() < 1 || request.minutes() > MAX_QUICK_MUTE_MINUTES) {
             throw new RequestException(ErrorCodes.INVALID_REQUEST,
                     "A quick mute lasts 1 to " + MAX_QUICK_MUTE_MINUTES + " minutes");
@@ -163,21 +234,22 @@ public class PunishmentService {
         String justification = requireText(request.justification(), "a justification");
         Instant now = Instant.now();
         long id = punishments.insert(new NewPunishment(target.id(), PunishmentType.MUTE, List.of(), List.of(),
-                justification, null, request.actor(), actorRole, cases.openCaseOf(target.id()).orElse(null), now,
-                now.plus(Duration.ofMinutes(request.minutes()))));
+                justification, null, request.actor(), actorRole, PunishmentSource.INGAME,
+                cases.openCaseOf(target.id()).orElse(null), now, now.plus(Duration.ofMinutes(request.minutes()))));
         PunishmentInfo info = punishments.info(id);
         record(request.actor(), "quick_mute", target.id(), List.of(info));
         return info;
     }
 
     /**
-     * Revokes a punishment. Only someone at least one level above the issuer may do so: Senior-Moderators revoke
-     * what Moderators issued, Admins what Senior-Moderators issued, and punishments by Admins or Senior-Admins
-     * need another Admin or Senior-Admin. Within {@link #CORRECTION_WINDOW} staff may also revoke their own.
+     * Revokes a punishment. Within {@link #CORRECTION_WINDOW} staff may take back their own; after that, revoking
+     * needs a higher rank than the issuer's ({@link Permission#PUNISH_REVOKE}) or the right to revoke anyone's
+     * ({@link Permission#PUNISH_REVOKE_ANY}), and never one's own. Security bans are lifted with
+     * {@link Permission#PUNISH_SECURITY_BAN}.
      */
     @Transactional
     public PunishmentInfo revoke(RevokeRequest request) {
-        StaffRole actorRole = staff.require(request.actor(), StaffRole.MODERATOR);
+        Role actorRole = staff.requireStaff(request.actor());
         String reason = requireText(request.reason(), "a reason");
         StoredPunishment punishment = punishments.find(request.punishmentId()).orElseThrow(() -> new RequestException(
                 ErrorCodes.NOT_FOUND, "There is no punishment #" + request.punishmentId()));
@@ -192,43 +264,44 @@ public class PunishmentService {
         }
         punishments.revoke(punishment.id(), request.actor(), reason);
         PunishmentInfo info = punishments.info(punishment.id());
+        risk.mark(punishment.target());
         record(request.actor(), "revoke", punishment.target(), List.of(info));
         return info;
     }
 
-    static boolean mayRevoke(UUID actor, StaffRole actorRole, StoredPunishment punishment, Instant now) {
+    public static boolean mayRevoke(UUID actor, Role actorRole, StoredPunishment punishment, Instant now) {
         boolean own = actor.equals(punishment.issuedBy());
         if (own && !Duration.between(punishment.startsAt(), now).minus(CORRECTION_WINDOW).isPositive()) {
             return true;
         }
         if (punishment.type() == PunishmentType.SECURITY_BAN) {
-            return actorRole.atLeast(StaffRole.SENIOR_MODERATOR);
+            return actorRole.has(Permission.PUNISH_SECURITY_BAN);
         }
-        StaffRole issuer = punishment.issuerRole();
-        if (issuer == null || issuer.atLeast(StaffRole.ADMIN)) {
-            return actorRole.atLeast(StaffRole.ADMIN) && !own;
+        if (own) {
+            return false;
         }
-        if (issuer == StaffRole.SENIOR_MODERATOR) {
-            return actorRole.atLeast(StaffRole.ADMIN);
+        if (actorRole.has(Permission.PUNISH_REVOKE_ANY)) {
+            return true;
         }
-        return actorRole.atLeast(StaffRole.SENIOR_MODERATOR);
+        return actorRole.has(Permission.PUNISH_REVOKE) && punishment.issuerRank() != null
+                && actorRole.effectiveRank() > punishment.issuerRank();
     }
 
     private static String revokeDeniedMessage(StoredPunishment punishment) {
-        StaffRole issuer = punishment.issuerRole();
         if (punishment.type() == PunishmentType.SECURITY_BAN) {
-            return "Security bans are lifted by Senior Moderators or higher";
+            return "Lifting security bans needs the permission to issue them";
         }
-        if (issuer == null || issuer.atLeast(StaffRole.ADMIN)) {
-            return "Punishments by Admins are revoked by another Admin or a Senior Admin";
-        }
-        return "Punishments by a " + issuer + " can only be revoked by a higher role";
+        return "Punishments are revoked by a higher rank than the issuer's, or by staff allowed to revoke any";
     }
 
-    private Optional<Duration> combine(List<CatalogReason> reasons, List<Integer> levels) {
+    /** One reason as it applies to this player: their how-many-th offence, and the level that brings. */
+    private record Offence(CatalogReason reason, int number, CatalogReason.Level level) {
+    }
+
+    private Optional<Duration> combine(List<Offence> offences) {
         Duration total = Duration.ZERO;
-        for (int i = 0; i < reasons.size(); i++) {
-            Optional<Duration> duration = reasons.get(i).duration(levels.get(i));
+        for (Offence offence : offences) {
+            Optional<Duration> duration = offence.level().length();
             if (duration.isEmpty()) {
                 return Optional.empty();
             }
@@ -240,33 +313,36 @@ public class PunishmentService {
         return Optional.of(total);
     }
 
-    private Map<CatalogReason.Kind, List<CatalogReason>> reasonsByKind(List<String> codes) {
+    private Map<CatalogReason.Kind, List<Offence>> offencesByKind(KnownPlayer target, List<String> codes) {
         if (codes == null || codes.isEmpty()) {
             throw new RequestException(ErrorCodes.INVALID_REQUEST, "Name at least one reason from the catalogue");
         }
-        Map<CatalogReason.Kind, List<CatalogReason>> byKind = new LinkedHashMap<>();
+        Map<CatalogReason.Kind, List<Offence>> byKind = new LinkedHashMap<>();
         codes.stream().map(String::trim).distinct().forEach(code -> {
             CatalogReason reason = catalog.find(code).orElseThrow(() -> new RequestException(
                     ErrorCodes.UNKNOWN_REASON, "There is no reason '" + code + "' in the catalogue"));
-            byKind.computeIfAbsent(reason.kind(), kind -> new ArrayList<>()).add(reason);
+            int number = punishments.previousOffences(target.id(), reason.id());
+            CatalogReason.Level level = reason.level(number);
+            byKind.computeIfAbsent(level.kind(), kind -> new ArrayList<>()).add(new Offence(reason, number, level));
         });
         return byKind;
     }
 
     /** Staff can only be punished by a higher role, and nobody punishes themselves. */
-    private void protect(KnownPlayer target, UUID actor, StaffRole actorRole) {
+    private void protect(KnownPlayer target, UUID actor, Role actorRole) {
         if (target.id().equals(actor)) {
             throw new RequestException(ErrorCodes.TARGET_PROTECTED, "You cannot punish yourself");
         }
-        staff.roleOf(target.id()).filter(role -> role.atLeast(actorRole)).ifPresent(role -> {
+        staff.roleOf(target.id()).filter(role -> !actorRole.outranks(role)).ifPresent(role -> {
             throw new RequestException(ErrorCodes.TARGET_PROTECTED,
-                    target.name() + " is " + role + " and can only be punished by a higher role");
+                    target.name() + " is " + role.name() + " and can only be punished by a higher rank");
         });
     }
 
-    private static void requireRole(StaffRole actorRole, StaffRole needed, String what) {
-        if (!actorRole.atLeast(needed)) {
-            throw new RequestException(ErrorCodes.NO_PERMISSION, what + " need the role " + needed + " or higher");
+    private static void requirePermission(Role actorRole, Permission permission) {
+        if (!actorRole.has(permission)) {
+            throw new RequestException(ErrorCodes.NO_PERMISSION, "Your role " + actorRole.name()
+                    + " does not allow this: " + permission.description().toLowerCase(Locale.ROOT));
         }
     }
 

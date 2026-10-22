@@ -1,0 +1,413 @@
+@import "tailwindcss";
+@import "@fontsource-variable/archivo/wdth.css";
+
+/*
+ * Argos Console design tokens.
+ *
+ * Argos is the hundred-eyed watchman; Hera set his eyes into the peacock's tail. The palette comes from there:
+ * peacock teal for actions, deep blue-green ink, bronze for the eye that marks each case's score. Colour
+ * otherwise only carries state: priority, punishment types, errors. Everything else stays quiet.
+ *
+ * One family, Archivo, with its width axis as the hierarchy device: headings set wide, body at normal width,
+ * dense tables a little narrower.
+ */
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+:root {
+  color-scheme: light;
+  --bg: #f2f5f4;
+  --surface: #ffffff;
+  --surface-2: #e7edeb;
+  --surface-3: #dbe4e1;
+  --ink: #10242e;
+  --ink-2: #44575f;
+  --ink-3: #66777e;
+  --line: #d3ddda;
+  --line-strong: #b5c4c0;
+  --teal: #0a6b6b;
+  --teal-hover: #085959;
+  --teal-soft: #d9ecea;
+  --on-teal: #ffffff;
+  --bronze: #9a6b12;
+  --bronze-soft: #f3e6c8;
+  --p1: #b3261e;
+  --p2: #b4580e;
+  --p3: #806500;
+  --p4: #5b6b73;
+  --p1-soft: #f8dedb;
+  --p2-soft: #f8e3d1;
+  --p3-soft: #f1e8c4;
+  --p4-soft: #e3e9eb;
+  --good: #2e7d4f;
+  --good-soft: #dcefe3;
+  --danger: #b3261e;
+  --danger-soft: #f8dedb;
+  --focus: #0a6b6b;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0c1a21;
+  --surface: #112530;
+  --surface-2: #16303c;
+  --surface-3: #1d3a47;
+  --ink: #e4edee;
+  --ink-2: #a3b6bc;
+  --ink-3: #7f949b;
+  --line: #22404c;
+  --line-strong: #31545f;
+  --teal: #4cb5ac;
+  --teal-hover: #6cc7bf;
+  --teal-soft: #163e42;
+  --on-teal: #062124;
+  --bronze: #d9a441;
+  --bronze-soft: #3a3020;
+  --p1: #f2766b;
+  --p2: #f09a4a;
+  --p3: #d9be4a;
+  --p4: #8fa3ab;
+  --p1-soft: #4a2321;
+  --p2-soft: #46301c;
+  --p3-soft: #3e3818;
+  --p4-soft: #22353d;
+  --good: #67c48e;
+  --good-soft: #1a3b2b;
+  --danger: #f2766b;
+  --danger-soft: #4a2321;
+  --focus: #6cc7bf;
+}
+
+@theme inline {
+  --font-sans: "Archivo Variable", ui-sans-serif, system-ui, sans-serif;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-teal: var(--teal);
+  --color-teal-hover: var(--teal-hover);
+  --color-teal-soft: var(--teal-soft);
+  --color-on-teal: var(--on-teal);
+  --color-bronze: var(--bronze);
+  --color-bronze-soft: var(--bronze-soft);
+  --color-p1: var(--p1);
+  --color-p2: var(--p2);
+  --color-p3: var(--p3);
+  --color-p4: var(--p4);
+  --color-p1-soft: var(--p1-soft);
+  --color-p2-soft: var(--p2-soft);
+  --color-p3-soft: var(--p3-soft);
+  --color-p4-soft: var(--p4-soft);
+  --color-good: var(--good);
+  --color-good-soft: var(--good-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+}
+
+@layer base {
+  html {
+    /* Focused or linked elements never end up under the sticky top bar. */
+    scroll-padding-top: 4.5rem;
+    -webkit-tap-highlight-color: color-mix(in srgb, var(--teal) 18%, transparent);
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 100%;
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    font-size: 0.9375rem;
+    line-height: 1.5;
+    font-variant-numeric: tabular-nums;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-stretch: 118%;
+    font-weight: 640;
+    line-height: 1.2;
+    text-wrap: balance;
+    margin: 0;
+  }
+
+  h1 {
+    font-size: 1.5rem;
+    letter-spacing: -0.01em;
+  }
+
+  h2 {
+    font-size: 1.0625rem;
+  }
+
+  h3 {
+    font-size: 0.9375rem;
+  }
+
+  p {
+    margin: 0;
+    text-wrap: pretty;
+  }
+
+  a {
+    color: inherit;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  ::selection {
+    background: var(--bronze-soft);
+  }
+
+  button,
+  [role="button"],
+  summary {
+    cursor: pointer;
+  }
+
+  a,
+  button,
+  input,
+  select,
+  textarea,
+  summary,
+  label {
+    touch-action: manipulation;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer components {
+  /* Dense data: a little narrower, so more fits on one line without getting smaller. */
+  .dense {
+    font-stretch: 94%;
+  }
+
+  .wide {
+    font-stretch: 118%;
+  }
+
+  .link {
+    color: var(--teal);
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, var(--teal) 35%, transparent);
+    text-underline-offset: 3px;
+  }
+
+  .link:hover {
+    text-decoration-color: currentColor;
+  }
+
+  .field {
+    width: 100%;
+    border: 1px solid var(--line-strong);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--ink);
+    padding: 0.5rem 0.65rem;
+    font: inherit;
+    min-height: 2.5rem;
+  }
+
+  .field:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 0;
+    border-color: transparent;
+  }
+
+  .field[aria-invalid="true"] {
+    border-color: var(--danger);
+  }
+
+  dialog.sheet {
+    /* The reset sets every margin to 0, which would pin modals to the top left corner. */
+    margin: auto;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--ink);
+    padding: 0;
+    width: min(34rem, calc(100vw - 2rem));
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    box-shadow: 0 24px 60px -24px rgb(6 25 31 / 0.45);
+  }
+
+  dialog.sheet-wide {
+    width: min(48rem, calc(100vw - 2rem));
+  }
+
+  dialog.sheet::backdrop {
+    background: rgb(6 25 31 / 0.45);
+  }
+
+  dialog.sheet[open] {
+    animation: sheet-in 160ms ease-out;
+  }
+
+  dialog.drawer {
+    margin: 0;
+    padding: 0;
+    height: 100dvh;
+    max-height: 100dvh;
+    width: min(28rem, 100vw);
+    border: 0;
+    border-right: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--ink);
+    overscroll-behavior: contain;
+  }
+
+  dialog.drawer::backdrop {
+    background: rgb(6 25 31 / 0.35);
+  }
+
+  dialog.drawer[open] {
+    animation: drawer-in 180ms ease-out;
+  }
+
+  @keyframes drawer-in {
+    from {
+      transform: translateX(-24px);
+      opacity: 0;
+    }
+  }
+
+  /* Six boxes for a one-time code; the real input lies invisibly on top, see CodeInput. */
+  .code-input {
+    position: relative;
+    width: fit-content;
+  }
+
+  .code-input-field {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    background: transparent;
+    color: transparent;
+    caret-color: transparent;
+    font-size: 16px; /* below 16px, phones zoom in on focus */
+    letter-spacing: 2.5rem;
+    outline: none;
+    cursor: text;
+  }
+
+  .code-input-field::selection {
+    background: transparent;
+  }
+
+  .code-input-boxes {
+    display: flex;
+    gap: clamp(0.3rem, 1.6vw, 0.5rem);
+  }
+
+  .code-box {
+    display: grid;
+    place-items: center;
+    width: clamp(2.3rem, 11vw, 2.85rem);
+    height: 3.3rem;
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 1.5rem;
+    font-weight: 620;
+    font-variant-numeric: tabular-nums;
+    transition: border-color 120ms ease, box-shadow 120ms ease, background-color 120ms ease;
+  }
+
+  .code-box-filled {
+    border-color: var(--ink-3);
+    background: var(--surface-2);
+  }
+
+  .code-box-split {
+    margin-right: clamp(0.35rem, 2.4vw, 0.85rem);
+  }
+
+  .code-box-active {
+    border-color: var(--teal);
+    box-shadow: 0 0 0 3px var(--teal-soft);
+  }
+
+  .code-box-active:empty::after {
+    content: "";
+    width: 2px;
+    height: 1.45rem;
+    border-radius: 1px;
+    background: var(--teal);
+    animation: code-caret 1s steps(1) infinite;
+  }
+
+  .code-input-error .code-box {
+    border-color: var(--danger);
+  }
+
+  .code-input-error .code-input-boxes {
+    animation: code-shake 320ms ease-in-out;
+  }
+
+  .code-input-pending .code-box {
+    border-color: var(--teal);
+    animation: code-pulse 900ms ease-in-out infinite;
+  }
+
+  @keyframes code-caret {
+    50% {
+      opacity: 0;
+    }
+  }
+
+  @keyframes code-shake {
+    20%,
+    60% {
+      transform: translateX(-5px);
+    }
+    40%,
+    80% {
+      transform: translateX(5px);
+    }
+  }
+
+  @keyframes code-pulse {
+    50% {
+      background: var(--teal-soft);
+    }
+  }
+
+  @keyframes sheet-in {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+}

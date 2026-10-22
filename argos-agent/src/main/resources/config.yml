@@ -12,12 +12,22 @@ standalone: false
 # Core unreachable. Once the server has talked to the Core, it keeps a copy and checks against that.
 allow-when-core-unknown: true
 
+# Standalone only: allow /punish in game at any time, not only while the emergency mode is on. Normally
+# punishments are issued in the Console as the verdict of a case. On a network this setting is read from the
+# proxy's config instead, so a game server cannot switch it on.
+punishments-in-game: false
+
+# Staff members need the permission argos.console.access on this server, or the Core locks their Console account
+# when they join. Permission plugins can take Console access away this way, never give it. Turn this off on
+# servers whose permissions are not maintained, so staff are not locked out by accident.
+console-access-check: true
+
 reports:
   # Seconds a player has to wait between two reports.
   cooldown-seconds: 60
 
 # Commands never sent to the Core, because they contain passwords.
-hidden-commands: [login, l, log, register, reg, changepassword, changepw, cp, unregister, 2fa, totp]
+hidden-commands: [login, l, log, register, reg, changepassword, changepw, cp, unregister, 2fa, totp, console]
 
 # Commands a muted player cannot use.
 muted-commands: [msg, tell, w, whisper, m, t, me, r, reply, mail, say]

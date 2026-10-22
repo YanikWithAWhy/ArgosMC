@@ -3,10 +3,11 @@ package dev.argos.core.punishments;
 import dev.argos.core.connections.Connection;
 import dev.argos.core.connections.ConnectionListener;
 import dev.argos.core.connections.ConnectionRegistry;
+import dev.argos.core.staff.Permission;
 import dev.argos.core.staff.StaffAlerts;
+import dev.argos.core.support.AfterCommit;
 import dev.argos.protocol.Push;
 import dev.argos.protocol.PunishmentType;
-import dev.argos.protocol.StaffRole;
 import dev.argos.protocol.rpc.KickPlayer;
 import dev.argos.protocol.rpc.Payloads;
 import dev.argos.protocol.rpc.PunishmentInfo;
@@ -18,10 +19,10 @@ import org.springframework.stereotype.Component;
 
 /**
  * Tells the servers about punishments, so they enforce them on their own: Gateways turn banned players away at
- * login, Agents block the chat of muted ones.
+ * login, Agents block the chat of muted ones. Inside a transaction, nothing is sent before it commits.
  */
 @Component
-class PunishmentPublisher implements ConnectionListener {
+public class PunishmentPublisher implements ConnectionListener {
 
     private final PunishmentRepository punishments;
     private final ConnectionRegistry connections;
@@ -39,7 +40,20 @@ class PunishmentPublisher implements ConnectionListener {
                 Payloads.toJson(new PunishmentSnapshot(punishments.enforceable()))));
     }
 
-    void issued(String actorName, List<PunishmentInfo> issued) {
+    public void issued(String actorName, List<PunishmentInfo> issued) {
+        AfterCommit.run(() -> sendIssued(actorName, issued));
+    }
+
+    public void revoked(String actorName, PunishmentInfo punishment) {
+        AfterCommit.run(() -> sendRevoked(actorName, punishment));
+    }
+
+    /** A punishment that was revoked is in force again, e.g. after a verdict was corrected. */
+    public void restored(PunishmentInfo punishment) {
+        AfterCommit.run(() -> connections.push(Topics.PUNISHMENT_ADDED, punishment));
+    }
+
+    private void sendIssued(String actorName, List<PunishmentInfo> issued) {
         for (PunishmentInfo punishment : issued) {
             if (punishment.type() == PunishmentType.KICK) {
                 connections.push(connection -> connection.hello().handlesLogins(), Topics.KICK_PLAYER,
@@ -48,15 +62,15 @@ class PunishmentPublisher implements ConnectionListener {
                 // Login servers kick a banned player who is online; Agents notify a muted or warned one.
                 connections.push(Topics.PUNISHMENT_ADDED, punishment);
             }
-            alerts.send(StaffRole.SUPPORTER, "alert.punished", List.of(actorName, punishment.playerName(),
+            alerts.send(Permission.ALERTS_PUNISHMENTS, "alert.punished", List.of(actorName, punishment.playerName(),
                     punishment.type().name(), String.join(", ", punishment.reasons()), String.valueOf(punishment.id())),
                     null);
         }
     }
 
-    void revoked(String actorName, PunishmentInfo punishment) {
+    private void sendRevoked(String actorName, PunishmentInfo punishment) {
         connections.push(Topics.PUNISHMENT_REVOKED, new PunishmentRevoked(punishment.id(), punishment.playerId()));
-        alerts.send(StaffRole.SUPPORTER, "alert.revoked", List.of(actorName, punishment.playerName(),
+        alerts.send(Permission.ALERTS_PUNISHMENTS, "alert.revoked", List.of(actorName, punishment.playerName(),
                 punishment.type().name(), String.valueOf(punishment.id())), null);
     }
 }

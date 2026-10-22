@@ -9,7 +9,6 @@ import dev.argos.common.CoreRequestException;
 import dev.argos.core.CoreIntegrationTest;
 import dev.argos.core.RecordingLogger;
 import dev.argos.protocol.ServerRole;
-import dev.argos.protocol.StaffRole;
 import dev.argos.protocol.rpc.Actions;
 import dev.argos.protocol.rpc.ErrorCodes;
 import dev.argos.protocol.rpc.Payloads;
@@ -44,7 +43,7 @@ class ReportFlowTest extends CoreIntegrationTest {
         awaitUntil(() -> alerts.stream().filter(alert -> alert.args().contains(target.name())).count() == 2);
         StaffAlert alert = alerts.getFirst();
         assertEquals("alert.report", alert.key());
-        assertEquals(StaffRole.SUPPORTER, alert.minRole());
+        assertEquals("alerts.reports", alert.permission());
         assertEquals(target.name(), alert.teleportTarget());
     }
 

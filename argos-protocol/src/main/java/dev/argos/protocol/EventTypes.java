@@ -41,6 +41,21 @@ public final class EventTypes {
     /** A command a player ran (Agent). Data: {@code command}. Commands with passwords are never sent. */
     public static final String COMMAND = "command";
 
+    /**
+     * Anticheat flags of one check, folded together over up to a minute (Agent). Data: {@code source}
+     * ({@code grim}, {@code vulcan}, or the plugin that reported through the Argos API), {@code check},
+     * {@code count}, {@code violations} (the highest level the check reached), {@code verbose} (details of the
+     * last flag, shortened), {@code ping} (milliseconds, if known), {@code experimental}.
+     */
+    public static final String FLAG = "flag";
+
+    /**
+     * Whether a staff member has the permission {@code argos.console.access} on this server (Agent), sent when
+     * they join. Data: {@code granted}. Without it the Core locks their Console account: permission plugins can
+     * take Console access away, never give it.
+     */
+    public static final String CONSOLE_ACCESS = "console_access";
+
     private EventTypes() {
     }
 }

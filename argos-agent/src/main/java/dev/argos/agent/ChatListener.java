@@ -45,7 +45,9 @@ public final class ChatListener implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void recordCommand(PlayerCommandPreprocessEvent event) {
-        if (plugin.config().hiddenCommands().contains(label(event.getMessage()))) {
+        String label = label(event.getMessage());
+        // Console commands carry setup links and login confirmations, which do not belong in the evidence.
+        if (label.equals(ConsoleCommand.NAME) || plugin.config().hiddenCommands().contains(label)) {
             return;
         }
         Player player = event.getPlayer();

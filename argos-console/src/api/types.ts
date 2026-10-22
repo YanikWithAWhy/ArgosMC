@@ -1,0 +1,399 @@
+// What the Core's Console API sends, see dev.argos.core.console.api.Views. Times are ISO strings in UTC.
+
+/** What a staff role allows, see dev.argos.core.staff.Permission. */
+export type Permission =
+  | "cases.view" | "cases.work" | "cases.assign" | "cases.decide_security_ban" | "score.breakdown"
+  | "players.connections" | "players.goto"
+  | "punish.kick" | "punish.mute" | "punish.security_ban" | "punish.in_game" | "punish.permanent" | "punish.ip"
+  | "punish.revoke" | "punish.revoke_any"
+  | "alerts.reports" | "alerts.punishments" | "alerts.flags"
+  | "catalog.edit" | "emergency.switch" | "audit.view" | "servers.manage" | "staff.manage";
+export type Priority = "P1" | "P2" | "P3" | "P4";
+export type CaseStatus = "NEW" | "IN_PROGRESS" | "WAITING" | "CLOSED";
+export type CaseOrigin = "REPORT" | "FLAGS" | "SECURITY_BAN" | "STAFF";
+export type Resolution = "JUSTIFIED" | "UNJUSTIFIED" | "UNCLEAR";
+export type PunishmentType = "WARN" | "KICK" | "MUTE" | "BAN" | "IP_BAN" | "SECURITY_BAN";
+export type PunishmentSource = "CONSOLE" | "INGAME" | "EMERGENCY";
+export type AccountStatus = "PENDING" | "ACTIVE" | "LOCKED";
+export type ReasonKind = "BAN" | "MUTE" | "WARN";
+
+export interface PlayerRef {
+  id: string;
+  name: string;
+}
+
+export interface Page<T> {
+  items: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface Me {
+  id: string;
+  name: string;
+  /** Name of the role */
+  role: string;
+  rank: number;
+  /** Manager, who has every permission */
+  owner: boolean;
+  permissions: Permission[];
+  stepUpUntil: string | null;
+  sessionExpiresAt: string;
+}
+
+export interface Emergency {
+  since: string;
+  until: string;
+  enabledBy: PlayerRef;
+  justification: string;
+}
+
+export interface Factor {
+  key: string;
+  points: number;
+  detail: string;
+  urgency: boolean;
+}
+
+export interface CaseRow {
+  id: number;
+  player: PlayerRef;
+  status: CaseStatus;
+  origin: CaseOrigin;
+  priority: Priority;
+  score: number;
+  risk: number;
+  urgency: number;
+  assignee: PlayerRef | null;
+  reports: number;
+  flags: number;
+  securityBan: boolean;
+  online: boolean;
+  openedAt: string;
+  decidedAt: string | null;
+  resolution: Resolution | null;
+  waitingFor: string | null;
+  waitingUntil: string | null;
+}
+
+export interface Report {
+  id: number;
+  reporter: PlayerRef;
+  category: string;
+  comment: string | null;
+  server: string | null;
+  createdAt: string;
+  evidence: unknown;
+  caseId: number | null;
+  target: PlayerRef;
+}
+
+export interface CheckSummary {
+  source: string;
+  check: string;
+  clusters: number;
+  flags: number;
+  maxViolations: number;
+  lastAt: string;
+}
+
+export interface CaseEvent {
+  id: number;
+  at: string;
+  actor: PlayerRef | null;
+  kind: string;
+  details: Record<string, unknown> | null;
+}
+
+export interface Note {
+  id: number;
+  author: PlayerRef;
+  body: string;
+  caseId: number | null;
+  createdAt: string;
+}
+
+export interface PunishmentRow {
+  id: number;
+  player: PlayerRef;
+  type: PunishmentType;
+  reasons: string[];
+  justification: string;
+  issuedBy: PlayerRef | null;
+  issuerRole: string | null;
+  source: PunishmentSource;
+  caseId: number | null;
+  startsAt: string;
+  endsAt: string | null;
+  revokedAt: string | null;
+  revokedBy: PlayerRef | null;
+  revokeReason: string | null;
+  active: boolean;
+  mayRevoke: boolean;
+}
+
+export interface CaseDetail {
+  summary: CaseRow;
+  justification: string | null;
+  decidedBy: PlayerRef | null;
+  correctableUntil: string | null;
+  player: PlayerProfile;
+  reports: Report[];
+  flags: CheckSummary[];
+  punishments: PunishmentRow[];
+  events: CaseEvent[];
+  notes: Note[];
+}
+
+export interface PlayerRow {
+  id: string;
+  name: string;
+  platform: string;
+  lastSeen: string;
+  online: boolean;
+  openCaseId: number | null;
+  banned: boolean;
+}
+
+export interface NameChange {
+  name: string;
+  from: string;
+  to: string | null;
+}
+
+export interface Client {
+  brand: string | null;
+  version: string | null;
+  locale: string | null;
+  seenAt: string;
+}
+
+export interface Risk {
+  risk: number;
+  urgency: number;
+  priority: Priority;
+}
+
+export interface PlayerProfile {
+  id: string;
+  name: string;
+  platform: string;
+  firstSeen: string;
+  lastSeen: string;
+  playtimeSeconds: number;
+  online: boolean;
+  server: string | null;
+  names: NameChange[];
+  client: Client | null;
+  risk: Risk;
+  openCase: CaseRow | null;
+  activePunishments: PunishmentRow[];
+  counts: { reportsAgainst: number; reportsFiled: number; punishments: number; cases: number };
+  flags: CheckSummary[];
+  notes: Note[];
+  staffRole: string | null;
+}
+
+export type TimelineKind =
+  | "session"
+  | "punishment"
+  | "report"
+  | "reported"
+  | "flag"
+  | "note"
+  | "case"
+  | "chat"
+  | "command";
+
+export interface TimelineEntry {
+  kind: TimelineKind;
+  at: string;
+  title: string;
+  detail: string | null;
+  data: Record<string, unknown>;
+}
+
+export interface Timeline {
+  entries: TimelineEntry[];
+  next: string | null;
+}
+
+export interface Address {
+  hash: string;
+  country: string | null;
+  provider: string | null;
+  asn: number | null;
+  vpn: boolean | null;
+  firstSeen: string;
+  lastSeen: string;
+  sessions: number;
+  sharedWith: number;
+}
+
+export interface Level {
+  kind: ReasonKind;
+  /** ISO-8601 like P30D or PT6H, or "permanent"; null for a warning */
+  duration: string | null;
+}
+
+export interface CatalogReason {
+  id: number;
+  code: string;
+  name: string;
+  /** Name of the reason's icon, see ui/ReasonIcon; null for the default */
+  icon: string | null;
+  /** What the 1st, 2nd, 3rd... offence brings; the last level repeats. */
+  levels: Level[];
+  description: string | null;
+  sortOrder: number;
+  active: boolean;
+}
+
+export interface StaffRow {
+  id: string;
+  name: string;
+  role: RoleRef | null;
+  account: {
+    status: AccountStatus;
+    statusReason: string | null;
+    createdAt: string;
+    approvedAt: string | null;
+    lastLoginAt: string | null;
+  } | null;
+  online: boolean;
+}
+
+export interface RoleRef {
+  id: number;
+  name: string;
+  rank: number;
+  owner: boolean;
+}
+
+export interface RoleView extends RoleRef {
+  permissions: Permission[];
+  members: number;
+}
+
+export interface PermissionView {
+  key: Permission;
+  group: string;
+  description: string;
+  /** false for what only Managers can do */
+  assignable: boolean;
+}
+
+export interface Roles {
+  roles: RoleView[];
+  permissions: PermissionView[];
+}
+
+/** Someone a case can be handed to. */
+export interface Assignee {
+  id: string;
+  name: string;
+  role: string;
+  online: boolean;
+  openCases: number;
+}
+
+export interface Server {
+  name: string;
+  role: "AGENT" | "GATEWAY";
+  platform: string | null;
+  platformVersion: string | null;
+  pluginVersion: string | null;
+  protocolVersion: number | null;
+  inGamePunishments: boolean;
+  createdAt: string;
+  lastSeen: string | null;
+  revokedAt: string | null;
+  connected: boolean;
+}
+
+export interface AuditEntry {
+  id: number;
+  at: string;
+  actor: PlayerRef | null;
+  action: string;
+  target: PlayerRef | null;
+  details: Record<string, unknown> | null;
+}
+
+export interface AuditPage {
+  entries: AuditEntry[];
+  next: number | null;
+}
+
+export interface SessionView {
+  id: string;
+  createdAt: string;
+  lastSeenAt: string;
+  expiresAt: string;
+  userAgent: string | null;
+  current: boolean;
+}
+
+export interface AccountView {
+  id: string;
+  name: string;
+  role: string;
+  backupCodesLeft: number;
+  stepUpUntil: string | null;
+  sessions: SessionView[];
+}
+
+export interface Dashboard {
+  openCases: number;
+  byPriority: Record<Priority, number>;
+  unassigned: number;
+  mine: number;
+  securityBans: number;
+  reportsToday: number;
+  flagsLastHour: number;
+  playersOnline: number;
+  serversConnected: number;
+  serversTotal: number;
+  emergency: Emergency | null;
+  pendingAccess: number | null;
+  topCases: CaseRow[];
+}
+
+export interface EmergencyState {
+  emergency: Emergency | null;
+  inGamePunishmentsByConfig: boolean;
+}
+
+export interface SearchResult {
+  cases: CaseRow[];
+  players: PlayerRow[];
+}
+
+/** One punishment a verdict would issue; seconds null = permanent, 0 = warning. */
+export interface VerdictPreview {
+  kind: ReasonKind;
+  seconds: number | null;
+  reasons: string[];
+  offences: number[];
+}
+
+export interface LoginStart {
+  challenge: string;
+  inGameConfirmation: boolean;
+}
+
+export interface SetupStart {
+  id: string;
+  name: string;
+  role: string;
+  secret: string;
+  otpauthUri: string;
+  bootstrapCodeAccepted: boolean;
+  expiresAt: string;
+}
+
+export interface SetupDone {
+  status: AccountStatus;
+  backupCodes: string[];
+}

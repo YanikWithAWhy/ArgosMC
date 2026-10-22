@@ -15,6 +15,11 @@ public final class Events {
     }
 
     public static Event player(String type, UUID playerId, String playerName, JsonObject data) {
-        return new Event(UUID.randomUUID(), type, System.currentTimeMillis(), playerId, playerName, data);
+        return player(type, System.currentTimeMillis(), playerId, playerName, data);
+    }
+
+    /** @param timestamp when it happened, epoch milliseconds */
+    public static Event player(String type, long timestamp, UUID playerId, String playerName, JsonObject data) {
+        return new Event(UUID.randomUUID(), type, timestamp, playerId, playerName, data);
     }
 }

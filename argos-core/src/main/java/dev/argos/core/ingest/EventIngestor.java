@@ -3,6 +3,8 @@ package dev.argos.core.ingest;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import dev.argos.core.connections.Connection;
+import dev.argos.core.console.auth.ConsoleAuth;
+import dev.argos.core.flags.FlagIngest;
 import dev.argos.core.ip.IpHashKey;
 import dev.argos.core.ip.IpHashRepository;
 import dev.argos.core.ip.IpInfo;
@@ -10,6 +12,7 @@ import dev.argos.core.ip.IpIntelligence;
 import dev.argos.core.players.OnlinePlayers;
 import dev.argos.core.players.PlayerDirectory;
 import dev.argos.core.players.SessionRepository;
+import dev.argos.core.risk.RiskQueue;
 import dev.argos.protocol.Event;
 import dev.argos.protocol.EventTypes;
 import java.net.InetAddress;
@@ -37,9 +40,13 @@ public class EventIngestor {
     private final IpHashKey ipHashKey;
     private final IpHashRepository ipHashes;
     private final IpIntelligence ipIntelligence;
+    private final FlagIngest flags;
+    private final RiskQueue risk;
+    private final ConsoleAuth console;
 
     EventIngestor(EventStore store, PlayerDirectory players, SessionRepository sessions, OnlinePlayers online,
-            IpHashKey ipHashKey, IpHashRepository ipHashes, IpIntelligence ipIntelligence) {
+            IpHashKey ipHashKey, IpHashRepository ipHashes, IpIntelligence ipIntelligence, FlagIngest flags,
+            RiskQueue risk, ConsoleAuth console) {
         this.store = store;
         this.players = players;
         this.sessions = sessions;
@@ -47,6 +54,9 @@ public class EventIngestor {
         this.ipHashKey = ipHashKey;
         this.ipHashes = ipHashes;
         this.ipIntelligence = ipIntelligence;
+        this.flags = flags;
+        this.risk = risk;
+        this.console = console;
     }
 
     @Transactional
@@ -57,9 +67,16 @@ public class EventIngestor {
             Instant time = Instant.ofEpochMilli(event.timestamp());
             if (event.playerId() != null && event.playerName() != null) {
                 players.touch(event.playerId(), event.playerName(), time);
+                if (EventTypes.SESSION_START.equals(event.type()) || EventTypes.PLAYER_JOIN.equals(event.type())) {
+                    players.recordName(event.playerId(), event.playerName(), time);
+                }
             }
             if (event.playerId() != null) {
                 apply(connection, event, data, time);
+            }
+            if (EventTypes.FLAG.equals(event.type())) {
+                // Flags have their own table.
+                continue;
             }
             stored.add(new Event(event.id(), event.type(), event.timestamp(), event.playerId(), event.playerName(),
                     data));
@@ -96,6 +113,17 @@ public class EventIngestor {
             case EventTypes.CLIENT_INFO -> {
                 if (data != null) {
                     sessions.mergeClientInfo(event.playerId(), data);
+                }
+            }
+            case EventTypes.FLAG -> {
+                if (flags.record(event.id(), time, event.playerId(), connection.server().id(), data)) {
+                    risk.mark(event.playerId());
+                }
+            }
+            case EventTypes.CONSOLE_ACCESS -> {
+                if (data != null && data.has("granted") && data.get("granted").isJsonPrimitive()
+                        && !data.get("granted").getAsBoolean()) {
+                    console.permissionMissing(event.playerId(), connection.server().name());
                 }
             }
             default -> {

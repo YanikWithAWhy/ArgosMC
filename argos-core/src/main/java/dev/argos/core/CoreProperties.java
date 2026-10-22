@@ -1,6 +1,7 @@
 package dev.argos.core;
 
 import dev.argos.protocol.ServerRole;
+import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
@@ -16,6 +17,8 @@ public record CoreProperties(
         List<BootstrapServer> bootstrapServers,
         @DefaultValue("data/ip-hash.key") Path ipHashKeyFile,
         @DefaultValue Punishments punishments,
+        @DefaultValue Cases cases,
+        @DefaultValue Console console,
         @DefaultValue Retention retention) {
 
     public CoreProperties {
@@ -33,6 +36,36 @@ public record CoreProperties(
     public enum DurationCombination {
         SUM,
         LONGEST
+    }
+
+    /** @param autoOpenRisk risk from which Argos opens a case by itself, e.g. after many anticheat flags */
+    public record Cases(@DefaultValue("35") int autoOpenRisk) {
+    }
+
+    /**
+     * @param publicUrl address staff open the Console at, used in setup links. Cookies are only sent over HTTPS
+     *     when it starts with {@code https}.
+     * @param keyFile key that encrypts the staff's TOTP secrets; created on first start. Back it up with the IP
+     *     hash key: without it, every staff member has to set up their account again.
+     * @param sessionLifetime a login ends after this time at the latest
+     * @param sessionIdleTimeout a login ends after this time without any request
+     * @param stepUpWindow how long a fresh code unlocks sensitive actions, e.g. approving accounts
+     * @param setupLinkLifetime how long a link from {@code /console setup} works
+     * @param inGameConfirmation let staff confirm a login by clicking a number in game instead of typing a code.
+     *     Turn it off on networks in offline mode, where anyone can join under any name.
+     */
+    public record Console(
+            @DefaultValue("http://localhost:8080") URI publicUrl,
+            @DefaultValue("data/console.key") Path keyFile,
+            @DefaultValue("12h") Duration sessionLifetime,
+            @DefaultValue("2h") Duration sessionIdleTimeout,
+            @DefaultValue("10m") Duration stepUpWindow,
+            @DefaultValue("10m") Duration setupLinkLifetime,
+            @DefaultValue("true") boolean inGameConfirmation) {
+
+        public boolean secure() {
+            return "https".equalsIgnoreCase(publicUrl.getScheme());
+        }
     }
 
     /** How long data is kept. Punishments, reports and cases follow their own rules. */

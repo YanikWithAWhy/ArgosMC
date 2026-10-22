@@ -13,11 +13,12 @@ import dev.argos.common.Events;
 import dev.argos.common.PunishmentCache;
 import dev.argos.core.CoreIntegrationTest;
 import dev.argos.core.RecordingLogger;
+import dev.argos.core.emergency.EmergencyMode;
 import dev.argos.core.ip.IpHashKey;
+import dev.argos.core.staff.TestRoles;
 import dev.argos.protocol.EventTypes;
 import dev.argos.protocol.PunishmentType;
 import dev.argos.protocol.ServerRole;
-import dev.argos.protocol.StaffRole;
 import dev.argos.protocol.rpc.Actions;
 import dev.argos.protocol.rpc.ErrorCodes;
 import dev.argos.protocol.rpc.HistoryRequest;
@@ -32,26 +33,89 @@ import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
-/** Staff punish through the Agent, the Core applies the rules, and the Gateway learns about it. */
+/**
+ * Staff punish through the Agent, the Core applies the rules, and the Gateway learns about it. {@code /punish}
+ * only works in game during the emergency mode, which these tests switch on.
+ */
 class PunishmentFlowTest extends CoreIntegrationTest {
 
     @Autowired
     IpHashKey ipHashKey;
 
+    @Autowired
+    EmergencyMode emergency;
+
     private CoreClient agent;
+    private TestPlayer manager;
 
     @BeforeEach
     void connectAgent() throws Exception {
         agent = connected(AGENT_TOKEN, ServerRole.AGENT);
+        manager = staffMember(TestRoles.MANAGER);
+        emergency.enable(manager.id(), "Console is down in a test");
+    }
+
+    @AfterEach
+    void endEmergency() {
+        emergency.disable(manager.id());
+    }
+
+    @Test
+    void punishingInGameNeedsTheEmergencyMode() throws Exception {
+        TestPlayer moderator = staffMember(TestRoles.MODERATOR);
+        TestPlayer target = player("Tgt");
+        PunishmentInfo duringEmergency = punish(moderator, target, List.of("spam"), false).getFirst();
+        assertEquals("EMERGENCY", jdbc.sql("SELECT source FROM punishments WHERE id = ?").param(duringEmergency.id())
+                .query(String.class).single());
+
+        emergency.disable(manager.id());
+
+        assertEquals(ErrorCodes.CONSOLE_ONLY, errorOf(() -> punish(moderator, target, List.of("spam"), false)));
+        // Immediate measures keep working.
+        assertEquals(PunishmentType.SECURITY_BAN, securityBan(staffMember(TestRoles.SENIOR_MODERATOR), target).type());
+    }
+
+    @Test
+    void levelsDecideTheKindOfPunishment() throws Exception {
+        TestPlayer moderator = staffMember(TestRoles.MODERATOR);
+        TestPlayer target = player("Tgt");
+        String code = "esc_" + target.name().substring(3).toLowerCase(java.util.Locale.ROOT);
+        jdbc.sql("""
+                INSERT INTO punishment_reasons (code, name, levels) VALUES (?, 'Escalating', ?::jsonb)
+                """)
+                .params(code, "[{\"kind\": \"WARN\"}, {\"kind\": \"MUTE\", \"duration\": \"PT6H\"},"
+                        + " {\"kind\": \"BAN\", \"duration\": \"P7D\"}]")
+                .update();
+
+        PunishmentInfo first = punish(moderator, target, List.of(code), false).getFirst();
+        PunishmentInfo second = punish(moderator, target, List.of(code), false).getFirst();
+        PunishmentInfo third = punish(moderator, target, List.of(code), false).getFirst();
+        PunishmentInfo fourth = punish(moderator, target, List.of(code), false).getFirst();
+
+        assertEquals(PunishmentType.WARN, first.type());
+        assertEquals(PunishmentType.MUTE, second.type());
+        assertEquals(Duration.ofHours(6).toMillis(), second.endsAt() - second.startsAt());
+        assertEquals(PunishmentType.BAN, third.type());
+        assertEquals(Duration.ofDays(7).toMillis(), third.endsAt() - third.startsAt());
+        assertEquals(PunishmentType.BAN, fourth.type(), "the last level repeats");
+    }
+
+    @Test
+    void onlyStaffAllowedToSwitchTheEmergencyModeDoSo() {
+        TestPlayer admin = staffMember(TestRoles.ADMIN);
+
+        assertThrows(RuntimeException.class, () -> emergency.enable(admin.id(), "test"));
+        assertThrows(RuntimeException.class, () -> emergency.disable(admin.id()));
     }
 
     @Test
     void firstHackingOffenceIsAThirtyDayBanTheGatewayEnforces() throws Exception {
-        TestPlayer moderator = staffMember(StaffRole.MODERATOR);
+        TestPlayer moderator = staffMember(TestRoles.MODERATOR);
         TestPlayer target = player("Tgt");
         CoreClient gateway = client(GATEWAY_TOKEN, ServerRole.GATEWAY, new RecordingLogger());
         PunishmentCache gatewayCache = new PunishmentCache(null, new RecordingLogger());
@@ -69,7 +133,7 @@ class PunishmentFlowTest extends CoreIntegrationTest {
 
     @Test
     void repeatOffenceEscalates() throws Exception {
-        TestPlayer moderator = staffMember(StaffRole.MODERATOR);
+        TestPlayer moderator = staffMember(TestRoles.MODERATOR);
         TestPlayer target = player("Tgt");
 
         punish(moderator, target, List.of("spam"), false);
@@ -81,7 +145,7 @@ class PunishmentFlowTest extends CoreIntegrationTest {
 
     @Test
     void reasonsOfOneKindAddUpAndKindsStaySeparate() throws Exception {
-        TestPlayer moderator = staffMember(StaffRole.MODERATOR);
+        TestPlayer moderator = staffMember(TestRoles.MODERATOR);
         TestPlayer target = player("Tgt");
 
         List<PunishmentInfo> issued = punish(moderator, target, List.of("hacking", "bug_abuse", "insult"), false);
@@ -95,7 +159,7 @@ class PunishmentFlowTest extends CoreIntegrationTest {
 
     @Test
     void moderatorMayNotBanPermanently() throws Exception {
-        TestPlayer moderator = staffMember(StaffRole.MODERATOR);
+        TestPlayer moderator = staffMember(TestRoles.MODERATOR);
         TestPlayer target = player("Tgt");
 
         assertEquals(ErrorCodes.NO_PERMISSION, errorOf(() -> punish(moderator, target, List.of("ban_evasion"), false)));
@@ -103,7 +167,7 @@ class PunishmentFlowTest extends CoreIntegrationTest {
 
     @Test
     void seniorModeratorBansPermanentlyAndByIp() throws Exception {
-        TestPlayer senior = staffMember(StaffRole.SENIOR_MODERATOR);
+        TestPlayer senior = staffMember(TestRoles.SENIOR_MODERATOR);
         TestPlayer target = player("Tgt");
         CoreClient gateway = connected(GATEWAY_TOKEN, ServerRole.GATEWAY);
         JsonObject session = new JsonObject();
@@ -121,8 +185,8 @@ class PunishmentFlowTest extends CoreIntegrationTest {
 
     @Test
     void staffCannotBePunishedByEqualOrLowerRoles() throws Exception {
-        TestPlayer moderator = staffMember(StaffRole.MODERATOR);
-        TestPlayer admin = staffMember(StaffRole.ADMIN);
+        TestPlayer moderator = staffMember(TestRoles.MODERATOR);
+        TestPlayer admin = staffMember(TestRoles.ADMIN);
 
         assertEquals(ErrorCodes.TARGET_PROTECTED, errorOf(() -> punish(moderator, admin, List.of("spam"), false)));
     }
@@ -137,7 +201,7 @@ class PunishmentFlowTest extends CoreIntegrationTest {
 
     @Test
     void unknownReasonIsRejected() throws Exception {
-        TestPlayer moderator = staffMember(StaffRole.MODERATOR);
+        TestPlayer moderator = staffMember(TestRoles.MODERATOR);
         TestPlayer target = player("Tgt");
 
         assertEquals(ErrorCodes.UNKNOWN_REASON, errorOf(() -> punish(moderator, target, List.of("flying"), false)));
@@ -145,8 +209,8 @@ class PunishmentFlowTest extends CoreIntegrationTest {
 
     @Test
     void securityBanNeedsSeniorModeratorAndOpensACase() throws Exception {
-        TestPlayer moderator = staffMember(StaffRole.MODERATOR);
-        TestPlayer senior = staffMember(StaffRole.SENIOR_MODERATOR);
+        TestPlayer moderator = staffMember(TestRoles.MODERATOR);
+        TestPlayer senior = staffMember(TestRoles.SENIOR_MODERATOR);
         TestPlayer target = player("Tgt");
 
         assertEquals(ErrorCodes.NO_PERMISSION, errorOf(() -> securityBan(moderator, target)));
@@ -159,15 +223,15 @@ class PunishmentFlowTest extends CoreIntegrationTest {
 
     @Test
     void issuerMayCorrectOwnPunishmentButOtherModeratorsMayNot() throws Exception {
-        TestPlayer moderator = staffMember(StaffRole.MODERATOR);
-        TestPlayer otherModerator = staffMember(StaffRole.MODERATOR);
+        TestPlayer moderator = staffMember(TestRoles.MODERATOR);
+        TestPlayer otherModerator = staffMember(TestRoles.MODERATOR);
         TestPlayer target = player("Tgt");
         PunishmentInfo first = punish(moderator, target, List.of("spam"), false).getFirst();
         PunishmentInfo second = punish(moderator, target, List.of("insult"), false).getFirst();
 
         assertEquals(ErrorCodes.NO_PERMISSION, errorOf(() -> revoke(otherModerator, first)));
         revoke(moderator, first);
-        TestPlayer senior = staffMember(StaffRole.SENIOR_MODERATOR);
+        TestPlayer senior = staffMember(TestRoles.SENIOR_MODERATOR);
         revoke(senior, second);
 
         assertEquals(ErrorCodes.ALREADY_REVOKED, errorOf(() -> revoke(senior, second)));
@@ -175,8 +239,8 @@ class PunishmentFlowTest extends CoreIntegrationTest {
 
     @Test
     void historyShowsJustificationToStaff() throws Exception {
-        TestPlayer moderator = staffMember(StaffRole.MODERATOR);
-        TestPlayer supporter = staffMember(StaffRole.SUPPORTER);
+        TestPlayer moderator = staffMember(TestRoles.MODERATOR);
+        TestPlayer supporter = staffMember(TestRoles.SUPPORTER);
         TestPlayer target = player("Tgt");
         punish(moderator, target, List.of("spam"), false);
 

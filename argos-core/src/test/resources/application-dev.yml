@@ -10,3 +10,10 @@ argos:
       - name: survival
         role: AGENT
         token: dev-token-survival
+
+  # Example data and Console logins from DevSeed, for the local test network only. Never use these anywhere else.
+  # Add the TOTP secret to an authenticator app to log in as DevAdmin (Manager), SrMod_Sky (Senior Moderator),
+  # Mod_Mara (Moderator) or Support_Sam (Supporter).
+  dev:
+    password: argos-dev-password
+    totp-secret: JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP

@@ -28,6 +28,10 @@ public class OnlinePlayers {
         serverByPlayer.remove(playerId);
     }
 
+    public int count() {
+        return serverByPlayer.size();
+    }
+
     public boolean isOnline(UUID playerId) {
         return serverByPlayer.containsKey(playerId);
     }
