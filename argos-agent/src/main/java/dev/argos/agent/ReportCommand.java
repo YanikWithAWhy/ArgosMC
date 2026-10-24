@@ -17,7 +17,10 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
 
-/** {@code /report <player>}: opens the category menu, then sends the report with a snapshot of evidence. */
+/**
+ * {@code /report <player>}: opens the report book, then sends the report with a snapshot of evidence. The buttons of
+ * the book come back here as {@code /report #<action>}.
+ */
 final class ReportCommand implements CommandExecutor, TabCompleter {
 
     private static final Map<UUID, Long> LAST_REPORT = new ConcurrentHashMap<>();
@@ -32,6 +35,11 @@ final class ReportCommand implements CommandExecutor, TabCompleter {
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof Player reporter)) {
             sender.sendMessage(plugin.messages().get("command.players-only"));
+            return true;
+        }
+        if (args.length >= 1 && args[0].startsWith(ReportMenu.ACTION_PREFIX)) {
+            ReportMenu.click(plugin, reporter, args[0].substring(ReportMenu.ACTION_PREFIX.length()),
+                    args.length > 1 ? args[1] : null);
             return true;
         }
         if (args.length != 1) {
@@ -63,9 +71,10 @@ final class ReportCommand implements CommandExecutor, TabCompleter {
                 .toList();
     }
 
-    static void submit(ArgosAgentPlugin plugin, Player reporter, String target, String category) {
+    /** @param description the reporter's own words, or {@code null} */
+    static void submit(ArgosAgentPlugin plugin, Player reporter, String target, String category, String description) {
         LAST_REPORT.put(reporter.getUniqueId(), System.currentTimeMillis());
-        ReportRequest request = new ReportRequest(reporter.getUniqueId(), reporter.getName(), target, category, null,
+        ReportRequest request = new ReportRequest(reporter.getUniqueId(), reporter.getName(), target, category, description,
                 evidence(plugin, reporter, target));
         plugin.client().request(Actions.REPORT, request, ReportResult.class).whenComplete((result, error) -> {
             String message = error == null

@@ -61,7 +61,7 @@ public final class Views {
             Instant waitingUntil) {
     }
 
-    public record SearchResult(List<CaseRow> cases, List<PlayerRow> players) {
+    public record SearchResult(List<CaseRow> cases, List<PlayerRow> players, List<PunishmentRow> punishments) {
     }
 
     /** @param correctableUntil set while the user may still change the verdict */

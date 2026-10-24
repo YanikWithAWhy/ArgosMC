@@ -206,9 +206,17 @@ public class ConsoleAuth {
         if (!passwords.matches(password, account.map(Account::passwordHash).orElse(null))) {
             throttle.failed(name, address, now);
             account.ifPresent(a -> audit.record(null, "console_login_failed", a.id(), null));
-            throw new RequestException(ConsoleErrors.UNAUTHENTICATED, "Wrong name or password");
+            throw wrongNameOrPassword();
         }
         Account found = account.get();
+        if (barred(found)) {
+            // Looks exactly like a wrong password, so nobody learns from the login that an account is locked.
+            throttle.failed(name, address, now);
+            JsonObject details = new JsonObject();
+            details.addProperty("reason", found.status() == Status.LOCKED ? "locked" : "no role");
+            audit.record(null, "console_login_failed", found.id(), details);
+            throw wrongNameOrPassword();
+        }
         requireUsable(found);
         Challenge challenge = challenges.create(found.id(), found.name());
         return new LoginStart(challenge.id, settings.inGameConfirmation() && online.isOnline(found.id()));
@@ -224,7 +232,7 @@ public class ConsoleAuth {
             challenges.remove(challenge.id);
             throw new RequestException(ConsoleErrors.UNAUTHENTICATED, "Too many wrong codes. Enter your password again");
         }
-        Account account = usableAccount(challenge.staff);
+        Account account = accountForLogin(challenge.staff);
         if (!secondFactor(account, code, now)) {
             throttle.failed(challenge.name, address, now);
             throw new RequestException(ConsoleErrors.INVALID_CODE, "This code is not right");
@@ -258,7 +266,7 @@ public class ConsoleAuth {
         if (!challenge.confirmed()) {
             return Optional.empty();
         }
-        return Optional.of(finish(challenge, usableAccount(challenge.staff), userAgent));
+        return Optional.of(finish(challenge, accountForLogin(challenge.staff), userAgent));
     }
 
     /** The number a player clicked in game. A wrong one cancels the login. */
@@ -493,6 +501,22 @@ public class ConsoleAuth {
             return true;
         }
         return false;
+    }
+
+    /** Locked accounts and those without a staff role cannot log in. */
+    private static boolean barred(Account account) {
+        return account.status() == Status.LOCKED || account.role() == null;
+    }
+
+    private static RequestException wrongNameOrPassword() {
+        return new RequestException(ConsoleErrors.UNAUTHENTICATED, "Wrong name or password");
+    }
+
+    /** During a login, an account locked meanwhile ends it like a wrong password, without saying why. */
+    private Account accountForLogin(UUID id) {
+        Account account = accounts.find(id).filter(found -> !barred(found)).orElseThrow(ConsoleAuth::wrongNameOrPassword);
+        requireUsable(account);
+        return account;
     }
 
     private Account usableAccount(UUID id) {

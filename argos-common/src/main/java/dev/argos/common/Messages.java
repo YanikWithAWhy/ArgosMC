@@ -27,9 +27,16 @@ public final class Messages {
     private static final Pattern COLOR_CODE = Pattern.compile("&([0-9a-fk-orA-FK-OR])");
 
     private final Properties texts;
+    private final String appeal;
 
-    private Messages(Properties texts) {
+    private Messages(Properties texts, String appeal) {
         this.texts = texts;
+        this.appeal = appeal;
+    }
+
+    /** @param appeal where banned players can appeal, e.g. a Discord link; blank for no such line */
+    public Messages withAppeal(String appeal) {
+        return new Messages(texts, appeal == null || appeal.isBlank() ? null : appeal.strip());
     }
 
     public static Messages load(Path dataDirectory, ArgosLogger logger) {
@@ -52,7 +59,7 @@ public final class Messages {
                 logger.warn("Ignoring " + overrides + ": " + e.getMessage());
             }
         }
-        return new Messages(texts);
+        return new Messages(texts, null);
     }
 
     /** Pass strings, not numbers, as arguments; numbers would be formatted with grouping separators. */
@@ -84,7 +91,8 @@ public final class Messages {
         if (punishment.type() == PunishmentType.SECURITY_BAN) {
             return get("login.security-ban", caseNumber(punishment), String.valueOf(punishment.id()));
         }
-        return get("login.banned", reasons(punishment), expiry(punishment), String.valueOf(punishment.id()));
+        String denial = get("login.banned", reasons(punishment), expiry(punishment), String.valueOf(punishment.id()));
+        return appeal == null ? denial : denial + get("login.appeal", appeal);
     }
 
     public String reasons(PunishmentInfo punishment) {

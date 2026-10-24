@@ -30,7 +30,7 @@ public final class GatewayRuntime implements AutoCloseable {
 
     public GatewayRuntime(Path dataDirectory, GatewayConfig config, Hello hello, ArgosLogger logger,
             GatewayPlatform platform) {
-        this.messages = Messages.load(dataDirectory, logger);
+        this.messages = Messages.load(dataDirectory, logger).withAppeal(config.appeal());
         this.client = new CoreClient(config.connection(), hello, logger, dataDirectory.resolve("event-buffer.json"));
         PunishmentCache cache = new PunishmentCache(dataDirectory.resolve("punishments.json"), logger);
         this.guard = new LoginGuard(cache, messages, config.allowWhenCoreUnknown());

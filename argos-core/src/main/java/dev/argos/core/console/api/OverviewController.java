@@ -30,6 +30,7 @@ class OverviewController {
     private final AdminQueries queries;
     private final CaseQueries cases;
     private final PlayerQueries players;
+    private final PunishmentQueries punishments;
     private final FlagRepository flags;
     private final OnlinePlayers online;
     private final ConnectionRegistry connections;
@@ -37,12 +38,13 @@ class OverviewController {
     private final EmergencyMode emergency;
     private final Access access;
 
-    OverviewController(AdminQueries queries, CaseQueries cases, PlayerQueries players, FlagRepository flags,
-            OnlinePlayers online, ConnectionRegistry connections, ServerRegistry servers, EmergencyMode emergency,
-            Access access) {
+    OverviewController(AdminQueries queries, CaseQueries cases, PlayerQueries players, PunishmentQueries punishments,
+            FlagRepository flags, OnlinePlayers online, ConnectionRegistry connections, ServerRegistry servers,
+            EmergencyMode emergency, Access access) {
         this.queries = queries;
         this.cases = cases;
         this.players = players;
+        this.punishments = punishments;
         this.flags = flags;
         this.online = online;
         this.connections = connections;
@@ -76,14 +78,14 @@ class OverviewController {
                 user.role().has(Permission.STAFF_MANAGE) ? queries.pendingAccounts() : null, cases.top(8));
     }
 
-    /** Cases by number or player, and players by name, earlier name or UUID. */
+    /** Cases by number or player, players by name, earlier name or UUID, and punishments by ban ID. */
     @GetMapping("/search")
     Views.SearchResult search(ConsoleUser user, @RequestParam String q) {
         access.require(user, Permission.CASES_VIEW);
         if (q.isBlank()) {
-            return new Views.SearchResult(List.of(), List.of());
+            return new Views.SearchResult(List.of(), List.of(), List.of());
         }
-        return new Views.SearchResult(cases.search(q, 5), players.search(q, 6));
+        return new Views.SearchResult(cases.search(q, 5), players.search(q, 6), punishments.byId(user, q));
     }
 
     @GetMapping("/audit")

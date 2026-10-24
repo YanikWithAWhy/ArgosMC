@@ -11,7 +11,7 @@ import org.bukkit.configuration.file.FileConfiguration;
 /** The Agent's {@code config.yml}. */
 record AgentConfig(CoreConnectionConfig connection, boolean standalone, boolean allowWhenCoreUnknown,
         boolean inGamePunishments, boolean consoleAccessCheck, Duration reportCooldown, Set<String> hiddenCommands,
-        Set<String> mutedCommands) {
+        Set<String> mutedCommands, String appeal) {
 
     /** @throws IllegalArgumentException if the connection settings are missing or invalid */
     static AgentConfig from(FileConfiguration config) {
@@ -23,7 +23,8 @@ record AgentConfig(CoreConnectionConfig connection, boolean standalone, boolean 
                 config.getBoolean("console-access-check", true),
                 Duration.ofSeconds(Math.max(0, config.getInt("reports.cooldown-seconds", 60))),
                 lowerCase(config.getStringList("hidden-commands")),
-                lowerCase(config.getStringList("muted-commands")));
+                lowerCase(config.getStringList("muted-commands")),
+                config.getString("appeal", ""));
     }
 
     private static Set<String> lowerCase(List<String> values) {

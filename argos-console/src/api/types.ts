@@ -368,6 +368,8 @@ export interface EmergencyState {
 export interface SearchResult {
   cases: CaseRow[];
   players: PlayerRow[];
+  /** The punishment whose ban ID was searched for, if any */
+  punishments: PunishmentRow[];
 }
 
 /** One punishment a verdict would issue; seconds null = permanent, 0 = warning. */

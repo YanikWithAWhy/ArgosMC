@@ -41,6 +41,15 @@ export function LoginPage() {
   );
 }
 
+/**
+ * After a login the page the login showed up on opens: a link to a case leads to that case, and after logging out
+ * that is the dashboard.
+ */
+function useFinishLogin() {
+  const client = useQueryClient();
+  return (me: Me) => client.setQueryData(ME_KEY, me);
+}
+
 function Panel({ children }: { children: ReactNode }) {
   return <div className="flex flex-col gap-5 rounded-xl border border-line bg-surface p-6">{children}</div>;
 }
@@ -92,7 +101,7 @@ function CodeStep({ challenge, inGame, onInGame, onRestart }: {
   onInGame: (number: number) => void;
   onRestart: () => void;
 }) {
-  const client = useQueryClient();
+  const finish = useFinishLogin();
   const [code, setCode] = useState("");
   const [codeError, setCodeError] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -106,7 +115,7 @@ function CodeStep({ challenge, inGame, onInGame, onRestart }: {
     setError(null);
     setCodeError(null);
     try {
-      client.setQueryData(ME_KEY, await post<Me>("/auth/code", { challenge, code: value }));
+      finish(await post<Me>("/auth/code", { challenge, code: value }));
     } catch (failure) {
       if (isApiError(failure, "unauthenticated")) {
         onRestart();
@@ -161,13 +170,13 @@ function CodeStep({ challenge, inGame, onInGame, onRestart }: {
 }
 
 function InGameStep({ challenge, number, onRestart }: { challenge: string; number: number; onRestart: () => void }) {
-  const client = useQueryClient();
+  const finish = useFinishLogin();
   const status = useQuery({
     queryKey: ["login-in-game", challenge],
     queryFn: async () => {
       const result = await post<{ done: boolean; me: Me | null }>("/auth/in-game/status", { challenge });
       if (result.done && result.me) {
-        client.setQueryData(ME_KEY, result.me);
+        finish(result.me);
       }
       return result;
     },

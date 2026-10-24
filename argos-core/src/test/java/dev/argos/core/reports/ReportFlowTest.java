@@ -59,9 +59,27 @@ class ReportFlowTest extends CoreIntegrationTest {
         assertEquals(ErrorCodes.COOLDOWN, assertInstanceOf(CoreRequestException.class, failure.getCause()).code());
     }
 
+    @Test
+    void descriptionsHaveALimit() throws Exception {
+        CoreClient agent = connected(AGENT_TOKEN, ServerRole.AGENT);
+        TestPlayer reporter = player("Wordy");
+        TestPlayer target = player("Quiet");
+
+        ExecutionException failure = assertThrows(ExecutionException.class,
+                () -> report(agent, reporter, target, "x".repeat(ReportService.MAX_COMMENT_LENGTH + 1)));
+
+        assertEquals(ErrorCodes.INVALID_REQUEST, assertInstanceOf(CoreRequestException.class, failure.getCause()).code());
+        report(agent, reporter, target, "flies over the spawn");
+    }
+
     private ReportResult report(CoreClient agent, TestPlayer reporter, TestPlayer target) throws Exception {
+        return report(agent, reporter, target, null);
+    }
+
+    private ReportResult report(CoreClient agent, TestPlayer reporter, TestPlayer target, String comment)
+            throws Exception {
         ReportRequest request = new ReportRequest(reporter.id(), reporter.name(), target.name(), ReportCategories.HACKING,
-                null, null);
+                comment, null);
         return agent.request(Actions.REPORT, request, ReportResult.class).get(10, TimeUnit.SECONDS);
     }
 }

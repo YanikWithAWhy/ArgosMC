@@ -134,6 +134,8 @@ when the Console is down during a wave of cheaters. A network that does not use 
 `punishments-in-game: true` on a standalone server); game servers behind a proxy cannot switch this on.
 
 All texts are English and can be changed per key in a `messages.properties` in the plugin folder.
+Set `appeal` in the proxy's `config.properties` (or in `config.yml` on a standalone server) to a Discord invite or
+website, and the ban screen tells banned players where to appeal.
 
 ## Anticheats
 

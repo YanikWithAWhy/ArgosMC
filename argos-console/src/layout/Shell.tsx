@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleUser, LogOut, Monitor, Moon, Siren, Sun } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Link, NavLink, Outlet, useLocation } from "react-router";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { get, post } from "../api/client";
 import type { EmergencyState } from "../api/types";
 import { formatDateTime } from "../lib/format";
@@ -93,6 +93,7 @@ function UserMenu() {
   const client = useQueryClient();
   const menu = useRef<HTMLDetailsElement>(null);
   const location = useLocation();
+  const navigate = useNavigate();
 
   // Closes after choosing something, and when clicking anywhere else.
   useEffect(() => {
@@ -114,6 +115,8 @@ function UserMenu() {
     } finally {
       client.clear();
       client.setQueryData(ME_KEY, null);
+      // Back to the start, so the next login does not land on the last page someone else had open.
+      void navigate("/", { replace: true });
     }
   }
   return (

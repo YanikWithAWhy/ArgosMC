@@ -5,11 +5,11 @@ import { Link, useLocation, useNavigate } from "react-router";
 import { get, query } from "../api/client";
 import type { SearchResult } from "../api/types";
 import { CaseChips } from "../pages/cases/CaseChips";
-import { OnlineDot, When } from "./bits";
+import { OnlineDot, PunishmentTag, When } from "./bits";
 
 /**
- * One box for cases and players: a case number opens the case, a name shows matching cases and players, and
- * Enter takes the text to the player search.
+ * One box for cases, players and punishments: a number shows the case and the punishment with that number (Enter
+ * opens the case), a name shows matching cases and players, and Enter takes the text to the player search.
  */
 export function GlobalSearch({ size = "large" }: { size?: "large" | "compact" }) {
   const navigate = useNavigate();
@@ -63,11 +63,11 @@ export function GlobalSearch({ size = "large" }: { size?: "large" | "compact" })
   return (
     <div ref={root} className="relative w-full" onKeyDown={onKeyDown}>
       <form role="search" onSubmit={submit}>
-        <label htmlFor={`${listId}-input`} className="sr-only">Search cases and players</label>
+        <label htmlFor={`${listId}-input`} className="sr-only">Search cases, players and punishments</label>
         <Search aria-hidden className={`pointer-events-none absolute top-1/2 -translate-y-1/2 text-ink-3
           ${large ? "left-3.5 size-5" : "left-2.5 size-4"}`} />
         <input id={`${listId}-input`} type="search" value={text} autoComplete="off" spellCheck={false}
-          placeholder={large ? "Search cases and players: a name, an earlier name, #case or UUID…" : "Search…"}
+          placeholder={large ? "Search: a name, an earlier name, #case, ban ID or UUID…" : "Search…"}
           aria-expanded={showPanel} aria-controls={listId}
           onChange={(event) => {
             setText(event.target.value);
@@ -115,7 +115,27 @@ export function GlobalSearch({ size = "large" }: { size?: "large" | "compact" })
               </ul>
             </section>
           ) : null}
-          {data.cases.length === 0 && data.players.length === 0 ? (
+          {data.punishments.length > 0 ? (
+            <section aria-label="Punishments">
+              <p className="px-2 pb-1 text-xs font-semibold text-ink-3">Punishments</p>
+              <ul className="m-0 list-none p-0">
+                {data.punishments.map((punishment) => (
+                  <li key={punishment.id}>
+                    <Link to={`/punishments?q=${encodeURIComponent(`#${punishment.id}`)}&filter=all`}
+                      className="flex items-center gap-3 rounded-md px-2 py-2 no-underline hover:bg-surface-2">
+                      <PunishmentTag type={punishment.type} />
+                      <span className="font-medium" translate="no">{punishment.player.name}</span>
+                      <span className="min-w-0 truncate text-[0.8125rem] text-ink-2">{punishment.reasons.join(", ")}</span>
+                      <span className="ml-auto shrink-0 text-xs text-ink-3">
+                        Ban ID #{punishment.id}{punishment.active ? "" : punishment.revokedAt ? ", revoked" : ", over"}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+          {data.cases.length === 0 && data.players.length === 0 && data.punishments.length === 0 ? (
             <p className="px-2 py-2 text-ink-2">Nothing found for “{deferred}”.</p>
           ) : null}
           <Link to={`/players?q=${encodeURIComponent(deferred)}`} className="link px-2 pb-1 text-[0.875rem]">

@@ -55,7 +55,7 @@ public final class ArgosAgentPlugin extends JavaPlugin {
 
         Path dataDirectory = getDataFolder().toPath();
         JulLogger logger = new JulLogger(getLogger());
-        messages = Messages.load(dataDirectory, logger);
+        messages = Messages.load(dataDirectory, logger).withAppeal(config.appeal());
         // Behind a proxy only the proxy's config can allow /punish in game; the Core ignores it from here.
         Hello hello = new Hello(ProtocolVersion.CURRENT, ServerRole.AGENT, config.standalone(),
                 config.standalone() && config.inGamePunishments(), getServer().getName(),

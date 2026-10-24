@@ -19,6 +19,8 @@ public class ReportService {
 
     /** The same player cannot report the same target again within this time. */
     static final Duration DUPLICATE_WINDOW = Duration.ofMinutes(5);
+    /** Longer than the 50 characters of the anvil, for other plugins that file reports through the API. */
+    static final int MAX_COMMENT_LENGTH = 500;
 
     private final ReportRepository reports;
     private final PlayerDirectory players;
@@ -54,6 +56,9 @@ public class ReportService {
         }
         long caseId = cases.openOrCreate(target.id());
         String comment = request.comment() == null || request.comment().isBlank() ? null : request.comment().trim();
+        if (comment != null && comment.length() > MAX_COMMENT_LENGTH) {
+            throw new RequestException(ErrorCodes.INVALID_REQUEST, "The description is too long");
+        }
         long reportId = reports.insert(request.reporter(), target.id(), serverId, request.category(), comment,
                 request.evidence(), caseId);
         risk.mark(target.id());

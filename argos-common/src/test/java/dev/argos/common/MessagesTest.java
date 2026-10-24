@@ -45,6 +45,17 @@ class MessagesTest {
     }
 
     @Test
+    void banScreenNamesWhereToAppealOnlyWhenSet() {
+        Messages messages = Messages.load(directory, new PunishmentCacheTest.SilentLogger());
+        var ban = PunishmentCacheTest.ban(4, PunishmentType.BAN, UUID.randomUUID(), null, null);
+
+        assertTrue(messages.denial(ban).contains("BANNED"), messages.denial(ban));
+        assertTrue(!messages.denial(ban).contains("Appeal"), messages.denial(ban));
+        assertTrue(messages.withAppeal("discord.gg/example").denial(ban).contains("discord.gg/example"));
+        assertTrue(!messages.withAppeal(" ").denial(ban).contains("Appeal"));
+    }
+
+    @Test
     void unknownErrorFallsBackToTheCoresText() {
         Messages messages = Messages.load(directory, new PunishmentCacheTest.SilentLogger());
 

@@ -47,6 +47,9 @@ class ConsoleApiTest extends CoreIntegrationTest {
     @Autowired
     CaseRepository cases;
 
+    @Autowired
+    dev.argos.core.punishments.PunishmentService punishmentService;
+
     @Test
     void setupWaitsForApprovalThenLoginWorks() throws Exception {
         TestPlayer manager = staffMember(TestRoles.MANAGER);
@@ -265,8 +268,12 @@ class ConsoleApiTest extends CoreIntegrationTest {
                 .param(moderator.id()).query(String.class).single()));
 
         assertEquals(401, browser.get("/api/me").status());
-        assertEquals("account_locked", browser.post("/api/auth/login", Map.of("name", moderator.name(),
-                "password", TestAccounts.PASSWORD)).code());
+        ConsoleHttp.Response locked = browser.post("/api/auth/login", Map.of("name", moderator.name(),
+                "password", TestAccounts.PASSWORD));
+        ConsoleHttp.Response wrong = browser.post("/api/auth/login", Map.of("name", moderator.name(),
+                "password", "not the password"));
+        assertEquals(401, locked.status());
+        assertEquals(wrong.body(), locked.body(), "a locked account looks like a wrong password");
     }
 
     private void login(ConsoleHttp browser, String name, byte[] secret) throws Exception {
@@ -470,6 +477,25 @@ class ConsoleApiTest extends CoreIntegrationTest {
         assertEquals(target.name(), byName.json().getAsJsonArray("players").get(0).getAsJsonObject().get("name").getAsString());
         assertEquals(caseId, byName.json().getAsJsonArray("cases").get(0).getAsJsonObject().get("id").getAsLong());
         assertEquals(caseId, byNumber.json().getAsJsonArray("cases").get(0).getAsJsonObject().get("id").getAsLong());
+    }
+
+    @Test
+    void banIdsFindTheirPunishmentWhateverTheFilter() throws Exception {
+        TestPlayer senior = staffMember(TestRoles.SENIOR_MODERATOR);
+        TestPlayer supporter = staffMember(TestRoles.SUPPORTER);
+        byte[] secret = accounts.createActive(supporter.id());
+        TestPlayer target = player("BanId");
+        long id = punishmentService.securityBan(senior.id(), target.id(), "Testing the search",
+                dev.argos.core.punishments.PunishmentSource.CONSOLE).id();
+        ConsoleHttp browser = new ConsoleHttp(port);
+        login(browser, supporter.name(), secret);
+
+        ConsoleHttp.Response search = browser.get("/api/search?q=%23" + id);
+        assertEquals(id, search.json().getAsJsonArray("punishments").get(0).getAsJsonObject().get("id").getAsLong());
+        ConsoleHttp.Response revoked = browser.get("/api/punishments?filter=revoked&q=%23" + id);
+        assertEquals(1, revoked.json().get("total").getAsInt(), "the ban is active, but its ID still finds it");
+        assertEquals(0, browser.get("/api/punishments?filter=revoked&q=" + target.name()).json().get("total").getAsInt(),
+                "names still follow the filter");
     }
 
     @Test

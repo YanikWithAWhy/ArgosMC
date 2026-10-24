@@ -22,6 +22,10 @@ punishments-in-game: false
 # servers whose permissions are not maintained, so staff are not locked out by accident.
 console-access-check: true
 
+# Where banned players can appeal, e.g. a Discord invite or a website. Shown at the bottom of the ban screen;
+# leave it empty for no such line.
+appeal: ""
+
 reports:
   # Seconds a player has to wait between two reports.
   cooldown-seconds: 60

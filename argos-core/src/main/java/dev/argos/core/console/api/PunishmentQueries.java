@@ -51,6 +51,8 @@ class PunishmentQueries {
             int page) {
         List<String> where = new ArrayList<>();
         List<Object> params = new ArrayList<>();
+        String text = query == null ? "" : query.strip().replaceFirst("^#", "");
+        boolean number = !text.isEmpty() && text.chars().allMatch(Character::isDigit) && text.length() < 18;
         switch (filter) {
             case ACTIVE -> where.add("p.revoked_at IS NULL AND p.type NOT IN ('KICK', 'WARN') "
                     + "AND (p.ends_at IS NULL OR p.ends_at > now())");
@@ -63,17 +65,17 @@ class PunishmentQueries {
             where.add("p.type = ?");
             params.add(type.name());
         }
-        if (query != null && !query.isBlank()) {
-            String text = query.strip().replaceFirst("^#", "");
-            if (text.chars().allMatch(Character::isDigit) && text.length() < 18) {
-                where.add("(p.id = ? OR t.name ILIKE ? ESCAPE '\\')");
-                params.add(Long.parseLong(text));
-            } else {
-                where.add("t.name ILIKE ? ESCAPE '\\'");
-            }
+        if (!text.isEmpty()) {
+            where.add("t.name ILIKE ? ESCAPE '\\'");
             params.add(Sql.likePattern(text));
         }
-        String condition = where.isEmpty() ? "" : " WHERE " + String.join(" AND ", where);
+        String condition = where.isEmpty() ? "" : String.join(" AND ", where);
+        if (number) {
+            // A ban ID always finds its punishment, whatever the filters say.
+            condition = "p.id = ?" + (condition.isEmpty() ? "" : " OR (" + condition + ")");
+            params.addFirst(Long.parseLong(text));
+        }
+        condition = condition.isEmpty() ? "" : " WHERE " + condition;
         int total = jdbc.sql("SELECT count(*) FROM punishments p JOIN players t ON t.uuid = p.target_uuid" + condition)
                 .params(params)
                 .query(Integer.class)
@@ -97,6 +99,15 @@ class PunishmentQueries {
                 .param(player)
                 .query(mapper(viewer))
                 .list();
+    }
+
+    /** The punishment with this ID, for the search; any number with or without # */
+    List<Views.PunishmentRow> byId(ConsoleUser viewer, String query) {
+        String text = query == null ? "" : query.strip().replaceFirst("^#", "");
+        if (text.isEmpty() || !text.chars().allMatch(Character::isDigit) || text.length() >= 18) {
+            return List.of();
+        }
+        return jdbc.sql(SELECT + " WHERE p.id = ?").param(Long.parseLong(text)).query(mapper(viewer)).list();
     }
 
     List<Views.PunishmentRow> activeOf(ConsoleUser viewer, UUID player) {
