@@ -1,6 +1,7 @@
 package dev.argos.agent;
 
 import com.google.gson.JsonObject;
+import dev.argos.agent.anticheat.AnticheatEngine;
 import dev.argos.api.ArgosApi;
 import dev.argos.common.CoreClient;
 import dev.argos.common.Events;
@@ -41,6 +42,19 @@ public final class ArgosAgentPlugin extends JavaPlugin {
     private ConsoleCommand consoleCommand;
     private final ChatHistory chatHistory = new ChatHistory();
     private volatile String serverName = "?";
+    private boolean packetsLoaded;
+    private AnticheatEngine anticheat;
+
+    @Override
+    public void onLoad() {
+        try {
+            AnticheatEngine.load(this);
+            packetsLoaded = true;
+        } catch (RuntimeException | LinkageError e) {
+            getLogger().log(java.util.logging.Level.WARNING,
+                    "PacketEvents did not load on this server; the own anticheat checks stay off", e);
+        }
+    }
 
     @Override
     public void onEnable() {
@@ -104,6 +118,14 @@ public final class ArgosAgentPlugin extends JavaPlugin {
         register("report", new ReportCommand(this));
         register(ConsoleCommand.NAME, consoleCommand);
         connectAnticheats();
+        if (packetsLoaded) {
+            anticheat = new AnticheatEngine(this, new AnticheatLink(this));
+            try {
+                anticheat.start();
+            } catch (RuntimeException | LinkageError e) {
+                getLogger().log(java.util.logging.Level.WARNING, "The own anticheat checks did not start", e);
+            }
+        }
         getServer().getServicesManager().register(ArgosApi.class, new AgentApi(this, flags), this, ServicePriority.Normal);
         getServer().getScheduler().runTaskTimerAsynchronously(this,
                 () -> flags.flushDue(System.currentTimeMillis()), FLAG_FLUSH_TICKS, FLAG_FLUSH_TICKS);
@@ -115,6 +137,10 @@ public final class ArgosAgentPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (anticheat != null) {
+            anticheat.stop();
+            anticheat = null;
+        }
         if (flags != null) {
             flags.flushAll();
         }

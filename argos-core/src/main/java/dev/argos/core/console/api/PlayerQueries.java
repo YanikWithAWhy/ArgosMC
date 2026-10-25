@@ -106,14 +106,14 @@ class PlayerQueries {
     List<Views.CheckSummary> flagSummary(UUID id, Duration window) {
         return flags.summary(id, Instant.now().minus(window)).stream()
                 .map(s -> new Views.CheckSummary(s.source(), s.check(), s.clusters(), s.flags(), s.maxViolations(),
-                        s.lastAt()))
+                        s.lastAt(), s.silent()))
                 .toList();
     }
 
     List<Views.CheckSummary> flagSummary(UUID id, Instant from, Instant to) {
         return flags.summary(id, from, to).stream()
                 .map(s -> new Views.CheckSummary(s.source(), s.check(), s.clusters(), s.flags(), s.maxViolations(),
-                        s.lastAt()))
+                        s.lastAt(), s.silent()))
                 .toList();
     }
 
@@ -236,6 +236,7 @@ class PlayerQueries {
                 data.put("ping", flag.ping());
                 data.put("server", flag.server());
                 data.put("experimental", flag.experimental());
+                data.put("silent", flag.silent());
                 entries.add(new Views.TimelineEntry("flag", flag.occurredAt(),
                         flag.source() + " " + flag.check() + " ×" + flag.count(), flag.verbose(), data));
             }

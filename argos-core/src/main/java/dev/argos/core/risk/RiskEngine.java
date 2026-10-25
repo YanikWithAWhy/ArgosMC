@@ -71,7 +71,7 @@ public class RiskEngine {
         if (lastDecision.isPresent() && lastDecision.get().isAfter(flagsSince)) {
             flagsSince = lastDecision.get();
         }
-        List<FlagCluster> clusters = flags.since(player, flagsSince);
+        List<FlagCluster> clusters = flags.countedSince(player, flagsSince);
         flagFactor(clusters, now).ifPresent(factors::add);
 
         if (playtime < NEW_ACCOUNT.toSeconds()) {

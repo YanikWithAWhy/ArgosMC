@@ -17,10 +17,12 @@ import dev.argos.protocol.Welcome;
 import java.io.IOException;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ThreadLocalRandom;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.info.BuildProperties;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
@@ -40,6 +42,8 @@ class AgentSocketHandler extends TextWebSocketHandler {
     private static final String CONNECTION_ATTRIBUTE = "argos.connection";
     private static final int SEND_TIME_LIMIT_MILLIS = 10_000;
     private static final int SEND_BUFFER_LIMIT_BYTES = 8 * 1024 * 1024;
+    /** A batch that loses a deadlock this often closes the connection; the server then sends it again. */
+    private static final int INGEST_ATTEMPTS = 3;
 
     private final ServerRegistry servers;
     private final ConnectionRegistry connections;
@@ -89,11 +93,36 @@ class AgentSocketHandler extends TextWebSocketHandler {
 
         switch (message) {
             case EventBatch batch -> {
-                events.ingest(connection, batch.events());
+                ingest(connection, batch);
                 connection.send(new Ack(batch.sequence()));
             }
             case Request request -> connection.send(requests.dispatch(connection, request));
             default -> close(session, CloseCodes.INVALID_MESSAGE, "unexpected " + message.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * Stores a batch, trying again when the database picked it as the loser of a deadlock. Should it fail every
+     * time, the connection closes and the server sends the batch again after reconnecting.
+     */
+    private void ingest(Connection connection, EventBatch batch) {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                events.ingest(connection, batch.events());
+                return;
+            } catch (PessimisticLockingFailureException e) {
+                if (attempt >= INGEST_ATTEMPTS) {
+                    throw e;
+                }
+                log.debug("Batch {} of {} lost a deadlock, trying again", batch.sequence(),
+                        connection.server().name());
+                try {
+                    Thread.sleep(ThreadLocalRandom.current().nextLong(10, 50L * attempt));
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw e;
+                }
+            }
         }
     }
 

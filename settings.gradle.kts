@@ -22,6 +22,12 @@ dependencyResolutionManagement {
         maven("https://repo.opencollab.dev/main/") {
             name = "opencollab"
         }
+        maven("https://repo.codemc.io/repository/maven-releases/") {
+            name = "codemc"
+            content {
+                includeGroup("com.github.retrooper")
+            }
+        }
         maven("https://repo.grim.ac/snapshots") {
             name = "grim"
             content {
@@ -43,4 +49,5 @@ include(
     "argos-gateway-bungee",
     "argos-core",
     "argos-console",
+    "argos-loadtest",
 )

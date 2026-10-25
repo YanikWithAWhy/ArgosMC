@@ -35,6 +35,7 @@ final class FlagCollector {
         String verbose;
         Integer ping;
         boolean experimental;
+        boolean silent;
 
         Cluster(String playerName, long firstAt) {
             this.playerName = playerName;
@@ -55,6 +56,12 @@ final class FlagCollector {
      */
     void record(UUID playerId, String playerName, String source, String check, double violations,
             Supplier<String> verbose, Integer ping, boolean experimental, long now) {
+        record(playerId, playerName, source, check, violations, verbose, ping, experimental, false, now);
+    }
+
+    /** @param silent from a check in silent mode: stored by the Core, but it counts for nothing yet */
+    void record(UUID playerId, String playerName, String source, String check, double violations,
+            Supplier<String> verbose, Integer ping, boolean experimental, boolean silent, long now) {
         if (playerId == null || source == null || source.isBlank() || check == null || check.isBlank()) {
             return;
         }
@@ -75,6 +82,7 @@ final class FlagCollector {
                 current.ping = ping;
             }
             current.experimental |= experimental;
+            current.silent |= silent;
             return current;
         });
     }
@@ -119,6 +127,9 @@ final class FlagCollector {
         }
         if (cluster.experimental) {
             data.addProperty("experimental", true);
+        }
+        if (cluster.silent) {
+            data.addProperty("silent", true);
         }
         return Events.player(EventTypes.FLAG, cluster.firstAt, key.playerId(), cluster.playerName, data);
     }

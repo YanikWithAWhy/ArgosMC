@@ -39,6 +39,16 @@ export function StatusTag({ status, resolution }: { status: CaseStatus; resoluti
   return <span className={`text-[0.8125rem] font-medium ${style}`}>{STATUS_NAMES[status]}</span>;
 }
 
+/** Marks flags of an own check that is still in silent mode. */
+export function SilentTag() {
+  return (
+    <span title="This check is still in silent mode; its flags count for nothing yet"
+      className="inline-flex whitespace-nowrap rounded bg-surface-2 px-1.5 py-0.5 text-xs font-semibold text-ink-2">
+      silent
+    </span>
+  );
+}
+
 export function OnlineDot({ online }: { online: boolean }) {
   return online ? (
     <span className="inline-flex items-center gap-1 text-xs font-medium text-good">

@@ -1,5 +1,5 @@
 import type { CheckSummary } from "../../api/types";
-import { When } from "../../ui/bits";
+import { SilentTag, When } from "../../ui/bits";
 
 /** Flags per check, the checks that flagged most on top. */
 export function FlagTable({ checks }: { checks: CheckSummary[] }) {
@@ -21,6 +21,7 @@ export function FlagTable({ checks }: { checks: CheckSummary[] }) {
               <td className="py-2 pr-4">
                 <span className="font-medium">{check.check}</span>
                 <span className="ml-2 text-[0.8125rem] text-ink-3">{check.source}</span>
+                {check.silent ? <span className="ml-2"><SilentTag /></span> : null}
               </td>
               <td className="py-2 pr-4 text-right">{check.flags}</td>
               <td className="py-2 pr-4 text-right">{Math.round(check.maxViolations * 10) / 10}</td>

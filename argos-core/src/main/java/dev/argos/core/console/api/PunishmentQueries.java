@@ -70,8 +70,13 @@ class PunishmentQueries {
             params.add(Sql.likePattern(text));
         }
         String condition = where.isEmpty() ? "" : String.join(" AND ", where);
-        if (number) {
-            // A ban ID always finds its punishment, whatever the filters say.
+        if (number && query.strip().startsWith("#")) {
+            // "#12" is a ban ID and nothing else, whatever the filters say.
+            condition = "p.id = ?";
+            params.clear();
+            params.add(Long.parseLong(text));
+        } else if (number) {
+            // A ban ID always finds its punishment, whatever the filters say; names with the digits match too.
             condition = "p.id = ?" + (condition.isEmpty() ? "" : " OR (" + condition + ")");
             params.addFirst(Long.parseLong(text));
         }

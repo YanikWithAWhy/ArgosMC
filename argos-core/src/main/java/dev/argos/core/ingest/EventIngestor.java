@@ -4,6 +4,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import dev.argos.core.connections.Connection;
 import dev.argos.core.console.auth.ConsoleAuth;
+import dev.argos.core.flags.AnticheatActions;
 import dev.argos.core.flags.FlagIngest;
 import dev.argos.core.ip.IpHashKey;
 import dev.argos.core.ip.IpHashRepository;
@@ -19,6 +20,9 @@ import java.net.InetAddress;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -43,10 +47,11 @@ public class EventIngestor {
     private final FlagIngest flags;
     private final RiskQueue risk;
     private final ConsoleAuth console;
+    private final AnticheatActions anticheatActions;
 
     EventIngestor(EventStore store, PlayerDirectory players, SessionRepository sessions, OnlinePlayers online,
             IpHashKey ipHashKey, IpHashRepository ipHashes, IpIntelligence ipIntelligence, FlagIngest flags,
-            RiskQueue risk, ConsoleAuth console) {
+            RiskQueue risk, ConsoleAuth console, AnticheatActions anticheatActions) {
         this.store = store;
         this.players = players;
         this.sessions = sessions;
@@ -57,20 +62,16 @@ public class EventIngestor {
         this.flags = flags;
         this.risk = risk;
         this.console = console;
+        this.anticheatActions = anticheatActions;
     }
 
     @Transactional
     public void ingest(Connection connection, List<Event> events) {
+        touchPlayers(events);
         List<Event> stored = new ArrayList<>(events.size());
         for (Event event : events) {
             JsonObject data = event.data() == null ? null : event.data().deepCopy();
             Instant time = Instant.ofEpochMilli(event.timestamp());
-            if (event.playerId() != null && event.playerName() != null) {
-                players.touch(event.playerId(), event.playerName(), time);
-                if (EventTypes.SESSION_START.equals(event.type()) || EventTypes.PLAYER_JOIN.equals(event.type())) {
-                    players.recordName(event.playerId(), event.playerName(), time);
-                }
-            }
             if (event.playerId() != null) {
                 apply(connection, event, data, time);
             }
@@ -82,6 +83,33 @@ public class EventIngestor {
                     data));
         }
         store.insert(connection.server().id(), stored);
+    }
+
+    /**
+     * Brings every player of the batch up to date, in the order of their UUIDs. Batches from the proxy and the game
+     * servers name the same players at the same time; touching them in the order of the events would let two
+     * batches each hold a row the other one waits for.
+     */
+    private void touchPlayers(List<Event> events) {
+        Map<UUID, Event> newest = new TreeMap<>();
+        Map<UUID, Event> joined = new TreeMap<>();
+        for (Event event : events) {
+            if (event.playerId() == null || event.playerName() == null) {
+                continue;
+            }
+            newest.merge(event.playerId(), event, EventIngestor::later);
+            if (EventTypes.SESSION_START.equals(event.type()) || EventTypes.PLAYER_JOIN.equals(event.type())) {
+                joined.merge(event.playerId(), event, EventIngestor::later);
+            }
+        }
+        newest.values().forEach(event -> players.touch(event.playerId(), event.playerName(),
+                Instant.ofEpochMilli(event.timestamp())));
+        joined.values().forEach(event -> players.recordName(event.playerId(), event.playerName(),
+                Instant.ofEpochMilli(event.timestamp())));
+    }
+
+    private static Event later(Event a, Event b) {
+        return b.timestamp() >= a.timestamp() ? b : a;
     }
 
     private void apply(Connection connection, Event event, JsonObject data, Instant time) {
@@ -118,6 +146,11 @@ public class EventIngestor {
             case EventTypes.FLAG -> {
                 if (flags.record(event.id(), time, event.playerId(), connection.server().id(), data)) {
                     risk.mark(event.playerId());
+                }
+            }
+            case EventTypes.ANTICHEAT_ACTION -> {
+                if (event.playerName() != null) {
+                    anticheatActions.record(event.playerName(), connection.server().name(), data);
                 }
             }
             case EventTypes.CONSOLE_ACCESS -> {

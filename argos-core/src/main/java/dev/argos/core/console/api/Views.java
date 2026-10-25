@@ -74,8 +74,35 @@ public final class Views {
             Instant createdAt, @JsonRawValue String evidence, Long caseId, PlayerRef target) {
     }
 
+    /**
+     * One check on the Checks page.
+     *
+     * @param silent its flags of the last 30 days all came in silent mode
+     * @param flags flags of the last 30 days
+     * @param players players it flagged in the last 30 days
+     * @param justified decided cases of flagged players, by verdict, from the last 180 days
+     * @param falseAlarmRate unjustified among justified and unjustified; {@code null} before the first verdict
+     * @param minDecided cases a check needs decided before its rate counts
+     * @param maxFalseAlarmRate the rate a check must stay at or under
+     */
+    public record CheckStats(String source, String check, boolean silent, long flags, int players, Instant lastAt,
+            int justified, int unjustified, int unclear, Double falseAlarmRate, Verdict verdict, int minDecided,
+            double maxFalseAlarmRate) {
+
+        public enum Verdict {
+            /** Too few decided cases to tell. */
+            COLLECTING,
+            /** In silent mode, and few enough false alarms to switch it on. */
+            READY,
+            /** Counts, and few false alarms. */
+            GOOD,
+            TOO_MANY_FALSE_ALARMS
+        }
+    }
+
+    /** @param silent all of these flags came from a check in silent mode */
     public record CheckSummary(String source, String check, int clusters, int flags, double maxViolations,
-            Instant lastAt) {
+            Instant lastAt, boolean silent) {
     }
 
     public record CaseEvent(long id, Instant at, PlayerRef actor, String kind, @JsonRawValue String details) {

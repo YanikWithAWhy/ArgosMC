@@ -9,7 +9,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Turns a flag event into a stored cluster. Severity grows with the number of flags; confidence says how much a
- * source is trusted, lowered for checks the anticheat itself marks as experimental.
+ * source is trusted, lowered for checks the anticheat itself marks as experimental. Flags of own checks in silent
+ * mode are stored and shown, but count for nothing until the check leaves silent mode.
  */
 @Component
 public class FlagIngest {
@@ -35,8 +36,8 @@ public class FlagIngest {
         }
         source = source.toLowerCase(Locale.ROOT);
         int count = (int) Math.clamp(number(data, "count", 1), 1, MAX_FLAGS_PER_CLUSTER);
-        boolean experimental = data.has("experimental") && data.get("experimental").isJsonPrimitive()
-                && data.get("experimental").getAsBoolean();
+        boolean experimental = flag(data, "experimental");
+        boolean silent = flag(data, "silent");
 
         JsonObject context = new JsonObject();
         context.addProperty("violations", number(data, "violations", 0));
@@ -49,6 +50,9 @@ public class FlagIngest {
         }
         if (experimental) {
             context.addProperty("experimental", true);
+        }
+        if (silent) {
+            context.addProperty("silent", true);
         }
         flags.insert(eventId, time, player, serverId, source, check, severity(count), confidence(source, experimental),
                 count, context);
@@ -76,6 +80,11 @@ public class FlagIngest {
             default -> 0.5;
         };
         return experimental ? base / 2 : base;
+    }
+
+    private static boolean flag(JsonObject data, String key) {
+        JsonElement value = data.get(key);
+        return value != null && value.isJsonPrimitive() && value.getAsBoolean();
     }
 
     private static String text(JsonObject data, String key) {

@@ -12,9 +12,12 @@ dependencies {
     compileOnly(libs.grim.api) {
         isTransitive = false
     }
+    // The packet layer of the own checks, shipped inside the Agent jar under its own package (see shadowJar).
+    implementation(libs.packetevents.spigot)
     implementation(project(":argos-common"))
     implementation(project(":argos-api"))
     testImplementation(libs.gson)
+    testImplementation(libs.spigot.api)
 }
 
 tasks.processResources {
@@ -28,6 +31,11 @@ tasks.processResources {
 tasks.shadowJar {
     archiveBaseName = "Argos-Agent"
     archiveClassifier = ""
+    // Own copies under Argos' package: no clash with a PacketEvents plugin, Grim's copy, or Paper's Adventure.
+    relocate("com.github.retrooper.packetevents", "dev.argos.libs.packetevents.api")
+    relocate("io.github.retrooper.packetevents", "dev.argos.libs.packetevents.impl")
+    relocate("net.kyori", "dev.argos.libs.kyori")
+    mergeServiceFiles()
 }
 
 tasks.assemble {

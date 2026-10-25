@@ -5,15 +5,16 @@ Open-source reports, anticheat and punishments for Spigot/Paper servers and netw
 Argos collects what happens on your servers, flags suspicious players, bundles reports and flags into cases,
 and ranks them by risk and urgency so your staff handles the most important ones first.
 
-> **Status:** early development (Phase 2). Staff work through cases in the web Console and punish with the
+> **Status:** early development (Phase 3). Staff work through cases in the web Console and punish with the
 > verdict of a case. In game they keep immediate measures (security ban, kick, mute up to an hour); `/punish`
-> works there only in emergency mode. Argos' own anticheat checks come next.
+> works there only in emergency mode. Argos' own anticheat checks run in silent mode until their false alarm
+> rate is known.
 
 ## How it fits together
 
 | Module | What it is |
 |---|---|
-| `argos-agent` | Plugin for every Spigot/Paper server (1.21 and 26.x): commands, reports, mutes, data collection, flags from Grim and Vulcan |
+| `argos-agent` | Plugin for every Spigot/Paper server (1.21 and 26.x): commands, reports, mutes, data collection, own anticheat checks, flags from Grim and Vulcan |
 | `argos-gateway-velocity`, `argos-gateway-bungee` | Plugin for the proxy: turns banned players away, records sessions |
 | `argos-core` | Central service (Spring Boot + PostgreSQL). The only part that talks to the database; serves the Console |
 | `argos-console` | The web Console for staff (React), built into the Core |
@@ -117,7 +118,7 @@ in an Agent's `config.yml` on servers whose permissions you do not maintain.
 
 | Command | Who | What |
 |---|---|---|
-| `/report <player>` | everyone | report a player; the menu asks for the category |
+| `/report <player>` | everyone | report a player; a book asks for the category and an optional description |
 | `/securityban <player> <justification>` | `punish.security_ban` | lock the account until its case is reviewed |
 | `/kick <player> <justification>` | `punish.kick` | kick |
 | `/mute <player> <minutes> <justification>` | `punish.mute` | mute for up to an hour |
@@ -138,6 +139,35 @@ Set `appeal` in the proxy's `config.properties` (or in `config.yml` on a standal
 website, and the ban screen tells banned players where to appeal.
 
 ## Anticheats
+
+### Own checks
+
+The Agent brings its own checks, built on [PacketEvents](https://github.com/retrooper/packetevents) (shipped inside
+the jar under Argos' package, so it clashes with nothing):
+
+| Category | Checks |
+|---|---|
+| packets | BadPitch, SelfHit, SameSlot, DoubleSprint: packets a vanilla client never sends |
+| inventory | ClosedInventory, InventoryAttack, ChestStealer, AutoArmor |
+| timer | Timer (game faster than 20 ticks per second), Blink (movement held back) |
+| building | FastPlace, FastBreak, Nuker, ScaffoldAim, HiddenFace |
+| xray | XRay: hidden veins of rare ores found with too little digging |
+| combat | Reach, Hitbox, AutoClickerCps, AutoClickerPattern |
+
+Reach, Hitbox, Timer and the inventory checks are lag compensated: the Agent pings every player each tick and
+judges them by the world their client had seen. Bedrock players and players in creative or spectator mode are not
+checked.
+
+Every check starts in **silent mode**: its flags show up in the Console, marked as silent, but count for nothing.
+They raise no risk, open no case, alert nobody and set off no action. The Console's page *Manage → Anticheat
+checks* shows for each check how the cases of the players it flagged were decided; an unjustified verdict counts
+as a false alarm. Once a check has at least 10 decided cases and at most 5 % false alarms, the page says it is
+ready, and you switch it on in `plugins/Argos/checks.yml` (`silent: false`). There you can also set what happens
+at which violation level: `setback`, `kick` or `suggest-security-ban`, which asks staff with the permission
+`punish.security_ban` to look at the player. Argos never bans by itself. Categories switch themselves off while
+an anticheat named under `off-with` is installed; packets and timer do so for Grim and Vulcan by default.
+
+### Other anticheats
 
 The Agent reads the flags of [Grim](https://github.com/GrimAnticheat/Grim) (plugin `GrimAC`, API 1.6) and Vulcan
 when they are installed. Flags of one check are folded together per minute and weighed into the player's risk;
@@ -190,6 +220,23 @@ Then connect to `localhost:25565`.
 
 The dev tokens in `dev/` and the dev logins match `argos-core/src/test/resources/application-dev.yml`. Never use
 them on a real server.
+
+## Load test
+
+`argos-loadtest` plays a whole network against a Core: a proxy and any number of game servers, each with its own
+connection, and players who join, chat, run commands, get flagged, report each other, switch servers and leave.
+It raises the player count in stages and measures how fast the Core stores events, whether the plugins' queues
+back up, and how fast reports, the dashboard and the case list answer.
+
+```bash
+./gradlew :argos-core:loadTestCore      # terminal 1: Core on port 8090, embedded database, 1 GB heap
+./gradlew :argos-loadtest:run           # terminal 2: stages of 250 to 8000 players, 2 minutes each
+```
+
+Options go after `--args`, e.g. `--args="--stages=1000,4000 --servers=40 --stage-seconds=60"`; see `Scenario`
+for the rates per player. The report lands in `argos-loadtest/build/loadtest-report.md`. The load test profile
+registers its servers and a Console account with fixed credentials (`application-loadtest.yml`); it is meant
+for this local test only.
 
 ## Running the Core
 

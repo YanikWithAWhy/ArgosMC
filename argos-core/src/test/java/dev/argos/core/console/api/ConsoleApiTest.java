@@ -214,6 +214,42 @@ class ConsoleApiTest extends CoreIntegrationTest {
     }
 
     @Test
+    void theChecksPageCountsFalseAlarms() throws Exception {
+        TestPlayer supporter = staffMember(TestRoles.SUPPORTER);
+        byte[] secret = accounts.createActive(supporter.id());
+        TestPlayer target = player("Chk");
+        long caseId = cases.openOrCreate(target.id());
+        CoreClient agent = connected(AGENT_TOKEN, ServerRole.AGENT);
+        JsonObject flag = new JsonObject();
+        flag.addProperty("source", "argos");
+        flag.addProperty("check", "Hitbox");
+        flag.addProperty("count", 4);
+        flag.addProperty("silent", true);
+        agent.send(Events.player(EventTypes.FLAG, target.id(), target.name(), flag));
+        awaitUntil(() -> jdbc.sql("SELECT count(*) FROM flags WHERE player_uuid = ?").param(target.id())
+                .query(Integer.class).single() == 1);
+        jdbc.sql("UPDATE cases SET status = 'CLOSED', resolution = 'UNJUSTIFIED', decided_at = now() WHERE id = ?")
+                .param(caseId).update();
+        ConsoleHttp browser = new ConsoleHttp(port);
+        login(browser, supporter.name(), secret);
+
+        ConsoleHttp.Response checks = browser.get("/api/checks");
+
+        assertEquals(200, checks.status(), checks.body().toString());
+        JsonObject hitbox = null;
+        for (var element : checks.body().getAsJsonArray()) {
+            JsonObject row = element.getAsJsonObject();
+            if (row.get("source").getAsString().equals("argos") && row.get("check").getAsString().equals("Hitbox")) {
+                hitbox = row;
+            }
+        }
+        assertNotNull(hitbox, checks.body().toString());
+        assertTrue(hitbox.get("silent").getAsBoolean());
+        assertTrue(hitbox.get("unjustified").getAsInt() >= 1);
+        assertEquals("COLLECTING", hitbox.get("verdict").getAsString(), "too few verdicts to tell");
+    }
+
+    @Test
     void supportersReadButDoNotDecide() throws Exception {
         TestPlayer supporter = staffMember(TestRoles.SUPPORTER);
         byte[] secret = accounts.createActive(supporter.id());

@@ -45,6 +45,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.LongConsumer;
 
 /**
  * Keeps the WebSocket connection to the Core alive: delivers events, sends requests and receives pushes.
@@ -81,6 +82,9 @@ public final class CoreClient implements AutoCloseable {
 
     // Only touched on the executor thread.
     private final NavigableMap<Long, EventBatch> inFlight = new TreeMap<>();
+    /** When each batch in flight was sent, for {@link #onBatchAcknowledged}. */
+    private final Map<Long, Long> sentAt = new HashMap<>();
+    private volatile LongConsumer ackListener;
     private final Map<Long, CompletableFuture<JsonObject>> pendingRequests = new HashMap<>();
     private long nextSequence = 1;
     private long nextRequestId = 1;
@@ -111,6 +115,24 @@ public final class CoreClient implements AutoCloseable {
     /** Called for every push on this topic. Register before {@link #start()}. */
     public void onPush(String topic, Consumer<JsonObject> handler) {
         pushHandlers.put(topic, handler);
+    }
+
+    /**
+     * Called with the milliseconds from sending a batch of events to the Core's acknowledgement, which comes once
+     * the batch is stored. For measurements such as the load test; register before {@link #start()}.
+     */
+    public void onBatchAcknowledged(LongConsumer listener) {
+        this.ackListener = listener;
+    }
+
+    /** Events queued and not yet sent to the Core. */
+    public int pendingEvents() {
+        return pendingCount.get();
+    }
+
+    /** Events dropped because the queue was full. */
+    public long droppedEvents() {
+        return droppedEvents.get();
     }
 
     /** Called after every successful (re)connect. Register before {@link #start()}. */
@@ -257,11 +279,20 @@ public final class CoreClient implements AutoCloseable {
         }
         switch (message) {
             case Welcome welcome -> onWelcome(welcome);
-            case Ack ack -> inFlight.remove(ack.sequence());
+            case Ack ack -> acknowledged(ack.sequence());
             case Response response -> onResponse(response);
             case Push push -> onPush(push);
             default -> logger.warn("Ignoring unexpected " + message.getClass().getSimpleName()
                     + " from the Argos Core");
+        }
+    }
+
+    private void acknowledged(long sequence) {
+        inFlight.remove(sequence);
+        Long sent = sentAt.remove(sequence);
+        LongConsumer listener = ackListener;
+        if (sent != null && listener != null) {
+            listener.accept(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - sent));
         }
     }
 
@@ -272,7 +303,10 @@ public final class CoreClient implements AutoCloseable {
         for (Consumer<Welcome> listener : welcomeListeners) {
             guarded(() -> listener.accept(welcome)).run();
         }
-        inFlight.values().forEach(this::transmit);
+        inFlight.values().forEach(batch -> {
+            sentAt.put(batch.sequence(), System.nanoTime());
+            transmit(batch);
+        });
         flush();
     }
 
@@ -340,6 +374,7 @@ public final class CoreClient implements AutoCloseable {
             }
             EventBatch batch = new EventBatch(nextSequence++, events);
             inFlight.put(batch.sequence(), batch);
+            sentAt.put(batch.sequence(), System.nanoTime());
             transmit(batch);
         }
     }

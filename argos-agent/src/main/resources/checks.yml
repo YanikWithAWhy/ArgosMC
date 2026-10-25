@@ -1,0 +1,138 @@
+# The own anticheat checks of Argos.
+#
+# Every check starts in silent mode: its flags reach the Core and show up in the Console, marked as silent, but
+# they count for nothing. They do not raise the risk score, open no case, alert nobody and set off no action. The
+# Console's Checks page shows for each check how often players it flagged were found innocent. Switch a check to
+# silent: false once that false alarm rate is low enough, then restart the server.
+#
+# Bedrock players (Geyser/Floodgate) and players in creative or spectator mode are not checked.
+
+# false switches all own checks off; flags from Grim, Vulcan and the Argos API still arrive.
+enabled: true
+
+# A category is switched off while one of the named plugins is installed, so the same thing is not flagged
+# twice. Grim and Vulcan cover packet order and the game speed themselves.
+categories:
+  packets:
+    off-with: [GrimAC, Vulcan]
+  inventory:
+    off-with: []
+  timer:
+    off-with: [GrimAC, Vulcan]
+  building:
+    off-with: []
+  xray:
+    off-with: []
+  combat:
+    off-with: []
+
+# Per check:
+#   enabled  false switches the check off
+#   silent   true until the false alarm rate is known (see above)
+#   decay    violation level the check loses per minute
+#   actions  violation level: action, only once the check is not silent. Actions are setback (sends the player
+#            back to where the server last saw them), kick and suggest-security-ban (asks the staff to look at the
+#            player; Argos never bans by itself).
+#   options  numbers specific to the check
+checks:
+  # Packets a vanilla client never sends: impossible head rotations, attacking oneself, selecting the held slot
+  # again, starting or stopping to sprint twice.
+  bad-pitch:
+    silent: true
+    decay: 2
+    actions:
+      5: suggest-security-ban
+  self-hit:
+    silent: true
+    decay: 2
+    actions:
+      5: suggest-security-ban
+  same-slot:
+    silent: true
+    decay: 2
+  double-sprint:
+    silent: true
+    decay: 2
+
+  # Clicks in a closed inventory or while turning the head, attacks with a container open, containers emptied
+  # within 0.1 s, several shift-clicks in one tick.
+  closed-inventory:
+    silent: true
+    decay: 2
+  inventory-attack:
+    silent: true
+    decay: 2
+  chest-stealer:
+    silent: true
+    decay: 2
+  auto-armor:
+    silent: true
+    decay: 2
+
+  # Game speed above 20 ticks per second, and movement held back while the client keeps answering.
+  timer:
+    silent: true
+    decay: 4
+    actions:
+      20: suggest-security-ban
+  blink:
+    silent: true
+    decay: 4
+
+  # Placing and breaking faster than possible, breaking out of reach, placing against spots or sides of blocks
+  # the player cannot see.
+  fast-place:
+    silent: true
+    decay: 4
+    options:
+      max-per-tick: 4
+      max-per-second: 25
+  fast-break:
+    silent: true
+    decay: 4
+    options:
+      # Flags a block broken in less than this share of the time it needs.
+      ratio: 0.8
+  nuker:
+    silent: true
+    decay: 4
+  scaffold-aim:
+    silent: true
+    decay: 4
+    options:
+      max-degrees: 10
+  hidden-face:
+    silent: true
+    decay: 4
+
+  # Hidden veins of diamonds, emeralds and ancient debris found with too little digging, over half an hour.
+  x-ray:
+    silent: true
+    decay: 0.05
+    options:
+      min-veins: 4
+      max-digging-per-vein: 40
+
+  # Hits from too far away or at players not looked at, judged with lag compensation; clicking too fast or too
+  # evenly.
+  reach:
+    silent: true
+    decay: 2
+    actions:
+      15: suggest-security-ban
+    options:
+      # Blocks allowed on top of the player's interaction range.
+      leeway: 0.1
+  hitbox:
+    silent: true
+    decay: 2
+    actions:
+      15: suggest-security-ban
+  auto-clicker-cps:
+    silent: true
+    decay: 2
+    options:
+      max-cps: 22
+  auto-clicker-pattern:
+    silent: true
+    decay: 2

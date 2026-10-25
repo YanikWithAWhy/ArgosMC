@@ -142,6 +142,7 @@ function FlagMeta({ data }: { data: Record<string, unknown> }) {
       <span>level {Math.round(Number(data.violations ?? 0) * 10) / 10}</span>
       {data.ping !== null && data.ping !== undefined ? <span>{String(data.ping)} ms ping</span> : null}
       {data.experimental ? <span>experimental check</span> : null}
+      {data.silent ? <span title="This check is still in silent mode; its flags count for nothing yet">silent check</span> : null}
     </>
   );
 }

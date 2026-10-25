@@ -20,6 +20,7 @@ const RolesPage = lazy(() => import("./pages/manage/RolesPage"));
 const ServersPage = lazy(() => import("./pages/manage/ServersPage"));
 const AuditPage = lazy(() => import("./pages/manage/AuditPage"));
 const EmergencyPage = lazy(() => import("./pages/manage/EmergencyPage"));
+const ChecksPage = lazy(() => import("./pages/manage/ChecksPage"));
 
 const later = (page: ReactNode) => <Suspense fallback={<div className="p-6"><Loading /></div>}>{page}</Suspense>;
 
@@ -48,6 +49,7 @@ export const router = createBrowserRouter([
           { path: "servers", element: later(<ServersPage />) },
           { path: "audit", element: later(<AuditPage />) },
           { path: "emergency", element: later(<EmergencyPage />) },
+          { path: "checks", element: later(<ChecksPage />) },
         ],
       },
       { path: "*", element: <NotFound /> },

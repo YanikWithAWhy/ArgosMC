@@ -1,0 +1,17 @@
+# Core for the load test, see LoadTestCoreApplication. Embedded database, gone after every run.
+server:
+  port: 8090
+
+argos:
+  loadtest:
+    # Game servers the simulator may use: load-agent-1 to load-agent-N.
+    agents: 100
+    # The Supporter the simulator logs in as to time the Console. Load test only; never use these anywhere else.
+    observer:
+      password: loadtest-observer-local-only
+      totp-secret: LOADTESTLOADTESTLOADTESTLOADTEST
+
+logging:
+  level:
+    # Every simulated server connecting and leaving would flood the log.
+    dev.argos.core.connections: WARN

@@ -96,6 +96,27 @@ export interface CheckSummary {
   flags: number;
   maxViolations: number;
   lastAt: string;
+  /** All of these flags came from an own check in silent mode; they count for nothing yet. */
+  silent: boolean;
+}
+
+export type CheckVerdict = "COLLECTING" | "READY" | "GOOD" | "TOO_MANY_FALSE_ALARMS";
+
+/** One check on the Checks page: recent flags and how the cases of flagged players were decided. */
+export interface CheckStats {
+  source: string;
+  check: string;
+  silent: boolean;
+  flags: number;
+  players: number;
+  lastAt: string | null;
+  justified: number;
+  unjustified: number;
+  unclear: number;
+  falseAlarmRate: number | null;
+  verdict: CheckVerdict;
+  minDecided: number;
+  maxFalseAlarmRate: number;
 }
 
 export interface CaseEvent {

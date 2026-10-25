@@ -57,3 +57,18 @@ tasks.bootJar {
 tasks.jar {
     enabled = false
 }
+
+// Core for the load test (see README): embedded PostgreSQL on port 8090 with the servers the simulator plays.
+// -PcoreHeap=1g sets the heap, like a small VPS would have.
+tasks.register<JavaExec>("loadTestCore") {
+    group = "application"
+    description = "Starts a Core for the load test with ./gradlew :argos-loadtest:run"
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass = "dev.argos.core.LoadTestCoreApplication"
+    maxHeapSize = providers.gradleProperty("coreHeap").getOrElse("1g")
+    val directory = layout.buildDirectory.dir("loadtest")
+    workingDir(directory)
+    doFirst {
+        directory.get().asFile.mkdirs()
+    }
+}

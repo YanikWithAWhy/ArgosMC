@@ -45,9 +45,17 @@ public final class EventTypes {
      * Anticheat flags of one check, folded together over up to a minute (Agent). Data: {@code source}
      * ({@code grim}, {@code vulcan}, or the plugin that reported through the Argos API), {@code check},
      * {@code count}, {@code violations} (the highest level the check reached), {@code verbose} (details of the
-     * last flag, shortened), {@code ping} (milliseconds, if known), {@code experimental}.
+     * last flag, shortened), {@code ping} (milliseconds, if known), {@code experimental}, and {@code silent} for
+     * an own check of Argos in silent mode, whose flags are stored but count for nothing.
      */
     public static final String FLAG = "flag";
+
+    /**
+     * An own check of Argos reached a threshold of its actions (Agent). Data: {@code check}, {@code level} (the
+     * violation level), {@code action}: {@code setback}, {@code kick} or {@code suggest-security-ban}. The last
+     * one asks the staff to look at the player; Argos never bans by itself.
+     */
+    public static final String ANTICHEAT_ACTION = "anticheat_action";
 
     /**
      * Whether a staff member has the permission {@code argos.console.access} on this server (Agent), sent when
