@@ -52,15 +52,16 @@ class CatalogController {
     }
 
     /** @param levels one per offence; durations as ISO-8601 like {@code P30D} or {@code PT12H}, or {@code permanent} */
+    /** @param anticheat a justified verdict with this reason confirms the anticheat flags of the case */
     record ReasonBody(String code, String name, String icon, List<Views.Level> levels, String description,
-            Integer sortOrder, Boolean active) {
+            Integer sortOrder, Boolean active, Boolean anticheat) {
     }
 
     @GetMapping
     List<Views.CatalogReason> list(ConsoleUser user) {
         access.require(user, null);
         return jdbc.sql("""
-                SELECT id, code, name, icon, levels, description, sort_order, active
+                SELECT id, code, name, icon, levels, description, sort_order, active, anticheat
                 FROM punishment_reasons ORDER BY active DESC, sort_order, code
                 """)
                 .query((rs, row) -> new Views.CatalogReason(rs.getLong("id"), rs.getString("code"),
@@ -68,7 +69,8 @@ class CatalogController {
                         PunishmentCatalog.levels(rs.getString("levels")).stream()
                                 .map(level -> new Views.Level(level.kind(), level.duration()))
                                 .toList(),
-                        rs.getString("description"), rs.getInt("sort_order"), rs.getBoolean("active")))
+                        rs.getString("description"), rs.getInt("sort_order"), rs.getBoolean("active"),
+                        rs.getBoolean("anticheat")))
                 .list();
     }
 
@@ -84,11 +86,12 @@ class CatalogController {
         Validated reason = validate(body);
         try {
             jdbc.sql("""
-                    INSERT INTO punishment_reasons (code, name, icon, levels, description, sort_order, active)
-                    VALUES (?, ?, ?, ?::jsonb, ?, ?, ?)
+                    INSERT INTO punishment_reasons (code, name, icon, levels, description, sort_order, active,
+                                                    anticheat)
+                    VALUES (?, ?, ?, ?::jsonb, ?, ?, ?, ?)
                     """)
                     .params(code, reason.name(), reason.icon(), reason.levelsJson(), reason.description(), reason.sortOrder(),
-                            body.active() == null || body.active())
+                            body.active() == null || body.active(), Boolean.TRUE.equals(body.anticheat()))
                     .update();
         } catch (DuplicateKeyException e) {
             throw new RequestException(ErrorCodes.INVALID_REQUEST, "There is a reason with the code " + code + " already");
@@ -105,11 +108,11 @@ class CatalogController {
         Validated reason = validate(body);
         String code = jdbc.sql("""
                 UPDATE punishment_reasons SET name = ?, icon = ?, levels = ?::jsonb, description = ?, sort_order = ?,
-                                              active = ?
+                                              active = ?, anticheat = ?
                 WHERE id = ? RETURNING code
                 """)
                 .params(reason.name(), reason.icon(), reason.levelsJson(), reason.description(), reason.sortOrder(),
-                        body.active() == null || body.active(), id)
+                        body.active() == null || body.active(), Boolean.TRUE.equals(body.anticheat()), id)
                 .query(String.class)
                 .optional()
                 .orElseThrow(() -> new RequestException(ErrorCodes.NOT_FOUND, "There is no such reason"));

@@ -22,14 +22,24 @@ class MessagesTest {
     void fillsArgumentsAndTranslatesColourCodes() {
         Messages messages = Messages.load(directory, new PunishmentCacheTest.SilentLogger());
 
-        assertEquals("§aKicked §fSteve§a.", messages.get("command.kicked", "Steve"));
+        assertEquals("§8[§3Argos§8] §aKicked §fSteve§a.", messages.get("command.kicked", "Steve"));
     }
 
     @Test
     void colourCodesInArgumentsStayAsTyped() {
         Messages messages = Messages.load(directory, new PunishmentCacheTest.SilentLogger());
 
-        assertEquals("§aKicked §f&kSteve§a.", messages.get("command.kicked", "&kSteve"));
+        assertEquals("§8[§3Argos§8] §aKicked §f&kSteve§a.", messages.get("command.kicked", "&kSteve"));
+    }
+
+    @Test
+    void aPrefixOfTheServersOwnShowsAsWritten() throws Exception {
+        Files.writeString(directory.resolve(Messages.FILE_NAME), "prefix=&6[Steve's {Server}]\n");
+
+        Messages messages = Messages.load(directory, new PunishmentCacheTest.SilentLogger());
+
+        assertEquals("§6[Steve's {Server}] §aKicked §fAlex§a.", messages.get("command.kicked", "Alex"));
+        assertEquals("§6[Steve's {Server}] §cYou cannot report yourself.", messages.get("report.self"));
     }
 
     @Test
@@ -68,7 +78,7 @@ class MessagesTest {
 
         String text = messages.error(new CompletionException(new CoreRequestException(ErrorCodes.NO_PERMISSION, "Nope")));
 
-        assertEquals("§cNope", text);
+        assertEquals("§8[§3Argos§8] §cNope", text);
     }
 
     @Test

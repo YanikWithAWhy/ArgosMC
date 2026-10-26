@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 class CheckVerdictTest {
 
     private static Views.CheckStats stats(boolean silent, int justified, int unjustified) {
-        return CheckController.stats("argos", "Reach", silent, 100, 10, null, justified, unjustified, 3);
+        return CheckController.stats("argos", "Reach", silent, 100, 10, null, justified, unjustified, 3, 0, 0);
     }
 
     @Test

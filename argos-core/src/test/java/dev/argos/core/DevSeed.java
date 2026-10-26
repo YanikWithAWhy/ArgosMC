@@ -104,6 +104,11 @@ class DevSeed {
         for (UUID member : List.of(admin, senior, moderator, supporter)) {
             accounts.createActive(member, password, totpSecret);
         }
+        // With roles from nodes, the Console only lets in staff whose role was confirmed in game lately; the example
+        // staff never join, so their roles count as confirmed now.
+        jdbc.sql("UPDATE staff SET confirmed_at = now() WHERE uuid IN (?, ?, ?, ?)")
+                .params(admin, senior, moderator, supporter)
+                .update();
         online.online(moderator);
 
         UUID blaze = player("BlazeRunner_07", Duration.ofHours(3), 2);
@@ -136,6 +141,10 @@ class DevSeed {
 
         // A security ban on a suspicious new account.
         flag(ender, lobby, "vulcan", "Speed (Type A)", 18, 9, 220, now.minus(Duration.ofMinutes(30)));
+
+        // An own check in silent mode flagging two players without a case, to try the review list of the checks page.
+        silentFlag(moss, lobby, "AimSnap", 4, now.minus(Duration.ofHours(3)));
+        silentFlag(quartz, lobby, "AimSnap", 2, now.minus(Duration.ofHours(1)));
         punishments.securityBan(admin, ender, "Account was offered for sale on a forum an hour ago", PunishmentSource.CONSOLE);
 
         // An old report that waited for days.
@@ -261,6 +270,16 @@ class DevSeed {
         data.addProperty("violations", violations);
         data.addProperty("ping", ping);
         data.addProperty("verbose", check.equals("Reach") ? "distance=3.62 type=PLAYER" : "pattern " + (count % 7));
+        flags.record(UUID.randomUUID(), at, player, server, data);
+    }
+
+    private void silentFlag(UUID player, long server, String check, int count, Instant at) {
+        JsonObject data = new JsonObject();
+        data.addProperty("source", "argos");
+        data.addProperty("check", check);
+        data.addProperty("count", count);
+        data.addProperty("violations", count);
+        data.addProperty("silent", true);
         flags.record(UUID.randomUUID(), at, player, server, data);
     }
 

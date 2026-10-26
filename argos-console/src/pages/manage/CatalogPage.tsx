@@ -58,6 +58,10 @@ export default function CatalogPage() {
                       <span>
                         <span className="font-medium">{reason.name}</span>
                         {reason.active ? null : <span className="ml-2 text-xs">switched off</span>}
+                        {reason.anticheat ? (
+                          <span className="ml-2 rounded bg-surface-2 px-1.5 py-0.5 text-xs font-semibold text-ink-2"
+                            title="A justified verdict with this reason confirms anticheat flags">cheating</span>
+                        ) : null}
                         <span className="block text-[0.8125rem] text-ink-3">{reason.code}</span>
                         {reason.description ? <span className="block max-w-[52ch] text-[0.8125rem] text-ink-2">{reason.description}</span> : null}
                       </span>
@@ -142,9 +146,11 @@ function ReasonDialog({ reason, onClose }: { reason: CatalogReason | null; onClo
     ?? [{ kind: "WARN", amount: "1", unit: "D" }, { kind: "MUTE", amount: "6", unit: "H" }, { kind: "BAN", amount: "7", unit: "D" }]);
   const [description, setDescription] = useState(reason?.description ?? "");
   const [active, setActive] = useState(reason?.active ?? true);
+  const [anticheat, setAnticheat] = useState(reason?.anticheat ?? false);
   const save = useMutation({
     mutationFn: () => {
-      const body = { code, name, icon, levels: levels.map(toLevel), description, active, sortOrder: reason?.sortOrder ?? 100 };
+      const body = { code, name, icon, levels: levels.map(toLevel), description, active, anticheat,
+        sortOrder: reason?.sortOrder ?? 100 };
       return guarded(() => reason ? put<CatalogReason[]>(`/catalog/${reason.id}`, body) : post<CatalogReason[]>("/catalog", body));
     },
     onSuccess: (updated) => {
@@ -240,6 +246,17 @@ function ReasonDialog({ reason, onClose }: { reason: CatalogReason | null; onClo
           <input type="checkbox" checked={active} onChange={(event) => setActive(event.target.checked)}
             className="accent-[var(--teal)]" />
           Staff can choose this reason
+        </label>
+        <label className="flex items-start gap-2.5">
+          <input type="checkbox" checked={anticheat} onChange={(event) => setAnticheat(event.target.checked)}
+            className="mt-1 accent-[var(--teal)]" />
+          <span className="flex flex-col">
+            <span>This reason is cheating</span>
+            <span className="text-[0.8125rem] text-ink-3">
+              A justified verdict with it confirms the anticheat checks that flagged the player. Verdicts for other
+              reasons count for no check.
+            </span>
+          </span>
         </label>
         {save.isError && !isStepUpCancelled(save.error) ? <ErrorNote error={save.error} /> : null}
         <DialogActions>

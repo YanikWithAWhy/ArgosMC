@@ -196,7 +196,8 @@ when the Console is down during a wave of cheaters. A network that does not use 
 `/punish` permanently with `punishments.in-game=true` in the proxy's `config.properties` (or
 `punishments-in-game: true` on a standalone server); game servers behind a proxy cannot switch this on.
 
-All texts are English and can be changed per key in a `messages.properties` in the plugin folder.
+All texts are English and can be changed per key in a `messages.properties` in the plugin folder. Every line Argos writes in the chat starts with `[Argos]`; set `prefix` there to change it, e.g. to
+your server's name.
 Set `appeal` in the proxy's `config.properties` (or in `config.yml` on a standalone server) to a Discord invite or
 website, and the ban screen tells banned players where to appeal.
 
@@ -225,7 +226,10 @@ checked.
 Every check starts in **silent mode**: its flags show up in the Console, marked as silent, but count for nothing.
 They raise no risk, open no case, alert nobody and set off no action. The Console's page *Manage → Anticheat
 checks* shows for each check how the cases of the players it flagged were decided; an unjustified verdict counts
-as a false alarm. Once a check has at least 10 decided cases and at most 5 % false alarms, the page says it is
+as a false alarm. A justified verdict confirms a check only when it punished for a reason the catalogue marks as
+cheating (by default Hacking and Unfair modifications); a player punished for insults says nothing about Reach. The
+cases can come from anywhere: reports, Grim or Vulcan, security bans, or a case a moderator opened. For a check that
+seldom meets a case, the page lists the players it flagged whom no case judges, each with a button for a review case. Once a check has at least 10 decided cases and at most 5 % false alarms, the page says it is
 ready, and you switch it on in `plugins/Argos/checks.yml` (`silent: false`). There you can also set what happens
 at which violation level: `setback`, `kick` or `suggest-security-ban`, which asks staff with the permission
 `punish.security_ban` to look at the player. Argos never bans by itself. Categories switch themselves off while

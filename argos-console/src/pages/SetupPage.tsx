@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Check, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent } from "react";
-import { Link } from "react-router";
+import { useNavigate } from "react-router";
 import { isApiError, post } from "../api/client";
 import type { SetupDone, SetupStart } from "../api/types";
 import { ArgosMark } from "../layout/ArgosMark";
@@ -317,6 +317,7 @@ function QrCode({ text }: { text: string }) {
 }
 
 function Finished({ done }: { done: SetupDone }) {
+  const navigate = useNavigate();
   return (
     <div className="flex flex-col gap-6">
       {done.status === "ACTIVE" ? (
@@ -328,7 +329,9 @@ function Finished({ done }: { done: SetupDone }) {
         </p>
       )}
       <BackupCodeList codes={done.backupCodes} />
-      <div><Link to="/" className="link">Go to the login</Link></div>
+      <div>
+        <Button variant="primary" onClick={() => navigate("/")}>Go to the login</Button>
+      </div>
     </div>
   );
 }

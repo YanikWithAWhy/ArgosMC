@@ -95,8 +95,10 @@ function UserMenu() {
     try {
       await post("/auth/logout");
     } finally {
-      client.clear();
+      // Logged out first: the login page replaces the Console at once. Clearing the whole cache before that would
+      // detach the page from its login, which then kept showing the Console with "Please log in" everywhere.
       client.setQueryData(ME_KEY, null);
+      client.removeQueries({ predicate: (cached) => cached.queryKey[0] !== ME_KEY[0] });
       // Back to the start, so the next login does not land on the last page someone else had open.
       void navigate("/", { replace: true });
     }

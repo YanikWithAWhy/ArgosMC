@@ -113,10 +113,23 @@ export interface CheckStats {
   justified: number;
   unjustified: number;
   unclear: number;
+  /** Justified verdicts for other reasons than cheating; they count neither way */
+  otherReasons: number;
+  /** Players flagged in the last 30 days whom no case judges */
+  unreviewed: number;
   falseAlarmRate: number | null;
   verdict: CheckVerdict;
   minDecided: number;
   maxFalseAlarmRate: number;
+}
+
+/** A player a check flagged lately whom no case judges yet. */
+export interface UnreviewedPlayer {
+  player: PlayerRef;
+  flags: number;
+  firstAt: string;
+  lastAt: string;
+  online: boolean;
 }
 
 export interface CaseEvent {
@@ -317,6 +330,8 @@ export interface CatalogReason {
   description: string | null;
   sortOrder: number;
   active: boolean;
+  /** A justified verdict with this reason confirms the anticheat flags of the case */
+  anticheat: boolean;
 }
 
 export interface StaffRow {

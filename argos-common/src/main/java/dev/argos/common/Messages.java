@@ -24,6 +24,9 @@ public final class Messages {
 
     public static final String FILE_NAME = "messages.properties";
     private static final String DEFAULTS = "/argos-messages.properties";
+    /** Stands for the prefix in messages, so every line in the chat can be told apart as one of Argos. */
+    static final String PREFIX_TOKEN = "%prefix%";
+    private static final String DEFAULT_PREFIX = "&8[&3Argos&8]";
     private static final Pattern COLOR_CODE = Pattern.compile("&([0-9a-fk-orA-FK-OR])");
 
     private final Properties texts;
@@ -70,6 +73,12 @@ public final class Messages {
         String pattern = texts.getProperty(key);
         if (pattern == null) {
             return key;
+        }
+        if (pattern.contains(PREFIX_TOKEN)) {
+            String prefix = texts.getProperty("prefix", DEFAULT_PREFIX);
+            // MessageFormat reads apostrophes and braces; a prefix someone wrote shows as it is.
+            String literal = args.length == 0 ? prefix : "'" + prefix.replace("'", "''") + "'";
+            pattern = pattern.replace(PREFIX_TOKEN, literal);
         }
         String coloured = COLOR_CODE.matcher(pattern).replaceAll("§$1");
         return args.length == 0 ? coloured : new MessageFormat(coloured, Locale.ROOT).format(args);

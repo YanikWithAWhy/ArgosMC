@@ -95,9 +95,15 @@ public final class Views {
      * @param minDecided cases a check needs decided before its rate counts
      * @param maxFalseAlarmRate the rate a check must stay at or under
      */
+    /**
+     * @param justified verdicts that punished for an anticheat reason of the catalogue
+     * @param otherReasons verdicts that punished for other reasons only, e.g. insults; they say nothing about the
+     *     check and count neither way
+     * @param unreviewed players flagged in the last 30 days without a case since, who could be looked at
+     */
     public record CheckStats(String source, String check, boolean silent, long flags, int players, Instant lastAt,
-            int justified, int unjustified, int unclear, Double falseAlarmRate, Verdict verdict, int minDecided,
-            double maxFalseAlarmRate) {
+            int justified, int unjustified, int unclear, int otherReasons, int unreviewed, Double falseAlarmRate,
+            Verdict verdict, int minDecided, double maxFalseAlarmRate) {
 
         public enum Verdict {
             /** Too few decided cases to tell. */
@@ -111,6 +117,10 @@ public final class Views {
     }
 
     /** @param silent all of these flags came from a check in silent mode */
+    /** A player a check flagged lately who has had no case since, for a review case. */
+    public record UnreviewedPlayer(PlayerRef player, int flags, Instant firstAt, Instant lastAt, boolean online) {
+    }
+
     public record CheckSummary(String source, String check, int clusters, int flags, double maxViolations,
             Instant lastAt, boolean silent) {
     }
@@ -196,8 +206,9 @@ public final class Views {
 
     /** @param levels what the 1st, 2nd, 3rd... offence brings; the last level repeats */
     /** @param icon name of a Lucide icon, e.g. {@code crosshair}; {@code null} for the default */
+    /** @param anticheat a justified verdict with this reason confirms the anticheat flags of the case */
     public record CatalogReason(long id, String code, String name, String icon, List<Level> levels, String description,
-            int sortOrder, boolean active) {
+            int sortOrder, boolean active, boolean anticheat) {
     }
 
     public record Account(ConsoleAccounts.Status status, String statusReason, Instant createdAt, Instant approvedAt,

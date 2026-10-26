@@ -87,10 +87,10 @@ const CENTRE_COLOUR = "color-mix(in srgb, var(--teal) 28%, #06121a)";
 function Feather({ transform, offset = 0 }: { transform: string; offset?: number }) {
   const barbs = STROKES.slice(0, -3);
   const eye = STROKES.slice(-3);
+  const timing = (at: number) => ({ "--mark-delay": `${at + offset}ms` }) as CSSProperties;
   const path = (stroke: Stroke, index: number) => (
     <path key={index} d={stroke.d} stroke={stroke.color} strokeWidth={stroke.width} pathLength={1}
-      strokeOpacity={stroke.faint ? 0.55 : undefined} className="mark-stroke"
-      style={{ "--mark-delay": `${stroke.delay + offset}ms` } as CSSProperties} />
+      strokeOpacity={stroke.faint ? 0.55 : undefined} className="mark-stroke" style={timing(stroke.delay)} />
   );
   return (
     <g transform={transform} style={{ "--mark-offset": `${offset}ms` } as CSSProperties}>
