@@ -7,6 +7,7 @@ import dev.argos.core.cases.Priority;
 import dev.argos.core.cases.Resolution;
 import dev.argos.core.console.auth.ConsoleAccounts;
 import dev.argos.core.punishments.PunishmentSource;
+import dev.argos.core.staff.RoleSettings;
 import dev.argos.protocol.PunishmentType;
 import dev.argos.protocol.ServerRole;
 import java.time.Instant;
@@ -35,13 +36,22 @@ public final class Views {
     }
 
     /** A staff role with what it allows; {@code owner} is Manager, which always has every permission. */
-    public record RoleView(long id, String name, int rank, boolean owner, List<String> permissions, int members) {
+    /** @param node the part of its permission node after argos.role.; none for Manager */
+    public record RoleView(long id, String name, int rank, boolean owner, List<String> permissions, int members,
+            String node) {
     }
 
     public record PermissionView(String key, String group, String description, boolean assignable) {
     }
 
-    public record Roles(List<RoleView> roles, List<PermissionView> permissions) {
+    /**
+     * @param source where roles come from
+     * @param gameCheck with roles from nodes, the Console wants each role confirmed in game within 24 hours
+     * @param nodePrefix what every role node starts with
+     * @param probe the reserved node after the prefix, which no role may use
+     */
+    public record Roles(List<RoleView> roles, List<PermissionView> permissions, RoleSettings.Source source,
+            boolean gameCheck, String nodePrefix, String probe) {
     }
 
     /** Someone a case can be handed to, with how many open cases they already have. */
@@ -148,6 +158,30 @@ public final class Views {
     public record TimelineEntry(String kind, Instant at, String title, String detail, Map<String, Object> data) {
     }
 
+    /**
+     * A visit to the network. {@code servers} are the game servers in the order the player first joined them;
+     * the counts are what happened during it.
+     */
+    public record SessionSummary(Instant startedAt, Instant endedAt, String via, String brand, String protocol,
+            List<String> servers, int chat, int commands, int game, int flags, int reports) {
+    }
+
+    public record Sessions(List<SessionSummary> sessions, Instant next) {
+    }
+
+    /**
+     * One line of what happened on a server around a moment. {@code kind}: chat, command, join, quit, game, flag,
+     * report.
+     */
+    public record ContextEntry(Instant at, String kind, PlayerRef player, String title, String detail,
+            Map<String, Object> data) {
+    }
+
+    /** Everything on one server from {@code from} to {@code to}, and who was there at {@code at}. */
+    public record Context(String server, Instant at, Instant from, Instant to, List<PlayerRef> present,
+            List<ContextEntry> entries, boolean truncated) {
+    }
+
     public record Timeline(List<TimelineEntry> entries, Instant next) {
     }
 
@@ -170,7 +204,15 @@ public final class Views {
             Instant lastLoginAt) {
     }
 
-    public record StaffRow(UUID id, String name, RoleRef role, Account account, boolean online) {
+    /**
+     * @param request a higher role from nodes that waits for a Manager, or one a Manager declined
+     * @param confirmed whether the Console lets them in as far as the confirmation in game goes
+     */
+    public record StaffRow(UUID id, String name, RoleRef role, Account account, boolean online,
+            RoleRequestView request, boolean confirmed) {
+    }
+
+    public record RoleRequestView(long roleId, String role, String status, String server, Instant requestedAt) {
     }
 
     public record Server(String name, ServerRole role, String platform, String platformVersion, String pluginVersion,

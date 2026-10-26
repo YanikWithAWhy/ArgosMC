@@ -28,8 +28,8 @@ import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
 
 /**
- * {@code /console setup} gives a staff member the one-time link for their Console account. {@code /console
- * confirm} is what the number buttons run when someone confirms a Console login in game.
+ * {@code /console setup} gives a staff member the one-time link for their Console account. {@code /console confirm
+ * <number>} confirms a Console login with the number the Console shows, {@code /console deny} cancels it.
  */
 final class ConsoleCommand implements CommandExecutor, TabCompleter {
 
@@ -38,8 +38,8 @@ final class ConsoleCommand implements CommandExecutor, TabCompleter {
 
     private final ArgosAgentPlugin plugin;
     private final Messages messages;
-    /** Prompts shown on this server, so a click only answers a prompt its player actually got. */
-    private final Map<String, UUID> prompts = new ConcurrentHashMap<>();
+    /** The login each player on this server was last asked to confirm, by its challenge. */
+    private final Map<UUID, String> prompts = new ConcurrentHashMap<>();
 
     ConsoleCommand(ArgosAgentPlugin plugin) {
         this.plugin = plugin;
@@ -61,8 +61,10 @@ final class ConsoleCommand implements CommandExecutor, TabCompleter {
         }
         if (args.length == 1 && args[0].equalsIgnoreCase("setup")) {
             setup(player);
-        } else if (args.length == 3 && args[0].equalsIgnoreCase("confirm")) {
-            confirm(player, args[1], args[2]);
+        } else if (args.length == 2 && args[0].equalsIgnoreCase("confirm")) {
+            answer(player, args[1]);
+        } else if (args.length == 1 && args[0].equalsIgnoreCase("deny")) {
+            answer(player, null);
         } else {
             player.sendMessage(messages.get("command.usage.console"));
         }
@@ -95,36 +97,39 @@ final class ConsoleCommand implements CommandExecutor, TabCompleter {
         if (player == null) {
             return;
         }
-        prompts.put(prompt.challenge(), player.getUniqueId());
+        prompts.put(player.getUniqueId(), prompt.challenge());
         player.sendMessage(messages.get("console.confirm-prompt"));
-        List<BaseComponent> buttons = prompt.options().stream().map(option -> {
-            BaseComponent button = TextComponent.fromLegacy(messages.get("console.confirm-button", option));
-            button.setClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND,
-                    "/" + NAME + " confirm " + prompt.challenge() + " " + option));
-            button.setHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
-                    new Text(messages.get("console.confirm-hover", option))));
-            return button;
-        }).toList();
-        player.spigot().sendMessage(buttons.toArray(BaseComponent[]::new));
+        BaseComponent type = TextComponent.fromLegacy(messages.get("console.confirm-type"));
+        type.setClickEvent(new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND, "/" + NAME + " confirm "));
+        type.setHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, new Text(messages.get("console.confirm-type-hover"))));
+        BaseComponent deny = TextComponent.fromLegacy(messages.get("console.confirm-deny"));
+        deny.setClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/" + NAME + " deny"));
+        deny.setHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, new Text(messages.get("console.confirm-deny-hover"))));
+        player.spigot().sendMessage(type, new TextComponent("  "), deny);
         player.sendMessage(messages.get("console.confirm-warning"));
     }
 
-    private void confirm(Player player, String challenge, String number) {
-        if (!player.getUniqueId().equals(prompts.remove(challenge))) {
-            player.sendMessage(messages.get("console.confirm-expired"));
+    /** @param number what the player typed, or {@code null} for "not me", which cancels the login */
+    private void answer(Player player, String number) {
+        String challenge = prompts.remove(player.getUniqueId());
+        if (challenge == null) {
+            player.sendMessage(messages.get("console.confirm-none"));
             return;
         }
         int value;
         try {
-            value = Integer.parseInt(number);
+            value = number == null ? 0 : Integer.parseInt(number.strip());
         } catch (NumberFormatException e) {
-            player.sendMessage(messages.get("console.confirm-expired"));
-            return;
+            // Anything but the number is a wrong answer; the login is cancelled like for any wrong number.
+            value = -1;
         }
+        boolean denied = number == null;
         plugin.client().request(Actions.CONSOLE_CONFIRM, new ConsoleConfirmRequest(player.getUniqueId(), challenge,
                 value), ConsoleConfirmResult.class).whenComplete((result, error) -> plugin.sync(() -> {
                     if (error != null) {
                         player.sendMessage(messages.error(error));
+                    } else if (denied) {
+                        player.sendMessage(messages.get("console.confirm-denied"));
                     } else {
                         player.sendMessage(messages.get(result.confirmed() ? "console.confirmed" : "console.confirm-wrong"));
                     }
@@ -132,12 +137,15 @@ final class ConsoleCommand implements CommandExecutor, TabCompleter {
     }
 
     void forget(UUID playerId) {
-        prompts.values().removeIf(playerId::equals);
+        prompts.remove(playerId);
     }
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String label, String[] args) {
-        return args.length == 1 && "setup".startsWith(args[0].toLowerCase(Locale.ROOT))
-                ? List.of("setup") : List.of();
+        if (args.length != 1) {
+            return List.of();
+        }
+        String typed = args[0].toLowerCase(Locale.ROOT);
+        return java.util.stream.Stream.of("setup", "confirm", "deny").filter(option -> option.startsWith(typed)).toList();
     }
 }

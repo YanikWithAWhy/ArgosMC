@@ -37,7 +37,7 @@ class CombatChecksTest {
         history(5, 3, 3, 3, 3, 3);
         // Attacker at the origin looking south (+z): the target's front is 2.7 blocks away.
         combat.attack(TARGET, 0, 64, 0, 3.0);
-        combat.tickEnd(0, 0, 3.0);
+        combat.tickEnd(0, 0, 3.0, false);
 
         assertTrue(flags.checks.isEmpty(), flags.details.toString());
     }
@@ -64,7 +64,7 @@ class CombatChecksTest {
         history(5, 3, 3, 3, 3, 3);
         combat.attack(TARGET, 0, 64, 0, 3.0);
         // Yaw 180 looks north, away from the target.
-        combat.tickEnd(180, 0, 3.0);
+        combat.tickEnd(180, 0, 3.0, false);
 
         assertEquals(1, flags.count(Check.HITBOX));
     }
@@ -73,8 +73,41 @@ class CombatChecksTest {
     void mobsAreNotJudged() {
         history(5, 3, 3, 3, 3, 3);
         combat.attack(99, 0, 64, 0, 3.0);
-        combat.tickEnd(180, 0, 3.0);
+        combat.tickEnd(180, 0, 3.0, false);
 
         assertTrue(flags.checks.isEmpty());
+    }
+
+    @Test
+    void turningOntoTheTargetWithinTheTickOfTheHitIsAimSnap() {
+        history(5, 3, 3, 3, 3, 3);
+        // Looking north, away from the target, at the end of the tick before.
+        combat.tickEnd(180, 0, 3.0, false);
+        combat.attack(TARGET, 0, 64, 0, 3.0);
+        // Right at the centre of the target's hitbox, a little below the eyes.
+        combat.tickEnd(0, 13.5f, 3.0, false);
+
+        assertEquals(1, flags.count(Check.AIM_SNAP));
+        assertEquals(0, flags.count(Check.HITBOX));
+    }
+
+    @Test
+    void aimingAtTheTargetAlreadyIsFine() {
+        history(5, 3, 3, 3, 3, 3);
+        combat.tickEnd(12, 0, 3.0, false);
+        combat.attack(TARGET, 0, 64, 0, 3.0);
+        combat.tickEnd(0, 0, 3.0, false);
+
+        assertTrue(flags.checks.isEmpty(), flags.details.toString());
+    }
+
+    @Test
+    void aTurnTheServerForcedIsNotAimSnap() {
+        history(5, 3, 3, 3, 3, 3);
+        combat.tickEnd(180, 0, 3.0, false);
+        combat.attack(TARGET, 0, 64, 0, 3.0);
+        combat.tickEnd(0, 0, 3.0, true);
+
+        assertEquals(0, flags.count(Check.AIM_SNAP));
     }
 }

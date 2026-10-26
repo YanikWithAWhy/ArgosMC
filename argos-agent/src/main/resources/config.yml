@@ -4,6 +4,9 @@ core:
   url: "ws://localhost:8080/agent"
   # Token of this server. Create one with the Core's --add-server option (later in the Console).
   token: ""
+  # Unencrypted ws:// only works to this machine (localhost). Set this to true to allow it to another machine,
+  # e.g. over a private network you trust; the token and players' addresses then cross it unencrypted.
+  allow-insecure: false
 
 # true on a single server without proxy. The Agent then also turns banned players away at login.
 standalone: false
@@ -29,6 +32,16 @@ appeal: ""
 reports:
   # Seconds a player has to wait between two reports.
   cooldown-seconds: 60
+
+# What players do in the game, shown in their timeline in the Console. Chat and commands are always recorded.
+record:
+  # Deaths, and who killed whom with what.
+  deaths: true
+  game-modes: true
+  # Teleports by commands, plugins and portals; ender pearls are left out.
+  teleports: true
+  # Dropped items, folded over a few seconds.
+  item-drops: true
 
 # Commands never sent to the Core, because they contain passwords.
 hidden-commands: [login, l, log, register, reg, changepassword, changepw, cp, unregister, 2fa, totp, console]

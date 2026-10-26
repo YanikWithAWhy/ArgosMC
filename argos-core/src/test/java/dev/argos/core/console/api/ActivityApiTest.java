@@ -1,0 +1,156 @@
+package dev.argos.core.console.api;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import dev.argos.common.CoreClient;
+import dev.argos.common.Events;
+import dev.argos.core.CoreIntegrationTest;
+import dev.argos.core.console.auth.TestAccounts;
+import dev.argos.core.staff.TestRoles;
+import dev.argos.protocol.EventTypes;
+import dev.argos.protocol.ServerRole;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+
+/** Following up what a player did: sessions, game events, the moment around an entry, and what staff did. */
+class ActivityApiTest extends CoreIntegrationTest {
+
+    @Autowired
+    TestAccounts accounts;
+
+    @Test
+    void killsShowForBothPlayersAndTheMomentShowsEveryone() throws Exception {
+        TestPlayer killer = player("Killer");
+        TestPlayer victim = player("Victim");
+        CoreClient agent = connected(AGENT_TOKEN, ServerRole.AGENT);
+        agent.send(Events.player(EventTypes.PLAYER_JOIN, killer.id(), killer.name(), null));
+        agent.send(Events.player(EventTypes.PLAYER_JOIN, victim.id(), victim.name(), null));
+        JsonObject chat = new JsonObject();
+        chat.addProperty("message", "come fight me");
+        agent.send(Events.player(EventTypes.CHAT, victim.id(), victim.name(), chat));
+        JsonObject death = new JsonObject();
+        death.addProperty("cause", "entity_attack");
+        death.addProperty("killer", killer.id().toString());
+        death.addProperty("killerName", killer.name());
+        death.addProperty("weapon", "diamond_sword");
+        death.addProperty("world", "world");
+        death.addProperty("x", 1);
+        death.addProperty("y", 64);
+        death.addProperty("z", 2);
+        agent.send(Events.player(EventTypes.DEATH, victim.id(), victim.name(), death));
+        awaitUntil(() -> jdbc.sql("SELECT count(*) FROM events WHERE player_uuid = ? AND type = 'death'")
+                .param(victim.id()).query(Integer.class).single() == 1);
+        ConsoleHttp browser = loggedIn(TestRoles.MODERATOR);
+
+        JsonObject killerEntry = first(browser.get("/api/players/" + killer.id() + "/timeline?kinds=game").json());
+        assertEquals("kill", killerEntry.get("kind").getAsString());
+        assertEquals("Killed " + victim.name() + " with diamond sword", killerEntry.get("title").getAsString());
+        JsonObject victimEntry = first(browser.get("/api/players/" + victim.id() + "/timeline?kinds=game").json());
+        assertEquals("Killed by " + killer.name() + " with diamond sword", victimEntry.get("title").getAsString());
+
+        ConsoleHttp.Response context = browser.get("/api/context?server=test-lobby&at="
+                + URLEncoder.encode(victimEntry.get("at").getAsString(), StandardCharsets.UTF_8)
+                + "&player=" + victim.id());
+        assertEquals(200, context.status(), context.body().toString());
+        String present = context.json().getAsJsonArray("present").toString();
+        assertTrue(present.contains(killer.name()) && present.contains(victim.name()), present);
+        String entries = context.json().getAsJsonArray("entries").toString();
+        assertTrue(entries.contains("come fight me"), entries);
+        assertEquals(1, jdbc.sql("SELECT count(*) FROM audit_log WHERE action = 'view_context' AND target_uuid = ?")
+                .param(victim.id()).query(Integer.class).single(), "looking at the moment is logged");
+    }
+
+    @Test
+    void sessionsSayWhereThePlayerWentAndWhatHappened() throws Exception {
+        TestPlayer target = player("Visitor");
+        CoreClient gateway = connected(GATEWAY_TOKEN, ServerRole.GATEWAY);
+        gateway.send(Events.player(EventTypes.SESSION_START, target.id(), target.name(), new JsonObject()));
+        awaitUntil(() -> jdbc.sql("SELECT count(*) FROM sessions WHERE player_uuid = ?").param(target.id())
+                .query(Integer.class).single() == 1);
+        CoreClient agent = connected(AGENT_TOKEN, ServerRole.AGENT);
+        agent.send(Events.player(EventTypes.PLAYER_JOIN, target.id(), target.name(), null));
+        JsonObject chat = new JsonObject();
+        chat.addProperty("message", "hello");
+        agent.send(Events.player(EventTypes.CHAT, target.id(), target.name(), chat));
+        awaitUntil(() -> jdbc.sql("SELECT count(*) FROM events WHERE player_uuid = ? AND type = 'chat'")
+                .param(target.id()).query(Integer.class).single() == 1);
+        ConsoleHttp browser = loggedIn(TestRoles.MODERATOR);
+
+        ConsoleHttp.Response sessions = browser.get("/api/players/" + target.id() + "/sessions");
+
+        assertEquals(200, sessions.status(), sessions.body().toString());
+        JsonObject session = sessions.json().getAsJsonArray("sessions").get(0).getAsJsonObject();
+        assertEquals("test-lobby", session.getAsJsonArray("servers").get(0).getAsString());
+        assertEquals(1, session.get("chat").getAsInt());
+        Instant started = Instant.parse(session.get("startedAt").getAsString());
+        ConsoleHttp.Response inside = browser.get("/api/players/" + target.id() + "/timeline?kinds=chat&after="
+                + URLEncoder.encode(started.toString(), StandardCharsets.UTF_8));
+        assertEquals(1, inside.json().getAsJsonArray("entries").size());
+        ConsoleHttp.Response later = browser.get("/api/players/" + target.id() + "/timeline?kinds=chat&after="
+                + URLEncoder.encode(Instant.now().plusSeconds(60).toString(), StandardCharsets.UTF_8));
+        assertEquals(0, later.json().getAsJsonArray("entries").size(), "nothing from before the start");
+    }
+
+    @Test
+    void staffActivityShowsWhatWasDoneButNotWhoLookedToModerators() throws Exception {
+        TestPlayer target = player("Watched");
+        ConsoleHttp moderator = loggedIn(TestRoles.MODERATOR);
+        assertEquals(200, moderator.post("/api/players/" + target.id() + "/notes", Map.of("body", "keeps asking for op"))
+                .status());
+        jdbc.sql("INSERT INTO audit_log (action, target_uuid) VALUES ('view_addresses', ?)").param(target.id()).update();
+
+        String seen = moderator.get("/api/players/" + target.id() + "/staff-activity").json().toString();
+
+        assertTrue(seen.contains("note_added"), seen);
+        assertFalse(seen.contains("view_addresses"), seen);
+        ConsoleHttp manager = loggedIn(TestRoles.MANAGER);
+        assertTrue(manager.get("/api/players/" + target.id() + "/staff-activity").json().toString()
+                .contains("view_addresses"));
+    }
+
+    @Test
+    void appearanceIsKeptPerAccount() throws Exception {
+        ConsoleHttp browser = loggedIn(TestRoles.SUPPORTER);
+        assertEquals("peacock", browser.get("/api/account/appearance").json().get("accent").getAsString());
+
+        assertEquals(200, browser.put("/api/account/appearance", Map.of("theme", "palenight", "accent", "violet",
+                "highContrast", true, "compact", true, "reduceMotion", false)).status());
+        assertEquals("invalid_request", browser.put("/api/account/appearance",
+                Map.of("theme", "dark", "accent", "#ff00ff")).code());
+
+        JsonObject stored = browser.get("/api/account/appearance").json();
+        assertEquals("palenight", stored.get("theme").getAsString());
+        assertEquals("violet", stored.get("accent").getAsString());
+        assertTrue(stored.get("highContrast").getAsBoolean());
+        assertTrue(stored.get("compact").getAsBoolean());
+    }
+
+    private ConsoleHttp loggedIn(dev.argos.core.staff.Role role) throws Exception {
+        TestPlayer member = staffMember(role);
+        byte[] secret = accounts.createActive(member.id());
+        ConsoleHttp browser = new ConsoleHttp(port);
+        ConsoleHttp.Response started = browser.post("/api/auth/login", Map.of("name", member.name(),
+                "password", TestAccounts.PASSWORD));
+        assertEquals(200, started.status(), started.body().toString());
+        ConsoleHttp.Response verified = browser.post("/api/auth/code", Map.of("challenge",
+                started.json().get("challenge").getAsString(), "code", TestAccounts.code(secret, 0)));
+        assertEquals(200, verified.status(), verified.body().toString());
+        return browser;
+    }
+
+    private static JsonObject first(JsonObject timeline) {
+        JsonArray entries = timeline.getAsJsonArray("entries");
+        assertFalse(entries.isEmpty(), timeline.toString());
+        JsonElement entry = entries.get(0);
+        return entry.getAsJsonObject();
+    }
+}

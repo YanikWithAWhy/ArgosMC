@@ -5,6 +5,8 @@ import dev.argos.core.players.OnlinePlayers;
 import dev.argos.core.support.Sql;
 import dev.argos.core.staff.Role;
 import dev.argos.core.staff.RoleRepository;
+import dev.argos.core.staff.RoleSync;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -21,24 +23,36 @@ class AdminQueries {
 
     private final JdbcClient jdbc;
     private final OnlinePlayers online;
+    private final RoleSync roleSync;
 
-    AdminQueries(JdbcClient jdbc, OnlinePlayers online) {
+    AdminQueries(JdbcClient jdbc, OnlinePlayers online, RoleSync roleSync) {
         this.jdbc = jdbc;
         this.online = online;
+        this.roleSync = roleSync;
     }
 
-    /** Everyone with a role or a Console account; requests waiting for approval first, then by rank. */
+    /**
+     * Everyone with a role, a Console account or a role from nodes waiting for a Manager; what waits for a Manager
+     * first, then by rank.
+     */
     List<Views.StaffRow> staff() {
+        Instant now = Instant.now();
         return jdbc.sql("""
-                SELECT s.uuid, p.name, r.id AS role_id, r.name AS role_name, r.rank, r.owner,
-                       a.status AS account_status, a.status_reason, a.created_at, a.approved_at, a.last_login_at
-                FROM staff s
-                JOIN players p ON p.uuid = s.uuid
+                SELECT p.uuid, p.name, r.id AS role_id, r.name AS role_name, r.rank, r.owner, s.confirmed_at,
+                       a.status AS account_status, a.status_reason, a.created_at, a.approved_at, a.last_login_at,
+                       q.role_id AS request_role_id, qr.name AS request_role, q.status AS request_status,
+                       q.server AS request_server, q.requested_at
+                FROM (SELECT uuid FROM staff UNION SELECT staff_uuid FROM console_accounts
+                      UNION SELECT player_uuid FROM staff_role_requests) ids
+                JOIN players p ON p.uuid = ids.uuid
+                LEFT JOIN staff s ON s.uuid = p.uuid
                 LEFT JOIN staff_roles r ON r.id = s.role_id AND s.status = 'ACTIVE'
-                LEFT JOIN console_accounts a ON a.staff_uuid = s.uuid
-                WHERE r.id IS NOT NULL OR a.staff_uuid IS NOT NULL
-                ORDER BY a.status = 'PENDING' DESC NULLS LAST, r.owner DESC NULLS LAST, r.rank DESC NULLS LAST,
-                         lower(p.name)
+                LEFT JOIN console_accounts a ON a.staff_uuid = p.uuid
+                LEFT JOIN staff_role_requests q ON q.player_uuid = p.uuid
+                LEFT JOIN staff_roles qr ON qr.id = q.role_id
+                WHERE r.id IS NOT NULL OR a.staff_uuid IS NOT NULL OR q.player_uuid IS NOT NULL
+                ORDER BY q.status = 'PENDING' DESC NULLS LAST, a.status = 'PENDING' DESC NULLS LAST,
+                         r.owner DESC NULLS LAST, r.rank DESC NULLS LAST, lower(p.name)
                 """)
                 .query((rs, row) -> {
                     UUID id = rs.getObject("uuid", UUID.class);
@@ -50,7 +64,14 @@ class AdminQueries {
                     Views.RoleRef role = rs.getObject("role_id") == null ? null : new Views.RoleRef(
                             rs.getLong("role_id"), rs.getString("role_name"), rs.getInt("rank"),
                             rs.getBoolean("owner"));
-                    return new Views.StaffRow(id, rs.getString("name"), role, account, online.isOnline(id));
+                    Views.RoleRequestView request = rs.getObject("request_role_id") == null ? null
+                            : new Views.RoleRequestView(rs.getLong("request_role_id"), rs.getString("request_role"),
+                                    rs.getString("request_status"), rs.getString("request_server"),
+                                    Sql.instant(rs, "requested_at"));
+                    boolean confirmed = role == null || roleSync.confirmed(role.owner(),
+                            Sql.instant(rs, "confirmed_at"), now);
+                    return new Views.StaffRow(id, rs.getString("name"), role, account, online.isOnline(id), request,
+                            confirmed);
                 })
                 .list();
     }

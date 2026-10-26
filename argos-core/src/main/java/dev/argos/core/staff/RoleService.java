@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import dev.argos.core.audit.AuditLog;
 import dev.argos.core.connections.RequestException;
 import dev.argos.protocol.rpc.ErrorCodes;
+import dev.argos.protocol.rpc.RoleNodes;
 import java.util.Collection;
 import java.util.EnumSet;
 import java.util.List;
@@ -13,6 +14,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class RoleService {
 
     public static final int MAX_NAME = 32;
+    private static final Pattern NODE = Pattern.compile("[a-z0-9_-]{1,32}");
     private static final int RANK_STEP = 10;
 
     private final RoleRepository roles;
@@ -39,29 +42,37 @@ public class RoleService {
 
     /** New roles start below all others, so they never outrank anyone until moved up. */
     @Transactional
-    public Role create(UUID actor, String name, Collection<String> permissionKeys) {
+    public Role create(UUID actor, String name, Collection<String> permissionKeys, String node) {
         staff.require(actor, Permission.STAFF_MANAGE);
         String cleanName = name(name, null);
         Set<Permission> permissions = permissions(permissionKeys);
+        String cleanNode = node(node, cleanName, null);
         int rank = roles.all().stream().filter(role -> !role.owner()).mapToInt(Role::rank).min()
                 .orElse(RANK_STEP * 2) - RANK_STEP;
-        long id = roles.create(cleanName, rank, permissions);
+        long id = roles.create(cleanName, rank, permissions, cleanNode);
         JsonObject details = details(cleanName);
+        details.addProperty("node", RoleNodes.PREFIX + cleanNode);
         details.add("permissions", keys(permissions));
         audit.record(actor, "role_created", null, details);
         return roles.find(id).orElseThrow();
     }
 
     @Transactional
-    public Role update(UUID actor, long id, String name, Collection<String> permissionKeys) {
+    /** @param node the part after {@code argos.role.}; {@code null} keeps the current one */
+    public Role update(UUID actor, long id, String name, Collection<String> permissionKeys, String node) {
         staff.require(actor, Permission.STAFF_MANAGE);
         Role role = editable(id);
         String cleanName = name(name, id);
         Set<Permission> permissions = permissions(permissionKeys);
-        roles.update(id, cleanName, permissions);
+        String previousNode = roles.node(id).orElse(null);
+        String cleanNode = node == null && previousNode != null ? previousNode : node(node, cleanName, id);
+        roles.update(id, cleanName, permissions, cleanNode);
         JsonObject details = details(cleanName);
         if (!cleanName.equals(role.name())) {
             details.addProperty("from", role.name());
+        }
+        if (!cleanNode.equals(previousNode)) {
+            details.addProperty("node", RoleNodes.PREFIX + cleanNode);
         }
         Set<Permission> added = EnumSet.noneOf(Permission.class);
         added.addAll(permissions);
@@ -141,6 +152,34 @@ public class RoleService {
         Optional<Role> same = roles.findByName(clean);
         if (same.isPresent() && (id == null || same.get().id() != id)) {
             throw new RequestException(ErrorCodes.INVALID_REQUEST, "There already is a role called " + same.get().name());
+        }
+        return clean;
+    }
+
+    /**
+     * The part after {@code argos.role.}: a-z, 0-9, _ and -. Empty takes the role's name. The probe node is
+     * reserved for recognising wildcards, and no two roles share a node.
+     */
+    private String node(String node, String name, Long id) {
+        String clean = node == null ? "" : node.strip().toLowerCase(Locale.ROOT);
+        if (clean.startsWith(RoleNodes.PREFIX)) {
+            clean = clean.substring(RoleNodes.PREFIX.length());
+        }
+        if (clean.isEmpty()) {
+            clean = name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "_").replaceAll("^_+|_+$", "");
+        }
+        if (!NODE.matcher(clean).matches()) {
+            throw new RequestException(ErrorCodes.INVALID_REQUEST, "After " + RoleNodes.PREFIX
+                    + " a node may only use a-z, 0-9, _ and -, up to 32 characters");
+        }
+        if (clean.equals(RoleSync.PROBE)) {
+            throw new RequestException(ErrorCodes.INVALID_REQUEST, RoleNodes.PREFIX + RoleSync.PROBE
+                    + " is reserved: Argos uses it to recognise wildcard permissions");
+        }
+        Optional<Role> same = roles.findByNode(clean);
+        if (same.isPresent() && (id == null || same.get().id() != id)) {
+            throw new RequestException(ErrorCodes.INVALID_REQUEST, "The role " + same.get().name() + " already uses "
+                    + RoleNodes.PREFIX + clean);
         }
         return clean;
     }

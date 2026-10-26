@@ -187,10 +187,12 @@ function InGameStep({ challenge, number, onRestart }: { challenge: string; numbe
   return (
     <Panel>
       <div className="flex flex-col gap-3">
-        <p>Click this number in the chat in game:</p>
-        <p className="wide text-5xl font-semibold text-bronze" aria-live="polite">{number}</p>
+        <p>Type this in the chat in game:</p>
+        <p className="wide text-4xl font-semibold text-bronze" aria-live="polite">
+          <span className="text-ink-2">/console confirm </span>{number}
+        </p>
         <p className="text-ink-2">
-          The chat shows three numbers. If none of them is {number}, or you did not try to log in, click nothing.
+          Never type a number someone else gives you. If you did not try to log in, click Not me in the chat.
         </p>
       </div>
       {status.isError ? (
@@ -199,7 +201,7 @@ function InGameStep({ challenge, number, onRestart }: { challenge: string; numbe
           <Button onClick={onRestart}>Start again</Button>
         </>
       ) : (
-        <p className="text-[0.8125rem] text-ink-3" aria-live="polite">Waiting for your click…</p>
+        <p className="text-[0.8125rem] text-ink-3" aria-live="polite">Waiting for the number in game…</p>
       )}
     </Panel>
   );

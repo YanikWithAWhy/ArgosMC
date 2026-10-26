@@ -16,11 +16,13 @@ import dev.argos.core.punishments.PunishmentSource;
 import dev.argos.core.reports.ReportService;
 import dev.argos.core.staff.RoleRepository;
 import dev.argos.core.staff.StaffDirectory;
+import dev.argos.core.support.Sql;
 import dev.argos.protocol.rpc.ReportRequest;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -86,6 +88,8 @@ class DevSeed {
             return;
         }
         Instant now = Instant.now();
+        // Roles come from permission nodes, as on a new network. The example staff below get theirs directly; they
+        // never join the test network, so no node report takes them away.
         long gateway = jdbc.sql("SELECT id FROM servers WHERE name = 'proxy'").query(Long.class).single();
         long lobby = jdbc.sql("SELECT id FROM servers WHERE name = 'lobby'").query(Long.class).single();
 
@@ -152,11 +156,90 @@ class DevSeed {
         caseService.assign(chat, moderator, moderator);
         caseService.putOnHold(chat, moderator, "Chat log from PixelPirate", now.plus(Duration.ofDays(1)));
 
+        activity(gateway, lobby, now, blaze, creeper, notch, pixel, moss);
+
         for (UUID id : List.of(blaze, creeper, notch, pixel, ender, lava, moss, quartz)) {
             scoring.evaluate(id);
         }
         log.warn("Seeded example data for the Console. Log in as DevAdmin, Mod_Mara or Support_Sam with the password "
                 + "and TOTP secret from application-dev.yml. Development only.");
+    }
+
+    /** What the players did on the lobby in the last 40 minutes, for the timeline and "around this moment". */
+    private void activity(long gateway, long lobby, Instant now, UUID blaze, UUID creeper, UUID notch, UUID pixel,
+            UUID moss) {
+        Instant start = now.minus(Duration.ofMinutes(40));
+        Map<UUID, String> names = Map.of(blaze, "BlazeRunner_07", creeper, "CreeperQueen", notch, "NotchFan2011",
+                pixel, "PixelPirate", moss, "MossyMiner");
+        int offset = 0;
+        for (Map.Entry<UUID, String> player : names.entrySet()) {
+            JsonObject to = new JsonObject();
+            to.addProperty("to", "lobby");
+            event(gateway, "server_switch", player.getKey(), player.getValue(), start.plusSeconds(offset), to);
+            event(lobby, "player_join", player.getKey(), player.getValue(), start.plusSeconds(offset + 1), null);
+            offset += 20;
+        }
+        chat(lobby, pixel, "PixelPirate", now.minus(Duration.ofMinutes(16)), "anyone up for pvp at spawn?");
+        chat(lobby, blaze, "BlazeRunner_07", now.minus(Duration.ofMinutes(15)), "sure, come");
+        chat(lobby, notch, "NotchFan2011", now.minus(Duration.ofMinutes(14)), "discord.gg/totally-free-ranks");
+        JsonObject command = new JsonObject();
+        command.addProperty("command", "/spawn");
+        event(lobby, "command", creeper, "CreeperQueen", now.minus(Duration.ofMinutes(13)), command);
+        JsonObject teleport = new JsonObject();
+        teleport.addProperty("cause", "command");
+        teleport.add("from", place(-210, 71, 455));
+        teleport.add("to", place(0, 65, 0));
+        event(lobby, "teleport", creeper, "CreeperQueen", now.minus(Duration.ofMinutes(13)).plusSeconds(1), teleport);
+        for (int i = 0; i < 3; i++) {
+            JsonObject death = place(4 + i, 65, -2);
+            death.addProperty("cause", "entity_attack");
+            death.addProperty("message", "CreeperQueen was slain by BlazeRunner_07");
+            death.addProperty("killer", blaze.toString());
+            death.addProperty("killerName", "BlazeRunner_07");
+            death.addProperty("weapon", "diamond_sword");
+            event(lobby, "death", creeper, "CreeperQueen", now.minus(Duration.ofMinutes(12 - i)), death);
+        }
+        chat(lobby, creeper, "CreeperQueen", now.minus(Duration.ofMinutes(9)), "how do you hit me from that far??");
+        chat(lobby, moss, "MossyMiner", now.minus(Duration.ofMinutes(9)).plusSeconds(20), "he's flying too");
+        JsonObject drops = place(3, 65, -1);
+        JsonArray items = new JsonArray();
+        for (String item : List.of("iron_ingot", "cobblestone")) {
+            JsonObject entry = new JsonObject();
+            entry.addProperty("type", item);
+            entry.addProperty("amount", item.equals("iron_ingot") ? 12 : 48);
+            items.add(entry);
+        }
+        drops.add("items", items);
+        drops.addProperty("total", 60);
+        event(lobby, "item_drop", blaze, "BlazeRunner_07", now.minus(Duration.ofMinutes(8)), drops);
+        JsonObject mode = new JsonObject();
+        mode.addProperty("from", "survival");
+        mode.addProperty("to", "creative");
+        event(lobby, "gamemode", pixel, "PixelPirate", now.minus(Duration.ofMinutes(7)), mode);
+    }
+
+    private void chat(long server, UUID player, String name, Instant at, String message) {
+        JsonObject data = new JsonObject();
+        data.addProperty("message", message);
+        event(server, "chat", player, name, at, data);
+    }
+
+    private void event(long server, String type, UUID player, String name, Instant at, JsonObject data) {
+        jdbc.sql("""
+                INSERT INTO events (id, occurred_at, server_id, type, player_uuid, player_name, data)
+                VALUES (?, ?, ?, ?, ?, ?, ?::jsonb)
+                """)
+                .params(UUID.randomUUID(), Sql.utc(at), server, type, player, name, data == null ? null : data.toString())
+                .update();
+    }
+
+    private static JsonObject place(int x, int y, int z) {
+        JsonObject place = new JsonObject();
+        place.addProperty("world", "world");
+        place.addProperty("x", x);
+        place.addProperty("y", y);
+        place.addProperty("z", z);
+        return place;
     }
 
     private UUID player(String name, Duration age, long playedHours) {

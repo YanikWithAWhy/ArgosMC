@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { get, query } from "./client";
 import type {
+  AuditPage,
   CaseDetail,
   CaseRow,
   CatalogReason,
@@ -11,6 +12,7 @@ import type {
   Priority,
   PunishmentRow,
   PunishmentType,
+  Sessions,
   Timeline,
   TimelineKind,
 } from "./types";
@@ -26,6 +28,9 @@ export const keys = {
   players: ["players"] as const,
   player: (id: string) => ["players", "profile", id] as const,
   timeline: (id: string, kinds: string) => ["players", "timeline", id, kinds] as const,
+  sessions: (id: string) => ["players", "sessions", id] as const,
+  sessionEntries: (id: string, from: string, to: string | null) => ["players", "session", id, from, to] as const,
+  staffActivity: (id: string) => ["players", "staff-activity", id] as const,
   playerPunishments: (id: string) => ["players", "punishments", id] as const,
   playerCases: (id: string) => ["players", "cases", id] as const,
   punishments: ["punishments"] as const,
@@ -78,6 +83,41 @@ export function useTimeline(id: string, kinds: TimelineKind[]) {
     queryKey: keys.timeline(id, kindList),
     queryFn: ({ pageParam }) => get<Timeline>(`/players/${id}/timeline${query({ before: pageParam, kinds: kindList })}`),
     initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.next,
+  });
+}
+
+export function useSessions(id: string) {
+  return useInfiniteQuery({
+    queryKey: keys.sessions(id),
+    queryFn: ({ pageParam }) => get<Sessions>(`/players/${id}/sessions${query({ before: pageParam })}`),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.next,
+  });
+}
+
+/** Everything within one session, newest first. */
+export function useSessionEntries(id: string, from: string, to: string | null, enabled: boolean) {
+  return useQuery({
+    queryKey: keys.sessionEntries(id, from, to),
+    // A moment after the end, so the logout itself is still inside.
+    queryFn: () => get<Timeline>(`/players/${id}/timeline${query({
+      after: from,
+      before: to ? new Date(new Date(to).getTime() + 1000).toISOString() : null,
+      kinds: SESSION_KINDS.join(","),
+    })}`),
+    enabled,
+  });
+}
+
+/** What a session holds; notes, cases and punishments belong to the staff's side, not the player's. */
+export const SESSION_KINDS: TimelineKind[] = ["switch", "chat", "command", "game", "flag", "report", "reported"];
+
+export function useStaffActivity(id: string) {
+  return useInfiniteQuery({
+    queryKey: keys.staffActivity(id),
+    queryFn: ({ pageParam }) => get<AuditPage>(`/players/${id}/staff-activity${query({ before: pageParam })}`),
+    initialPageParam: null as number | null,
     getNextPageParam: (last) => last.next,
   });
 }

@@ -13,6 +13,8 @@ import java.util.List;
  * <ul>
  *   <li>Reach: the closest of these hitboxes is further from the eyes than the attacker's interaction range.</li>
  *   <li>Hitbox: the line of sight at the end of the client tick misses all of them.</li>
+ *   <li>AimSnap: at the end of the tick before, the target was far off to the side; at the end of the tick of the
+ *       attack the head points right at it. Kill auras turn the head onto the target the moment they hit.</li>
  * </ul>
  *
  * <p>Confined to the player's packet thread.
@@ -23,6 +25,10 @@ final class CombatChecks {
     static final int INTERPOLATION_TICKS = 3;
     static final double REACH_LEEWAY = 0.1;
     static final double HITBOX_GROWTH = 0.1;
+    /** Degrees the target was off the line of sight a tick before the attack, at least. */
+    static final double SNAP_FROM = 75;
+    /** Degrees the target is off the line of sight at the end of the attack's tick, at most. */
+    static final double SNAP_TO = 6;
 
     private record PendingHit(int target, List<TargetHistory.Box> boxes, double feetX, double feetY, double feetZ) {
     }
@@ -32,6 +38,9 @@ final class CombatChecks {
     private final Transactions transactions;
     private final TargetHistory history;
     private final List<PendingHit> pending = new ArrayList<>();
+    private float lastYaw;
+    private float lastPitch;
+    private boolean hasLast;
 
     CombatChecks(Flagger flagger, CheckConfig config, Transactions transactions, TargetHistory history) {
         this.flagger = flagger;
@@ -70,10 +79,33 @@ final class CombatChecks {
         pending.add(new PendingHit(target, boxes, feetX, feetY, feetZ));
     }
 
-    /** @param yaw the head rotation the client reported for this tick, which aimed the hits */
-    void tickEnd(float yaw, float pitch, double range) {
+    /**
+     * @param yaw the head rotation the client reported for this tick, which aimed the hits
+     * @param forced whether the server turned the head this tick, e.g. with a teleport
+     */
+    void tickEnd(float yaw, float pitch, double range, boolean forced) {
+        float previousYaw = lastYaw;
+        float previousPitch = lastPitch;
+        boolean hadLast = hasLast && !forced;
+        lastYaw = yaw;
+        lastPitch = pitch;
+        hasLast = true;
         if (pending.isEmpty()) {
             return;
+        }
+        if (hadLast && config.active(Check.AIM_SNAP)) {
+            double from = config.settings(Check.AIM_SNAP).option("min-turn", SNAP_FROM);
+            double to = config.settings(Check.AIM_SNAP).option("max-offset", SNAP_TO);
+            double[] before = Geometry.direction(previousYaw, previousPitch);
+            double[] now = Geometry.direction(yaw, pitch);
+            for (PendingHit hit : pending) {
+                double offBefore = offset(hit, before);
+                double offNow = offset(hit, now);
+                if (offBefore >= from && offNow <= to) {
+                    flagger.flag(Check.AIM_SNAP, 1, () -> String.format(java.util.Locale.ROOT,
+                            "%.0f° off the target, then %.1f° within one tick", offBefore, offNow));
+                }
+            }
         }
         if (config.active(Check.HITBOX)) {
             double[] direction = Geometry.direction(yaw, pitch);
@@ -85,6 +117,13 @@ final class CombatChecks {
             }
         }
         pending.clear();
+    }
+
+    /** How far the target's centre was off this line of sight, from the standing eye height, in degrees. */
+    private static double offset(PendingHit hit, double[] direction) {
+        TargetHistory.Box box = hit.boxes().getLast();
+        return Geometry.angleTo(hit.feetX(), hit.feetY() + Geometry.HIGHEST_EYE, hit.feetZ(), direction,
+                (box.minX() + box.maxX()) / 2, (box.minY() + box.maxY()) / 2, (box.minZ() + box.maxZ()) / 2);
     }
 
     private static boolean looksAt(PendingHit hit, double[] direction, double maxDistance) {

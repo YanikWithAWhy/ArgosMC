@@ -53,7 +53,7 @@ export function OverviewPage() {
       <div className="flex flex-col gap-4">
         <h1 className="text-[1.875rem]">
           {!data ? "Overview" : data.openCases === 0 ? "Nothing waits for you."
-            : `${data.openCases} ${data.openCases === 1 ? "case waits" : "cases wait"}.`}
+            : `${data.openCases} ${data.openCases === 1 ? "open case" : "open cases"}.`}
         </h1>
         <GlobalSearch />
         {data ? (

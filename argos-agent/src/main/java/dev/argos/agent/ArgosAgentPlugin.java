@@ -9,6 +9,7 @@ import dev.argos.common.JulLogger;
 import dev.argos.common.LoginGuard;
 import dev.argos.common.Messages;
 import dev.argos.common.PunishmentCache;
+import dev.argos.common.RoleNodeChecker;
 import dev.argos.protocol.EventTypes;
 import dev.argos.protocol.Hello;
 import dev.argos.protocol.ProtocolVersion;
@@ -31,6 +32,8 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class ArgosAgentPlugin extends JavaPlugin {
 
     private static final long FLAG_FLUSH_TICKS = 100;
+    private static final long DROP_FLUSH_TICKS = 40;
+    private static final long ROLE_CHECK_TICKS = 20 * 60;
 
     private AgentConfig config;
     private CoreClient client;
@@ -38,7 +41,9 @@ public final class ArgosAgentPlugin extends JavaPlugin {
     private PunishmentCache punishments;
     private StaffRoster roster;
     private LoginGuard loginGuard;
+    private RoleNodeChecker roleNodes;
     private FlagCollector flags;
+    private DropCollector drops;
     private ConsoleCommand consoleCommand;
     private final ChatHistory chatHistory = new ChatHistory();
     private volatile String serverName = "?";
@@ -100,9 +105,15 @@ public final class ArgosAgentPlugin extends JavaPlugin {
                 KickPlayer kick = Payloads.fromJson(json, KickPlayer.class);
                 sync(() -> kick(kick.playerId(), messages.get("kick.message", messages.reasons(kick.punishment()))));
             });
+            // Without a proxy, this server also tells the Core which role nodes its players have.
+            roleNodes = new RoleNodeChecker(client, new BukkitRoleNodes(this), logger);
+            roleNodes.bind();
+            roleNodes.connectLuckPerms();
+            getServer().getScheduler().runTaskTimer(this, roleNodes::tick, ROLE_CHECK_TICKS, ROLE_CHECK_TICKS);
         }
 
         flags = new FlagCollector(client::send);
+        drops = new DropCollector(client::send);
         consoleCommand = new ConsoleCommand(this);
         consoleCommand.bind(client);
 
@@ -114,6 +125,7 @@ public final class ArgosAgentPlugin extends JavaPlugin {
 
         getServer().getPluginManager().registerEvents(new PlayerListener(this), this);
         getServer().getPluginManager().registerEvents(new ChatListener(this), this);
+        getServer().getPluginManager().registerEvents(new GameListener(this, drops), this);
         getServer().getPluginManager().registerEvents(new ReportMenu.Listener(this), this);
         register("report", new ReportCommand(this));
         register(ConsoleCommand.NAME, consoleCommand);
@@ -129,6 +141,8 @@ public final class ArgosAgentPlugin extends JavaPlugin {
         getServer().getServicesManager().register(ArgosApi.class, new AgentApi(this, flags), this, ServicePriority.Normal);
         getServer().getScheduler().runTaskTimerAsynchronously(this,
                 () -> flags.flushDue(System.currentTimeMillis()), FLAG_FLUSH_TICKS, FLAG_FLUSH_TICKS);
+        getServer().getScheduler().runTaskTimerAsynchronously(this,
+                () -> drops.flushDue(System.currentTimeMillis()), DROP_FLUSH_TICKS, DROP_FLUSH_TICKS);
         StaffCommands staffCommands = new StaffCommands(this);
         for (String command : StaffCommands.NAMES) {
             register(command, staffCommands);
@@ -143,6 +157,13 @@ public final class ArgosAgentPlugin extends JavaPlugin {
         }
         if (flags != null) {
             flags.flushAll();
+        }
+        if (drops != null) {
+            drops.flushAll();
+        }
+        if (roleNodes != null) {
+            roleNodes.close();
+            roleNodes = null;
         }
         if (client != null) {
             client.close();
@@ -182,12 +203,21 @@ public final class ArgosAgentPlugin extends JavaPlugin {
         return loginGuard;
     }
 
+    /** Only used when standalone. */
+    RoleNodeChecker roleNodes() {
+        return roleNodes;
+    }
+
     ChatHistory chatHistory() {
         return chatHistory;
     }
 
     String serverName() {
         return serverName;
+    }
+
+    DropCollector drops() {
+        return drops;
     }
 
     FlagCollector flags() {

@@ -55,7 +55,8 @@ public class ServerRegistry {
     /** A new token for a server; the old one stops working at once. Also brings a removed server back. */
     public Optional<String> rotateToken(String name) {
         String token = Tokens.generate();
-        int updated = jdbc.sql("UPDATE servers SET token_hash = ?, revoked_at = NULL WHERE name = ?")
+        // A new token may be used by a differently set up server, so standalone is decided anew.
+        int updated = jdbc.sql("UPDATE servers SET token_hash = ?, revoked_at = NULL, standalone = NULL WHERE name = ?")
                 .params(Tokens.hash(token), name)
                 .update();
         return updated == 0 ? Optional.empty() : Optional.of(token);
@@ -70,6 +71,19 @@ public class ServerRegistry {
 
     public boolean exists(String name) {
         return jdbc.sql("SELECT EXISTS (SELECT 1 FROM servers WHERE name = ?)").param(name).query(Boolean.class).single();
+    }
+
+    /**
+     * Whether the server runs standalone, as its first connection said; empty before the first connection. Pinned,
+     * so a game server behind a proxy cannot later claim the rights of a login server.
+     */
+    public Optional<Boolean> standalone(long id) {
+        return jdbc.sql("SELECT standalone FROM servers WHERE id = ? AND standalone IS NOT NULL").param(id)
+                .query(Boolean.class).optional();
+    }
+
+    public void pinStandalone(long id, boolean standalone) {
+        jdbc.sql("UPDATE servers SET standalone = ? WHERE id = ? AND standalone IS NULL").params(standalone, id).update();
     }
 
     public void recordHello(long id, Hello hello) {

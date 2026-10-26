@@ -155,7 +155,8 @@ class ConsoleApiTest extends CoreIntegrationTest {
         String challenge = started.json().get("challenge").getAsString();
         int number = browser.post("/api/auth/in-game", Map.of("challenge", challenge)).json().get("number").getAsInt();
         awaitUntil(() -> prompt.get() != null);
-        assertTrue(prompt.get().options().contains(number));
+        assertTrue(number >= 1000 && number <= 9999, "a four-digit number to type");
+        assertEquals(challenge, prompt.get().challenge());
         assertFalse(browser.post("/api/auth/in-game/status", Map.of("challenge", challenge)).json().get("done").getAsBoolean());
 
         ConsoleConfirmResult result = agent.request(Actions.CONSOLE_CONFIRM, new ConsoleConfirmRequest(moderator.id(),
@@ -176,9 +177,27 @@ class ConsoleApiTest extends CoreIntegrationTest {
                 "password", TestAccounts.PASSWORD)).json().get("challenge").getAsString();
         int number = browser.post("/api/auth/in-game", Map.of("challenge", challenge)).json().get("number").getAsInt();
 
-        assertFalse(auth.confirmInGame(moderator.id(), challenge, number == 99 ? 98 : number + 1));
+        assertFalse(auth.confirmInGame(moderator.id(), challenge, number == 9999 ? 9998 : number + 1));
 
         assertEquals(401, browser.post("/api/auth/in-game/status", Map.of("challenge", challenge)).status());
+    }
+
+    @Test
+    void confirmationsInGameAreLimited() throws Exception {
+        TestPlayer moderator = staffMember(TestRoles.MODERATOR);
+        accounts.createActive(moderator.id());
+        online.online(moderator.id());
+        ConsoleHttp browser = new ConsoleHttp(port);
+        for (int i = 0; i < 3; i++) {
+            String challenge = browser.post("/api/auth/login", Map.of("name", moderator.name(),
+                    "password", TestAccounts.PASSWORD)).json().get("challenge").getAsString();
+            assertEquals(200, browser.post("/api/auth/in-game", Map.of("challenge", challenge)).status());
+        }
+        String challenge = browser.post("/api/auth/login", Map.of("name", moderator.name(),
+                "password", TestAccounts.PASSWORD)).json().get("challenge").getAsString();
+
+        assertEquals("throttled", browser.post("/api/auth/in-game", Map.of("challenge", challenge)).code(),
+                "a fourth prompt within 15 minutes is refused");
     }
 
     @Test

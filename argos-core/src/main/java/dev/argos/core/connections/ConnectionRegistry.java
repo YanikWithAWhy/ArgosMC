@@ -23,6 +23,18 @@ public class ConnectionRegistry {
         connections.put(connection.session().getId(), connection);
     }
 
+    /** Closes the other connections of the same server; there should only ever be one. */
+    void replaceOthers(Connection connection) {
+        for (Connection other : connections.values()) {
+            if (other != connection && other.server().id() == connection.server().id()) {
+                log.warn("'{}' connected again while still connected; closing the older connection. If this repeats, "
+                        + "two servers use the same token.", connection.server().name());
+                connections.remove(other.session().getId());
+                other.close(dev.argos.protocol.CloseCodes.REPLACED, "another connection with this token took over");
+            }
+        }
+    }
+
     void remove(String sessionId) {
         connections.remove(sessionId);
     }

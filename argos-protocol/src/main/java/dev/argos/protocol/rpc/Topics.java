@@ -30,6 +30,12 @@ public final class Topics {
      */
     public static final String CONSOLE_CONFIRM_PROMPT = "console_confirm_prompt";
 
+    /**
+     * {@link RoleNodes}: the permission nodes of the staff roles. Sent to the servers that check logins after the
+     * Welcome and whenever roles or their source change.
+     */
+    public static final String ROLE_NODES = "role_nodes";
+
     private Topics() {
     }
 }

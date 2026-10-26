@@ -61,6 +61,38 @@ class AgentConnectionTest extends CoreIntegrationTest {
         assertFalse(client.isConnected());
     }
 
+    @Test
+    void anAgentBehindTheProxyCannotLaterClaimToBeStandalone() throws Exception {
+        connected(AGENT_TOKEN, ServerRole.AGENT).close();
+        RecordingLogger logger = new RecordingLogger();
+        CoreClient claimsStandalone = new CoreClient(
+                dev.argos.common.CoreConnectionConfig.of("ws://localhost:" + port + "/agent", AGENT_TOKEN),
+                new dev.argos.protocol.Hello(dev.argos.protocol.ProtocolVersion.CURRENT, ServerRole.AGENT, true, true,
+                        "Paper", "test", "test"), logger, null);
+        try {
+            claimsStandalone.start();
+
+            awaitUntil(() -> logger.warned("4004"));
+            assertFalse(claimsStandalone.isConnected(), "the first connection decided it is behind a proxy");
+        } finally {
+            claimsStandalone.close();
+        }
+    }
+
+    @Test
+    void aSecondConnectionWithTheSameTokenTakesOver() throws Exception {
+        RecordingLogger firstLog = new RecordingLogger();
+        CoreClient first = client(AGENT_TOKEN, ServerRole.AGENT, firstLog);
+        first.start();
+        awaitUntil(first::isConnected);
+
+        CoreClient second = connected(AGENT_TOKEN, ServerRole.AGENT);
+
+        awaitUntil(() -> firstLog.warned("Another server connected"));
+        assertFalse(first.isConnected(), "the older connection is closed and does not come back");
+        assertEquals(true, second.isConnected());
+    }
+
     private int eventCount(UUID player) {
         return jdbc.sql("SELECT count(*) FROM events WHERE player_uuid = ?").param(player)
                 .query(Integer.class).single();

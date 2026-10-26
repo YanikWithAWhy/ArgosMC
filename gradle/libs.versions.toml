@@ -4,6 +4,8 @@ spigot = "1.21.11-R0.2-SNAPSHOT"
 floodgate = "2.2.5-SNAPSHOT"
 grim-api = "1.6.0.12"
 packetevents = "2.14.0"
+# API 5.4 works with every LuckPerms from 5.4 on.
+luckperms-api = "5.4"
 velocity = "4.2.0"
 bungeecord = "1.21-R0.3"
 gson = "2.14.0"
@@ -19,6 +21,7 @@ velocity-api = { module = "com.velocitypowered:velocity-api", version.ref = "vel
 bungeecord-api = { module = "net.md-5:bungeecord-api", version.ref = "bungeecord" }
 floodgate-api = { module = "org.geysermc.floodgate:api", version.ref = "floodgate" }
 grim-api = { module = "ac.grim.grimac:GrimAPI", version.ref = "grim-api" }
+luckperms-api = { module = "net.luckperms:api", version.ref = "luckperms-api" }
 packetevents-spigot = { module = "com.github.retrooper:packetevents-spigot", version.ref = "packetevents" }
 gson = { module = "com.google.code.gson:gson", version.ref = "gson" }
 embedded-postgres = { module = "io.zonky.test:embedded-postgres", version.ref = "embedded-postgres" }

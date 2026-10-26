@@ -7,6 +7,7 @@ import dev.argos.common.Events;
 import dev.argos.common.LoginGuard;
 import dev.argos.common.Messages;
 import dev.argos.common.PunishmentCache;
+import dev.argos.common.RoleNodeChecker;
 import dev.argos.protocol.EventTypes;
 import dev.argos.protocol.Hello;
 import dev.argos.protocol.rpc.ConnectPlayer;
@@ -15,6 +16,7 @@ import dev.argos.protocol.rpc.Payloads;
 import dev.argos.protocol.rpc.Topics;
 import java.net.InetAddress;
 import java.nio.file.Path;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -27,6 +29,7 @@ public final class GatewayRuntime implements AutoCloseable {
     private final CoreClient client;
     private final LoginGuard guard;
     private final Messages messages;
+    private final RoleNodeChecker roleNodes;
 
     public GatewayRuntime(Path dataDirectory, GatewayConfig config, Hello hello, ArgosLogger logger,
             GatewayPlatform platform) {
@@ -37,6 +40,18 @@ public final class GatewayRuntime implements AutoCloseable {
 
         cache.bind(client);
         guard.bind(client);
+        roleNodes = new RoleNodeChecker(client, new RoleNodeChecker.Permissions() {
+            @Override
+            public boolean has(UUID player, String node) {
+                return platform.hasPermission(player, node);
+            }
+
+            @Override
+            public Map<UUID, String> online() {
+                return platform.onlinePlayers();
+            }
+        }, logger);
+        roleNodes.bind();
         // A new ban takes effect at once: the player, and for an IP ban everyone on that address, has to go.
         cache.onAdded(punishment -> guard.playersToKick(punishment)
                 .forEach(playerId -> platform.kick(playerId, messages.denial(punishment))));
@@ -51,6 +66,7 @@ public final class GatewayRuntime implements AutoCloseable {
     }
 
     public void start(String platformName, String platformVersion) {
+        roleNodes.connectLuckPerms();
         client.start();
         JsonObject data = new JsonObject();
         data.addProperty("platform", platformName);
@@ -67,10 +83,17 @@ public final class GatewayRuntime implements AutoCloseable {
         guard.loggedIn(playerId, address);
         client.send(Events.player(EventTypes.SESSION_START, playerId, name,
                 guard.sessionData(playerId, address, protocolVersion, virtualHost)));
+        roleNodes.joined(playerId, name);
+    }
+
+    /** Once a minute: role nodes may have changed without anyone telling the proxy. */
+    public void checkRoles() {
+        roleNodes.tick();
     }
 
     public void loggedOut(UUID playerId, String name) {
         guard.loggedOut(playerId);
+        roleNodes.left(playerId);
         client.send(Events.player(EventTypes.SESSION_END, playerId, name, null));
     }
 
@@ -82,6 +105,10 @@ public final class GatewayRuntime implements AutoCloseable {
         }
         data.addProperty("to", to);
         client.send(Events.player(EventTypes.SERVER_SWITCH, playerId, name, data));
+        if (from != null) {
+            // Permission plugins may give nodes per server.
+            roleNodes.switched(playerId, name);
+        }
     }
 
     /** Client details that arrive after login: brand, language, view distance and so on. */
@@ -93,6 +120,7 @@ public final class GatewayRuntime implements AutoCloseable {
 
     @Override
     public void close() {
+        roleNodes.close();
         client.close();
     }
 }

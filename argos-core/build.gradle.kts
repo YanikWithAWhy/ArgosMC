@@ -72,3 +72,13 @@ tasks.register<JavaExec>("loadTestCore") {
         directory.get().asFile.mkdirs()
     }
 }
+
+// The test sources hold two Cores: the one for the local test network and the one for the load test.
+tasks.named<org.springframework.boot.gradle.plugin.ResolveMainClassName>("resolveTestMainClassName") {
+    configuredMainClassName = "dev.argos.core.TestArgosCoreApplication"
+}
+
+// The dev Core needs little memory; a smaller heap leaves room for the proxy and the game servers.
+tasks.named<JavaExec>("bootTestRun") {
+    maxHeapSize = "1g"
+}

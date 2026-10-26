@@ -4,11 +4,11 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Someone logs into the Console as this player. The Console shows one number; the player confirms by clicking the
- * same number in chat, so a login cannot be approved by accident.
+ * Someone logs into the Console as this player. The Console shows a four-digit number; the player confirms by typing
+ * it in game, so a login cannot be approved by accident or by guessing.
  *
  * @param challenge id the answer refers to
- * @param options the numbers to pick from, the right one among them
+ * @param options unused since the number is typed; kept so older Agents still read the prompt
  */
 public record ConsoleConfirmPrompt(UUID playerId, String challenge, List<Integer> options) {
 

@@ -14,6 +14,7 @@ import dev.argos.core.players.OnlinePlayers;
 import dev.argos.core.players.PlayerDirectory;
 import dev.argos.core.players.SessionRepository;
 import dev.argos.core.risk.RiskQueue;
+import dev.argos.core.staff.RoleSync;
 import dev.argos.protocol.Event;
 import dev.argos.protocol.EventTypes;
 import java.net.InetAddress;
@@ -48,10 +49,12 @@ public class EventIngestor {
     private final RiskQueue risk;
     private final ConsoleAuth console;
     private final AnticheatActions anticheatActions;
+    private final RoleSync roleSync;
 
     EventIngestor(EventStore store, PlayerDirectory players, SessionRepository sessions, OnlinePlayers online,
             IpHashKey ipHashKey, IpHashRepository ipHashes, IpIntelligence ipIntelligence, FlagIngest flags,
-            RiskQueue risk, ConsoleAuth console, AnticheatActions anticheatActions) {
+            RiskQueue risk, ConsoleAuth console, AnticheatActions anticheatActions, RoleSync roleSync) {
+        this.roleSync = roleSync;
         this.store = store;
         this.players = players;
         this.sessions = sessions;
@@ -148,6 +151,13 @@ public class EventIngestor {
                     risk.mark(event.playerId());
                 }
             }
+            case EventTypes.STAFF_NODES -> {
+                // Only the servers that check logins may say which roles a player has.
+                if (loginServer && data != null && event.playerName() != null) {
+                    roleSync.reported(event.playerId(), event.playerName(), roleIds(data), bool(data, "wildcard"),
+                            !data.has("online") || bool(data, "online"), connection.server().name(), time);
+                }
+            }
             case EventTypes.ANTICHEAT_ACTION -> {
                 if (event.playerName() != null) {
                     anticheatActions.record(event.playerName(), connection.server().name(), data);
@@ -163,6 +173,23 @@ public class EventIngestor {
                 // Stored as it is.
             }
         }
+    }
+
+    private static List<Long> roleIds(JsonObject data) {
+        List<Long> ids = new ArrayList<>();
+        if (data.has("roles") && data.get("roles").isJsonArray()) {
+            for (JsonElement id : data.getAsJsonArray("roles")) {
+                if (id.isJsonPrimitive() && id.getAsJsonPrimitive().isNumber()) {
+                    ids.add(id.getAsLong());
+                }
+            }
+        }
+        return ids;
+    }
+
+    private static boolean bool(JsonObject data, String key) {
+        JsonElement value = data.get(key);
+        return value != null && value.isJsonPrimitive() && value.getAsBoolean();
     }
 
     private void startSession(Connection connection, Event event, JsonObject data, String ip, Instant time) {

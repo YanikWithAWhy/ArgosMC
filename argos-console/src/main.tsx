@@ -4,11 +4,11 @@ import { createRoot } from "react-dom/client";
 import { RouterProvider } from "react-router/dom";
 import { isApiError } from "./api/client";
 import "./app.css";
-import { applyTheme, storedTheme, watchSystemTheme } from "./lib/theme";
+import { applyAppearance, storedAppearance, watchSystemTheme } from "./lib/theme";
 import { router } from "./router";
 import { ME_KEY } from "./session/session";
 
-applyTheme(storedTheme());
+applyAppearance(storedAppearance());
 watchSystemTheme();
 
 // A 401 anywhere means the login ended; forgetting who is logged in shows the login page.

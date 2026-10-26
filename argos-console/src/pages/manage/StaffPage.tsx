@@ -11,8 +11,9 @@ import { Field, Input, Select, TextArea } from "../../ui/Field";
 import { ROLES_KEY, STAFF_KEY, useRoles } from "./roles";
 
 /**
- * Who is staff, and who may use the Console; only for Managers. Roles only exist here; permission plugins
- * grant nothing. Every change needs its own code from the authenticator app.
+ * Who is staff, and who may use the Console; only for Managers. Roles come from permission nodes or are given out
+ * here, see Roles; higher roles from nodes wait here for a Manager. Every change needs its own code from the
+ * authenticator app.
  */
 export default function StaffPage() {
   const { can, me } = useSession();
@@ -27,18 +28,55 @@ export default function StaffPage() {
     return <p className="text-ink-2">Only Managers manage staff and Console access.</p>;
   }
   const roleList = roles.data?.roles ?? [];
+  const nodes = roles.data?.source === "NODES";
+  // With roles from nodes, only Manager is given out here.
+  const assignable = nodes ? roleList.filter((role) => role.owner) : roleList;
   const pending = staff.data?.filter((row) => row.account?.status === "PENDING") ?? [];
+  const requests = staff.data?.filter((row) => row.request?.status === "PENDING") ?? [];
   return (
     <div className="flex flex-col gap-8">
       <div className="flex max-w-[64ch] flex-col gap-1">
         <h2 className="text-[1.25rem]">Staff and access</h2>
         <p className="text-ink-2">
-          Roles exist only in Argos; permission plugins cannot grant them. Changes reach the servers within a minute.
+          {nodes ? "Roles come from permission nodes on the proxy; only Manager is given out here. A higher role from "
+            + "a node waits for your confirmation below."
+            : "Roles are given out here; permission plugins grant nothing."} Changes reach the servers within a minute.
         </p>
       </div>
       {act.isError && !isStepUpCancelled(act.error) ? <ErrorNote error={act.error} /> : null}
       {staff.isPending ? <Loading /> : staff.isError ? <ErrorNote error={staff.error} /> : (
         <>
+          {requests.length > 0 ? (
+            <section aria-labelledby="requests" className="flex flex-col gap-3 rounded-xl border border-bronze/50 bg-bronze-soft p-4">
+              <h3 id="requests">Higher roles from permission nodes</h3>
+              <p className="text-ink-2">
+                These players got the node of a higher role. Until you confirm, they keep the role they had.
+              </p>
+              <ul className="m-0 flex list-none flex-col gap-2 p-0">
+                {requests.map((row) => (
+                  <li key={row.id} className="flex flex-wrap items-center gap-3">
+                    <span className="font-semibold">{row.name}</span>
+                    <span className="text-ink-2">
+                      {row.role ? row.role.name : "no role"} → <strong>{row.request!.role}</strong>
+                    </span>
+                    <span className="text-[0.8125rem] text-ink-3">
+                      <When at={row.request!.requestedAt} />{row.request!.server ? ` via ${row.request!.server}` : ""}
+                    </span>
+                    <span className="ml-auto flex gap-2">
+                      <Button size="sm" variant="primary" disabled={row.id === me.id} onClick={() => act.mutate({
+                        action: (code) => post(`/staff/${row.id}/role-request/approve`, {}, code),
+                        what: `Give ${row.name} the role ${row.request!.role}`,
+                      })}>Confirm</Button>
+                      <Button size="sm" variant="quiet" onClick={() => act.mutate({
+                        action: (code) => post(`/staff/${row.id}/role-request/decline`, {}, code),
+                        what: `Decline the role ${row.request!.role} for ${row.name}`,
+                      })}>Decline</Button>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
           {pending.length > 0 ? (
             <section aria-labelledby="pending" className="flex flex-col gap-3 rounded-xl border border-bronze/50 bg-bronze-soft p-4">
               <h3 id="pending">Waiting for approval</h3>
@@ -64,7 +102,7 @@ export default function StaffPage() {
               </ul>
             </section>
           ) : null}
-          <AddStaff roles={roleList} />
+          <AddStaff roles={assignable} nodes={nodes} />
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left">
               <thead>
@@ -82,8 +120,18 @@ export default function StaffPage() {
                       <span className="flex items-center gap-2 font-medium">{row.name}<OnlineDot online={row.online} /></span>
                     </td>
                     <td className="py-2 pr-4">
-                      {row.id === me.id ? (row.role ? row.role.name : "—") : (
-                        <RoleSelect row={row} roles={roleList} onChange={(roleId) => act.mutate(roleId !== null ? {
+                      {row.id === me.id || (nodes && row.role && !row.role.owner) ? (
+                        <span className="flex flex-col">
+                          <span>{row.role ? row.role.name : "—"}</span>
+                          {nodes && row.role && !row.role.owner ? (
+                            <span className="text-[0.8125rem] text-ink-3">from a permission node</span>
+                          ) : null}
+                          {row.request?.status === "DECLINED" ? (
+                            <span className="text-[0.8125rem] text-ink-3">{row.request.role} declined</span>
+                          ) : null}
+                        </span>
+                      ) : (
+                        <RoleSelect row={row} roles={assignable} onChange={(roleId) => act.mutate(roleId !== null ? {
                           action: (code) => put(`/staff/${row.id}/role`, { roleId }, code),
                           what: `Give ${row.name} the role ${roleList.find((role) => role.id === roleId)?.name ?? ""}`,
                         } : {
@@ -92,7 +140,12 @@ export default function StaffPage() {
                         })} />
                       )}
                     </td>
-                    <td className="py-2.5 pr-4"><AccountState row={row} /></td>
+                    <td className="py-2.5 pr-4">
+                      <AccountState row={row} />
+                      {row.account && !row.confirmed ? (
+                        <span className="block text-[0.8125rem] text-bronze">Has to join the network to log in</span>
+                      ) : null}
+                    </td>
                     <td className="py-2 text-right">
                       {row.id !== me.id && row.account ? (
                         <span className="flex justify-end gap-1">
@@ -194,7 +247,7 @@ function AccountState({ row }: { row: StaffRow }) {
   }
 }
 
-function AddStaff({ roles }: { roles: RoleView[] }) {
+function AddStaff({ roles, nodes }: { roles: RoleView[]; nodes: boolean }) {
   const client = useQueryClient();
   const guarded = useStepUp();
   const [name, setName] = useState("");
@@ -216,7 +269,7 @@ function AddStaff({ roles }: { roles: RoleView[] }) {
   }
   return (
     <form onSubmit={submit} className="flex flex-col gap-3">
-      <h3>Give someone a role</h3>
+      <h3>{nodes ? "Make someone a Manager" : "Give someone a role"}</h3>
       <div className="flex flex-wrap items-end gap-3">
         <Field label="Minecraft name" className="min-w-48 flex-1">
           <Input name="player" value={name} onChange={(event) => setName(event.target.value)} autoComplete="off"
@@ -229,7 +282,9 @@ function AddStaff({ roles }: { roles: RoleView[] }) {
         </Field>
         <Button type="submit" variant="primary" pending={add.isPending} disabled={roleId === null}>Give role</Button>
       </div>
-      <p className="text-[0.8125rem] text-ink-3">They need to have joined the network once.</p>
+      <p className="text-[0.8125rem] text-ink-3">
+        They need to have joined the network once.{nodes ? " Other roles come from permission nodes." : ""}
+      </p>
       {add.isError && !isStepUpCancelled(add.error) ? <ErrorNote error={add.error} /> : null}
     </form>
   );

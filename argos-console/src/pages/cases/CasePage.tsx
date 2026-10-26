@@ -10,9 +10,11 @@ import { useSession } from "../../session/session";
 import { ErrorNote, Facts, Loading, OnlineDot, Section, When } from "../../ui/bits";
 import { Button } from "../../ui/Button";
 import { PriorityBadge } from "../../ui/PriorityEye";
+import { Tabs, useTab, type Tab } from "../../ui/Tabs";
 import { FlagTable } from "../players/FlagTable";
 import { Notes } from "../players/Notes";
 import { PunishmentList } from "../players/PunishmentList";
+import { MomentDialog, type Moment } from "../players/MomentDialog";
 import { Timeline } from "../players/Timeline";
 import { CaseChips } from "./CaseChips";
 import { CaseDrawer } from "./CaseDrawer";
@@ -126,35 +128,8 @@ function CaseView({ detail }: { detail: CaseDetail }) {
         {closed ? null : <WorkControls detail={detail} />}
       </header>
 
-      <div className="grid gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,1fr)_24rem]">
-        <div className="flex min-w-0 flex-col gap-8">
-          <Section title={`Reports (${detail.reports.length})`} id="case-reports">
-            {detail.reports.length === 0 ? (
-              <p className="text-ink-2">Nobody reported this player in this case.</p>
-            ) : (
-              <ul className="m-0 flex list-none flex-col gap-3 p-0">
-                {detail.reports.map((report) => (
-                  <li key={report.id} className="flex flex-col gap-0.5 border-l-2 border-line pl-3">
-                    <p>
-                      <Link to={`/players/${report.reporter.id}`} state={back} className="font-medium">{report.reporter.name}</Link>{" "}
-                      <span className="text-ink-2">reported {REPORT_CATEGORIES[report.category] ?? report.category}
-                        {report.server ? ` on ${report.server}` : ""}, <When at={report.createdAt} /></span>
-                    </p>
-                    {report.comment ? <p className="break-words text-ink">“{report.comment}”</p> : null}
-                    <ReportEvidence evidence={report.evidence} />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Section>
-          <Section title="Anticheat flags" id="case-flags">
-            {detail.flags.length === 0 ? <p className="text-ink-2">No flags in this case.</p> : <FlagTable checks={detail.flags} />}
-          </Section>
-          <Section title="Timeline" id="case-timeline">
-            <Timeline playerId={player.id} />
-          </Section>
-        </div>
-
+      <div className="grid gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <CaseTabs detail={detail} />
         <aside className="flex min-w-0 flex-col gap-8" aria-label="Details">
           {closed ? <DecidedVerdict detail={detail} /> : null}
           <Section title="Player" id="case-player">
@@ -172,10 +147,67 @@ function CaseView({ detail }: { detail: CaseDetail }) {
             {detail.punishments.length === 0 ? <p className="text-ink-2">None yet.</p> : <PunishmentList punishments={detail.punishments} />}
           </Section>
           <Notes playerId={player.id} caseId={summary.id} notes={detail.notes} closed={false} />
-          <CaseHistory events={detail.events} />
         </aside>
       </div>
     </article>
+  );
+}
+
+/** Evidence first; what the player did, and what happened to the case, a click away. */
+function CaseTabs({ detail }: { detail: CaseDetail }) {
+  const { summary, player } = detail;
+  const back = { from: `/cases/${summary.id}`, label: `case #${summary.id}` };
+  const [moment, setMoment] = useState<Moment | null>(null);
+  const tabs: Tab[] = [
+    { id: "evidence", label: "Evidence", count: detail.reports.length + detail.flags.length },
+    { id: "activity", label: "Activity" },
+    { id: "history", label: "Case history", count: detail.events.length },
+  ];
+  const [tab, setTab] = useTab(tabs);
+  return (
+    <Tabs tabs={tabs} current={tab} onChange={setTab} label="Case">
+      {tab === "evidence" ? (
+        <div className="flex flex-col gap-8">
+          <Section title={`Reports (${detail.reports.length})`} id="case-reports">
+            {detail.reports.length === 0 ? (
+              <p className="text-ink-2">Nobody reported this player in this case.</p>
+            ) : (
+              <ul className="m-0 flex list-none flex-col gap-3 p-0">
+                {detail.reports.map((report) => (
+                  <li key={report.id} className="flex flex-col gap-0.5 border-l-2 border-line pl-3">
+                    <p>
+                      <Link to={`/players/${report.reporter.id}`} state={back} className="font-medium">{report.reporter.name}</Link>{" "}
+                      <span className="text-ink-2">reported {REPORT_CATEGORIES[report.category] ?? report.category}
+                        {report.server ? ` on ${report.server}` : ""}, <When at={report.createdAt} /></span>
+                    </p>
+                    {report.comment ? <p className="break-words text-ink">“{report.comment}”</p> : null}
+                    <div className="flex flex-wrap items-start gap-x-4">
+                      <ReportEvidence evidence={report.evidence} />
+                      {report.server ? (
+                        <button type="button" className="link mt-1 text-[0.8125rem]" onClick={() => setMoment({
+                          server: report.server!, at: report.createdAt, playerId: player.id, playerName: player.name,
+                        })}>
+                          Around this moment
+                        </button>
+                      ) : null}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Section>
+          <Section title="Anticheat flags" id="case-flags">
+            {detail.flags.length === 0 ? <p className="text-ink-2">No flags in this case.</p> : <FlagTable checks={detail.flags} />}
+          </Section>
+          <MomentDialog key={moment ? `${moment.server}-${moment.at}` : "none"} moment={moment}
+            onClose={() => setMoment(null)} />
+        </div>
+      ) : tab === "activity" ? (
+        <Timeline playerId={player.id} playerName={player.name} />
+      ) : (
+        <CaseHistory events={detail.events} />
+      )}
+    </Tabs>
   );
 }
 

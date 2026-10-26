@@ -3,7 +3,7 @@ version: '${version}'
 main: dev.argos.agent.ArgosAgentPlugin
 api-version: '1.21'
 description: Reports, anticheat and punishments for Spigot and Paper networks
-softdepend: [floodgate, GrimAC, Vulcan]
+softdepend: [floodgate, GrimAC, Vulcan, LuckPerms]
 
 commands:
   report:

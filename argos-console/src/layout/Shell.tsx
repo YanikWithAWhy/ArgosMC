@@ -1,11 +1,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleUser, LogOut, Monitor, Moon, Siren, Sun } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { CircleUser, LogOut, Palette, Siren } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { get, post } from "../api/client";
 import type { EmergencyState } from "../api/types";
 import { formatDateTime } from "../lib/format";
-import { saveTheme, storedTheme, type ThemeChoice } from "../lib/theme";
+import { useAppearance } from "../lib/useAppearance";
+import { applyAppearance } from "../lib/theme";
 import { ME_KEY, useSession } from "../session/session";
 import { GlobalSearch } from "../ui/GlobalSearch";
 import { ArgosMark } from "./ArgosMark";
@@ -18,6 +19,13 @@ const NAV = [
 ];
 
 export function Shell() {
+  const appearance = useAppearance();
+  // The account's choice wins over what this browser used last.
+  useEffect(() => {
+    if (appearance.data) {
+      applyAppearance(appearance.data);
+    }
+  }, [appearance.data]);
   return (
     <div className="flex min-h-dvh flex-col">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50
@@ -55,36 +63,10 @@ function TopBar() {
         </nav>
         <div className="ml-auto flex items-center gap-2">
           {onOverview ? null : <div className="hidden sm:block"><GlobalSearch size="compact" /></div>}
-          <ThemeSwitch />
           <UserMenu />
         </div>
       </div>
     </header>
-  );
-}
-
-const THEMES: { value: ThemeChoice; label: string; icon: typeof Sun }[] = [
-  { value: "system", label: "Use the system setting", icon: Monitor },
-  { value: "light", label: "Light", icon: Sun },
-  { value: "dark", label: "Dark", icon: Moon },
-];
-
-function ThemeSwitch() {
-  const [theme, setTheme] = useState<ThemeChoice>(storedTheme);
-  const index = THEMES.findIndex((option) => option.value === theme);
-  const current = THEMES[index] ?? THEMES[0]!;
-  const next = THEMES[(index + 1) % THEMES.length]!;
-  const Icon = current.icon;
-  return (
-    <button type="button" className="grid size-9 place-items-center rounded-md text-ink-2 hover:bg-surface-2 hover:text-ink"
-      title={`Theme: ${current.label}. Switch to ${next.label.toLowerCase()}.`}
-      aria-label={`Theme: ${current.label}. Switch to ${next.label.toLowerCase()}.`}
-      onClick={() => {
-        setTheme(next.value);
-        saveTheme(next.value);
-      }}>
-      <Icon aria-hidden className="size-4.5" />
-    </button>
   );
 }
 
@@ -133,6 +115,9 @@ function UserMenu() {
       <div className="absolute right-0 top-full z-40 mt-1 flex w-52 flex-col rounded-lg border border-line bg-surface
         p-1 shadow-[0_12px_32px_-16px_rgb(6_25_31/0.4)]">
         <Link to="/account" className="rounded px-3 py-2 no-underline hover:bg-surface-2">Your account</Link>
+        <Link to="/account#appearance" className="flex items-center gap-2 rounded px-3 py-2 no-underline hover:bg-surface-2">
+          <Palette aria-hidden className="size-4" /> Appearance
+        </Link>
         <button type="button" onClick={logout}
           className="flex items-center gap-2 rounded px-3 py-2 text-left hover:bg-surface-2">
           <LogOut aria-hidden className="size-4" /> Log out

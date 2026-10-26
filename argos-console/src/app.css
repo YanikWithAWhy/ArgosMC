@@ -12,9 +12,10 @@
  * dense tables a little narrower.
  */
 
-@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+@custom-variant dark (&:where([data-mode="dark"], [data-mode="dark"] *));
 
-:root {
+:root,
+[data-mode="light"] {
   color-scheme: light;
   --bg: #f2f5f4;
   --surface: #ffffff;
@@ -46,7 +47,7 @@
   --focus: #0a6b6b;
 }
 
-[data-theme="dark"] {
+[data-mode="dark"] {
   color-scheme: dark;
   --bg: #0c1a21;
   --surface: #112530;
@@ -78,6 +79,197 @@
   --focus: #6cc7bf;
 }
 
+/*
+ * Accent colours each staff member can pick under Your account. They replace the peacock teal of actions, links
+ * and focus rings only; priorities, punishments and errors keep their colours, so they read the same for everyone.
+ * Every pair is at least 4.5:1 against the surfaces and its own button text.
+ */
+[data-accent="blue"] {
+  --teal: #1f5fae;
+  --teal-hover: #194f93;
+  --teal-soft: #dce8f7;
+  --on-teal: #ffffff;
+  --focus: #1f5fae;
+}
+
+[data-mode="dark"][data-accent="blue"] {
+  --teal: #6ea8ec;
+  --teal-hover: #8dbbf1;
+  --teal-soft: #1a3352;
+  --on-teal: #081a2e;
+  --focus: #8dbbf1;
+}
+
+[data-accent="indigo"] {
+  --teal: #4446b8;
+  --teal-hover: #383a9c;
+  --teal-soft: #e3e3f8;
+  --on-teal: #ffffff;
+  --focus: #4446b8;
+}
+
+[data-mode="dark"][data-accent="indigo"] {
+  --teal: #9497f0;
+  --teal-hover: #aeb0f4;
+  --teal-soft: #28295a;
+  --on-teal: #121336;
+  --focus: #aeb0f4;
+}
+
+[data-accent="violet"] {
+  --teal: #7036a8;
+  --teal-hover: #5e2c8e;
+  --teal-soft: #ece0f6;
+  --on-teal: #ffffff;
+  --focus: #7036a8;
+}
+
+[data-mode="dark"][data-accent="violet"] {
+  --teal: #bb8fe6;
+  --teal-hover: #cba8ec;
+  --teal-soft: #382650;
+  --on-teal: #1d0f2c;
+  --focus: #cba8ec;
+}
+
+[data-accent="plum"] {
+  --teal: #a2316f;
+  --teal-hover: #88285d;
+  --teal-soft: #f6dfeb;
+  --on-teal: #ffffff;
+  --focus: #a2316f;
+}
+
+[data-mode="dark"][data-accent="plum"] {
+  --teal: #ea86bd;
+  --teal-hover: #f0a3cc;
+  --teal-soft: #4a2238;
+  --on-teal: #2c0c1d;
+  --focus: #f0a3cc;
+}
+
+[data-accent="moss"] {
+  --teal: #3f6a1f;
+  --teal-hover: #33581a;
+  --teal-soft: #e2edd8;
+  --on-teal: #ffffff;
+  --focus: #3f6a1f;
+}
+
+[data-mode="dark"][data-accent="moss"] {
+  --teal: #93c46a;
+  --teal-hover: #a8d184;
+  --teal-soft: #2a3c1c;
+  --on-teal: #12210a;
+  --focus: #a8d184;
+}
+
+[data-accent="graphite"] {
+  --teal: #3d4b52;
+  --teal-hover: #2f3b41;
+  --teal-soft: #e1e6e8;
+  --on-teal: #ffffff;
+  --focus: #3d4b52;
+}
+
+[data-mode="dark"][data-accent="graphite"] {
+  --teal: #b4c2c8;
+  --teal-hover: #c9d4d8;
+  --teal-soft: #2a3940;
+  --on-teal: #10191d;
+  --focus: #c9d4d8;
+}
+
+/*
+ * Named themes, after the palettes of Material Theme UI. Each replaces only the neutral colours: backgrounds, text
+ * and lines. Light or dark comes from data-mode, the accent from data-accent, so any theme takes any accent. Text
+ * reaches the same contrast as in Argos' own two themes.
+ */
+[data-theme="lighter"] {
+  --bg: #f3f4f5;
+  --surface: #ffffff;
+  --surface-2: #eceff1;
+  --surface-3: #e2e7ea;
+  --ink: #263238;
+  --ink-2: #455a64;
+  --ink-3: #5f7480;
+  --line: #dce3e7;
+  --line-strong: #b8c4ca;
+}
+
+[data-theme="solarized"] {
+  --bg: #f3eddb;
+  --surface: #fdf6e3;
+  --surface-2: #f6f0de;
+  --surface-3: #e9e2cb;
+  --ink: #073642;
+  --ink-2: #4a5f66;
+  --ink-3: #56696e;
+  --line: #e2dac2;
+  --line-strong: #cdc4a8;
+}
+
+[data-theme="oceanic"] {
+  --bg: #1e272c;
+  --surface: #263238;
+  --surface-2: #2b383e;
+  --surface-3: #37474f;
+  --ink: #eceff1;
+  --ink-2: #b0bec5;
+  --ink-3: #8fa3ad;
+  --line: #34444c;
+  --line-strong: #4a5f69;
+}
+
+[data-theme="palenight"] {
+  --bg: #202331;
+  --surface: #292d3e;
+  --surface-2: #2f3347;
+  --surface-3: #3a3f58;
+  --ink: #eef0fb;
+  --ink-2: #a6accd;
+  --ink-3: #989ec4;
+  --line: #363b52;
+  --line-strong: #4b5172;
+}
+
+[data-theme="deep-ocean"] {
+  --bg: #090b10;
+  --surface: #0f111a;
+  --surface-2: #181a26;
+  --surface-3: #1f2233;
+  --ink: #e2e4ee;
+  --ink-2: #a0a4b8;
+  --ink-3: #8a8fa6;
+  --line: #1c1f2e;
+  --line-strong: #2c3045;
+}
+
+[data-theme="darker"] {
+  --bg: #1a1a1a;
+  --surface: #212121;
+  --surface-2: #292929;
+  --surface-3: #323232;
+  --ink: #eeeeee;
+  --ink-2: #b0bec5;
+  --ink-3: #949ea3;
+  --line: #303030;
+  --line-strong: #474747;
+}
+
+/* Stronger text and lines, on any theme. */
+:root[data-contrast="high"] {
+  --ink-2: color-mix(in srgb, var(--ink) 88%, var(--surface));
+  --ink-3: color-mix(in srgb, var(--ink) 74%, var(--surface));
+  --line: color-mix(in srgb, var(--ink) 30%, var(--surface));
+  --line-strong: color-mix(in srgb, var(--ink) 55%, var(--surface));
+}
+
+/* Less room between things: Tailwind's spacing scale shrinks, the text stays as it is. */
+:root[data-density="compact"] {
+  --spacing: 0.2rem;
+}
+
 @theme inline {
   --font-sans: "Archivo Variable", ui-sans-serif, system-ui, sans-serif;
   --color-bg: var(--bg);
@@ -107,6 +299,13 @@
   --color-good-soft: var(--good-soft);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
+}
+
+/* Switching themes: the new look spreads in a circle from the click, see applyAppearance. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
 }
 
 @layer base {
@@ -198,7 +397,16 @@
     *::after {
       animation-duration: 0.01ms !important;
       transition-duration: 0.01ms !important;
+      animation-delay: 0ms !important;
     }
+  }
+
+  :root[data-motion="reduced"] *,
+  :root[data-motion="reduced"] *::before,
+  :root[data-motion="reduced"] *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
   }
 }
 
@@ -401,6 +609,239 @@
   @keyframes code-pulse {
     50% {
       background: var(--teal-soft);
+    }
+  }
+
+  /* Appearance settings: theme pictures, accent swatches, switches. */
+  .theme-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface);
+    padding: 0.5rem;
+    cursor: pointer;
+    transition: transform 160ms cubic-bezier(0.2, 0, 0, 1), border-color 160ms ease, box-shadow 200ms ease;
+  }
+
+  .theme-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 24px -14px rgb(6 25 31 / 0.35);
+  }
+
+  .theme-card:active {
+    transform: translateY(0) scale(0.98);
+  }
+
+  .theme-card:has(:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  .theme-card-chosen {
+    border-color: var(--teal);
+    box-shadow: 0 0 0 1px var(--teal);
+  }
+
+  .theme-card-chosen:hover {
+    box-shadow: 0 0 0 1px var(--teal), 0 10px 24px -14px rgb(6 25 31 / 0.35);
+  }
+
+  .swatch {
+    box-shadow: 0 0 0 0 transparent;
+    transition: transform 160ms cubic-bezier(0.2, 0, 0, 1), box-shadow 220ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  label:hover > .swatch {
+    transform: scale(1.08);
+  }
+
+  .swatch-chosen {
+    box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--ink-2);
+  }
+
+  .switch {
+    position: relative;
+    flex-shrink: 0;
+    width: 2.5rem;
+    height: 1.4rem;
+    border-radius: 999px;
+    background: var(--line-strong);
+    transition: background-color 180ms ease;
+  }
+
+  .switch-knob {
+    position: absolute;
+    top: 0.2rem;
+    left: 0.2rem;
+    width: 1rem;
+    height: 1rem;
+    border-radius: 999px;
+    background: var(--surface);
+    box-shadow: 0 1px 2px rgb(6 25 31 / 0.3);
+    transition: transform 220ms cubic-bezier(0.3, 1.4, 0.5, 1);
+  }
+
+  .switch-on {
+    background: var(--teal);
+  }
+
+  .switch-on .switch-knob {
+    transform: translateX(1.1rem);
+  }
+
+  /* Password rules on the setup page: ticked and struck through when met, marked red if missing on leaving. */
+  .rule {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.8125rem;
+    color: var(--ink-2);
+    transition: color 200ms ease;
+  }
+
+  .rule-mark {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 1rem;
+    height: 1rem;
+    border-radius: 999px;
+    border: 1.5px solid var(--line-strong);
+    transition: background-color 200ms ease, border-color 200ms ease, color 200ms ease;
+  }
+
+  .rule-met .rule-mark {
+    border-color: var(--good);
+    background: var(--good);
+    color: var(--surface);
+  }
+
+  .rule-mark svg {
+    animation: pop 260ms cubic-bezier(0.3, 1.5, 0.5, 1);
+  }
+
+  .rule-text {
+    position: relative;
+  }
+
+  /* The strike grows from left to right rather than appearing at once. */
+  .rule-text::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 52%;
+    height: 1.5px;
+    background: currentColor;
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 280ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  .rule-met {
+    color: var(--ink-3);
+  }
+
+  .rule-met .rule-text::after {
+    transform: scaleX(1);
+  }
+
+  .rule-settled:not(.rule-met) {
+    color: var(--danger);
+  }
+
+  .rule-settled:not(.rule-met) .rule-mark {
+    border-color: var(--danger);
+    color: var(--danger);
+  }
+
+  /* Each page of the setup slides in a little. */
+  .step-in {
+    animation: step-in 240ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  @keyframes step-in {
+    from {
+      opacity: 0;
+      transform: translateX(12px);
+    }
+  }
+
+  /* The mark drawing itself line by line, for the welcome page of the setup. */
+  .mark-draw .mark-stroke {
+    /* Hidden until its turn: a round cap of a stroke not yet drawn would show as a dot. */
+    opacity: 0;
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: mark-stroke 560ms cubic-bezier(0.65, 0, 0.35, 1) forwards;
+    animation-delay: var(--mark-delay, 0ms);
+  }
+
+  .mark-draw .mark-fill {
+    opacity: 0;
+    animation: mark-fade 350ms ease forwards;
+    animation-delay: calc(1750ms + var(--mark-offset, 0ms));
+  }
+
+  .mark-draw .mark-pupil {
+    opacity: 0;
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: mark-pupil 420ms cubic-bezier(0.3, 1.5, 0.5, 1) forwards;
+    animation-delay: calc(1950ms + var(--mark-offset, 0ms));
+  }
+
+  /* What follows the mark on the welcome page, once it is drawn. */
+  .after-mark {
+    animation: after-mark 500ms cubic-bezier(0.2, 0, 0, 1) both;
+    animation-delay: calc(var(--after-start, 2900ms) + var(--after-step, 0) * 120ms);
+  }
+
+  @keyframes mark-stroke {
+    1% {
+      opacity: 1;
+    }
+    to {
+      opacity: 1;
+      stroke-dashoffset: 0;
+    }
+  }
+
+  @keyframes mark-fade {
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes mark-pupil {
+    from {
+      opacity: 0;
+      transform: scale(0.2);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  @keyframes after-mark {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+
+  /* A check mark that appears where something was just chosen. */
+  .pop {
+    animation: pop 260ms cubic-bezier(0.3, 1.5, 0.5, 1);
+  }
+
+  @keyframes pop {
+    from {
+      transform: scale(0.4);
+      opacity: 0;
     }
   }
 

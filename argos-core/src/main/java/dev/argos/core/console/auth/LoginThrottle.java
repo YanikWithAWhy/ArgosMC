@@ -37,6 +37,16 @@ public class LoginThrottle {
         add(addressKey(address), now);
     }
 
+    /** A failure that belongs to the account only, e.g. a wrong number in game, where no address is known. */
+    public void failedForAccount(String name, Instant now) {
+        add(accountKey(name), now);
+    }
+
+    /** How long the account has to wait, ignoring addresses. */
+    public Duration waitForAccount(String name, Instant now) {
+        return wait(accountKey(name), MAX_PER_ACCOUNT, now);
+    }
+
     public void succeeded(String name) {
         failures.remove(accountKey(name));
     }

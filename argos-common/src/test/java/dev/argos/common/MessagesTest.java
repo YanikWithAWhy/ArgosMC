@@ -26,6 +26,13 @@ class MessagesTest {
     }
 
     @Test
+    void colourCodesInArgumentsStayAsTyped() {
+        Messages messages = Messages.load(directory, new PunishmentCacheTest.SilentLogger());
+
+        assertEquals("§aKicked §f&kSteve§a.", messages.get("command.kicked", "&kSteve"));
+    }
+
+    @Test
     void fileInTheDataFolderOverridesSingleKeys() throws Exception {
         Files.writeString(directory.resolve(Messages.FILE_NAME), "command.kicked=&a{0} wurde gekickt.\n");
 

@@ -38,8 +38,9 @@ public final class CheckConfig {
         Map<Check.Category, Set<String>> offWith = new EnumMap<>(Check.Category.class);
         ConfigurationSection categories = config.getConfigurationSection("categories");
         for (Check.Category category : Check.Category.values()) {
-            List<String> plugins = categories == null ? List.of()
-                    : categories.getStringList(category.key() + ".off-with");
+            // A config from before a category existed gets the category's default.
+            List<String> plugins = categories == null || !categories.isSet(category.key() + ".off-with")
+                    ? category.defaultOffWith() : categories.getStringList(category.key() + ".off-with");
             offWith.put(category, plugins.stream().map(String::strip).filter(name -> !name.isEmpty())
                     .collect(Collectors.toUnmodifiableSet()));
         }

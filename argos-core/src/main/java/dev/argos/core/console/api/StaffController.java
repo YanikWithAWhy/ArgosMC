@@ -10,8 +10,11 @@ import dev.argos.core.players.PlayerDirectory;
 import dev.argos.core.staff.Permission;
 import dev.argos.core.staff.Role;
 import dev.argos.core.staff.RoleRepository;
+import dev.argos.core.staff.RoleSettings;
+import dev.argos.core.staff.RoleSync;
 import dev.argos.core.staff.StaffDirectory;
 import dev.argos.protocol.rpc.ErrorCodes;
+import dev.argos.protocol.rpc.RoleNodes;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.UUID;
@@ -40,9 +43,13 @@ class StaffController {
     private final ConsoleAuth auth;
     private final AuditLog audit;
     private final Access access;
+    private final RoleSync roleSync;
+    private final RoleSettings roleSettings;
 
     StaffController(AdminQueries queries, StaffDirectory staff, RoleRepository roles, PlayerDirectory players,
-            ConsoleAuth auth, AuditLog audit, Access access) {
+            ConsoleAuth auth, AuditLog audit, Access access, RoleSync roleSync, RoleSettings roleSettings) {
+        this.roleSync = roleSync;
+        this.roleSettings = roleSettings;
         this.queries = queries;
         this.staff = staff;
         this.roles = roles;
@@ -102,6 +109,24 @@ class StaffController {
         return queries.staff();
     }
 
+    /** Confirms the higher role someone got through permission nodes. */
+    @PostMapping("/{id}/role-request/approve")
+    @Transactional
+    List<Views.StaffRow> approveRole(ConsoleUser user, @PathVariable UUID id, HttpServletRequest http) {
+        access.requireCode(user, Permission.STAFF_MANAGE, http);
+        notSelf(user, id);
+        roleSync.approve(user.id(), id);
+        return queries.staff();
+    }
+
+    @PostMapping("/{id}/role-request/decline")
+    @Transactional
+    List<Views.StaffRow> declineRole(ConsoleUser user, @PathVariable UUID id, HttpServletRequest http) {
+        access.requireCode(user, Permission.STAFF_MANAGE, http);
+        roleSync.decline(user.id(), id);
+        return queries.staff();
+    }
+
     @PostMapping("/{id}/approve")
     @Transactional
     List<Views.StaffRow> approve(ConsoleUser user, @PathVariable UUID id, HttpServletRequest http) {
@@ -142,6 +167,11 @@ class StaffController {
         }
         Role role = roles.find(roleId).orElseThrow(() -> new RequestException(ErrorCodes.INVALID_REQUEST,
                 "This role does not exist any more"));
+        if (roleSettings.nodes() && !role.owner()) {
+            throw new RequestException(ErrorCodes.INVALID_REQUEST, "Roles come from permission nodes: give "
+                    + RoleNodes.PREFIX + roles.node(role.id()).orElse("?")
+                    + " with your permission plugin, or switch the source of roles under Roles");
+        }
         notSelf(user, id);
         players.find(id).orElseThrow(() -> new RequestException(ErrorCodes.UNKNOWN_PLAYER, "Unknown player"));
         JsonObject details = new JsonObject();

@@ -47,6 +47,7 @@ public final class PlayerListener implements Listener {
             plugin.client().send(Events.player(EventTypes.SESSION_START, player.getUniqueId(), player.getName(),
                     guard.sessionData(player.getUniqueId(), address, PaperExtras.protocolVersion(player),
                             PaperExtras.virtualHost(player))));
+            plugin.roleNodes().joined(player.getUniqueId(), player.getName());
         }
         plugin.client().send(Events.player(EventTypes.PLAYER_JOIN, player.getUniqueId(), player.getName(), null));
         plugin.roster().refresh(player);
@@ -72,9 +73,11 @@ public final class PlayerListener implements Listener {
         if (guard != null) {
             guard.loggedOut(player.getUniqueId());
             plugin.client().send(Events.player(EventTypes.SESSION_END, player.getUniqueId(), player.getName(), null));
+            plugin.roleNodes().left(player.getUniqueId());
         }
         plugin.chatHistory().forget(player.getUniqueId());
         plugin.flags().flush(player.getUniqueId());
+        plugin.drops().flush(player.getUniqueId());
         plugin.consoleCommand().forget(player.getUniqueId());
         plugin.roster().forget(player);
     }

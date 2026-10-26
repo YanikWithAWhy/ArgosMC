@@ -13,9 +13,11 @@ import { Button } from "../../ui/Button";
 import { Dialog, DialogActions } from "../../ui/Dialog";
 import { Field, TextArea } from "../../ui/Field";
 import { PriorityBadge, PriorityEye, PriorityTag } from "../../ui/PriorityEye";
+import { Tabs, useTab, type Tab } from "../../ui/Tabs";
 import { FlagTable } from "./FlagTable";
 import { Notes } from "./Notes";
 import { PunishmentList, RevokeDialog } from "./PunishmentList";
+import { StaffActivity } from "./StaffActivity";
 import { Timeline } from "./Timeline";
 
 /** The player file: who they are, how risky right now, and everything that happened, in one timeline. */
@@ -39,7 +41,6 @@ interface CameFrom {
 
 function PlayerFile({ profile }: { profile: PlayerProfile }) {
   const { can } = useSession();
-  const history = usePlayerPunishments(profile.id);
   const cameFrom = useLocation().state as CameFrom | null;
   const previousNames = profile.names.filter((entry) => entry.name !== profile.name);
   return (
@@ -76,10 +77,8 @@ function PlayerFile({ profile }: { profile: PlayerProfile }) {
         <PlayerActions profile={profile} />
       </header>
 
-      <div className="grid gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,1fr)_25rem]">
-        <Section title="Timeline" id="player-timeline">
-          <Timeline playerId={profile.id} />
-        </Section>
+      <div className="grid gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <PlayerTabs profile={profile} />
         <aside className="flex min-w-0 flex-col gap-8" aria-label="About this player">
           {profile.openCase ? (
             <Section title="Open case" id="player-case">
@@ -108,19 +107,44 @@ function PlayerFile({ profile }: { profile: PlayerProfile }) {
               ["Reports", `${profile.counts.reportsAgainst} against, ${profile.counts.reportsFiled} filed`],
             ]} />
           </Section>
-          <Section title="Punishments" id="player-punishments">
-            {history.isPending ? <Loading /> : history.isError ? <ErrorNote error={history.error} />
-              : history.data.length === 0 ? <p className="text-ink-2">Never punished.</p>
-                : <PunishmentList punishments={history.data} />}
-          </Section>
-          <Section title="Anticheat, last 14 days" id="player-flags">
-            {profile.flags.length === 0 ? <p className="text-ink-2">No flags.</p> : <FlagTable checks={profile.flags} />}
-          </Section>
           <Notes playerId={profile.id} notes={profile.notes} closed={false} />
-          {can("players.connections") ? <Addresses playerId={profile.id} /> : null}
         </aside>
       </div>
     </article>
+  );
+}
+
+/** The long lists of the file, one at a time: what the player did, what they got, and what the team did. */
+function PlayerTabs({ profile }: { profile: PlayerProfile }) {
+  const { can } = useSession();
+  const history = usePlayerPunishments(profile.id);
+  const tabs: Tab[] = [
+    { id: "activity", label: "Activity" },
+    { id: "punishments", label: "Punishments", count: profile.activePunishments.length },
+    { id: "anticheat", label: "Anticheat", count: profile.flags.length },
+    { id: "team", label: "Team activity" },
+    ...(can("players.connections") ? [{ id: "connections", label: "Connections" }] : []),
+  ];
+  const [tab, setTab] = useTab(tabs);
+  return (
+    <Tabs tabs={tabs} current={tab} onChange={setTab} label="Player file">
+      {tab === "activity" ? (
+        <Timeline playerId={profile.id} playerName={profile.name} />
+      ) : tab === "punishments" ? (
+        history.isPending ? <Loading /> : history.isError ? <ErrorNote error={history.error} />
+          : history.data.length === 0 ? <p className="text-ink-2">Never punished.</p>
+            : <PunishmentList punishments={history.data} />
+      ) : tab === "anticheat" ? (
+        <div className="flex flex-col gap-3">
+          <p className="text-ink-2">Flags of the last 14 days, per check.</p>
+          {profile.flags.length === 0 ? <p className="text-ink-2">No flags.</p> : <FlagTable checks={profile.flags} />}
+        </div>
+      ) : tab === "team" ? (
+        <StaffActivity playerId={profile.id} />
+      ) : (
+        <Addresses playerId={profile.id} />
+      )}
+    </Tabs>
   );
 }
 
@@ -223,7 +247,7 @@ function Addresses({ playerId }: { playerId: string }) {
   }
 
   return (
-    <Section title="Connections" id="player-addresses">
+    <div className="flex flex-col gap-3">
       {addresses === null ? (
         <>
           <p className="text-ink-2">
@@ -251,6 +275,6 @@ function Addresses({ playerId }: { playerId: string }) {
           ))}
         </ul>
       )}
-    </Section>
+    </div>
   );
 }

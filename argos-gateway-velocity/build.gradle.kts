@@ -58,4 +58,8 @@ tasks.runVelocity {
     dependsOn(":prepareDevNetwork")
     velocityVersion(libs.versions.velocity.get())
     runDirectory = rootProject.layout.projectDirectory.dir("run/proxy")
+    // LuckPerms on the test proxy, to try roles from permission nodes (argos.role.*).
+    downloadPlugins {
+        url("https://download.luckperms.net/1675/velocity/LuckPerms-Velocity-5.5.88.jar")
+    }
 }

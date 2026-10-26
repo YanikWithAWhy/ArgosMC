@@ -34,6 +34,7 @@ class LoadTestServers implements SmartInitializingSingleton {
     private static final Logger log = LoggerFactory.getLogger(LoadTestServers.class);
 
     private final ServerRegistry registry;
+    private final org.springframework.jdbc.core.simple.JdbcClient jdbc;
     private final PlayerDirectory players;
     private final StaffDirectory staff;
     private final RoleRepository roles;
@@ -42,11 +43,13 @@ class LoadTestServers implements SmartInitializingSingleton {
     private final String password;
     private final String totpSecret;
 
-    LoadTestServers(ServerRegistry registry, PlayerDirectory players, StaffDirectory staff, RoleRepository roles,
+    LoadTestServers(ServerRegistry registry, org.springframework.jdbc.core.simple.JdbcClient jdbc,
+            PlayerDirectory players, StaffDirectory staff, RoleRepository roles,
             TestAccounts accounts, @Value("${argos.loadtest.agents:100}") int agents,
             @Value("${argos.loadtest.observer.password}") String password,
             @Value("${argos.loadtest.observer.totp-secret}") String totpSecret) {
         this.registry = registry;
+        this.jdbc = jdbc;
         this.players = players;
         this.staff = staff;
         this.roles = roles;
@@ -58,6 +61,9 @@ class LoadTestServers implements SmartInitializingSingleton {
 
     @Override
     public void afterSingletonsInstantiated() {
+        // The observer gets its role directly, as in the Console.
+        jdbc.sql("INSERT INTO core_settings (key, value) VALUES ('role_source', '{\"mode\": \"CONSOLE\"}'::jsonb) "
+                + "ON CONFLICT (key) DO NOTHING").update();
         registry.registerWithToken(PROXY, ServerRole.GATEWAY, TOKEN_PREFIX + PROXY);
         for (int i = 1; i <= agents; i++) {
             registry.registerWithToken(AGENT_PREFIX + i, ServerRole.AGENT, TOKEN_PREFIX + AGENT_PREFIX + i);

@@ -33,7 +33,16 @@ public enum Check {
     REACH("Reach", Category.COMBAT, 2, "Hits from further away than the game allows"),
     HITBOX("Hitbox", Category.COMBAT, 2, "Hits a player it does not look at"),
     AUTO_CLICKER_CPS("AutoClickerCps", Category.COMBAT, 2, "Clicks more often per second than a person can"),
-    AUTO_CLICKER_PATTERN("AutoClickerPattern", Category.COMBAT, 2, "Clicks in a rhythm too even for a person");
+    AUTO_CLICKER_PATTERN("AutoClickerPattern", Category.COMBAT, 2, "Clicks in a rhythm too even for a person"),
+
+    MULTI_AURA("MultiAura", Category.KILL_AURA, 2, "Attacks several targets within one tick"),
+    NO_SWING("NoSwing", Category.KILL_AURA, 2, "Attacks without swinging its arm"),
+    AIM_SNAP("AimSnap", Category.KILL_AURA, 2, "Turns its head onto a target within a single tick as it attacks"),
+
+    FLY("Fly", Category.MOVEMENT, 4, "Stays in the air without falling"),
+    SPEED("Speed", Category.MOVEMENT, 4, "Moves faster than sprint-jumping allows"),
+    NO_FALL("NoFall", Category.MOVEMENT, 4, "Tells the server it stands on the ground while it falls"),
+    JESUS("Jesus", Category.MOVEMENT, 4, "Walks on water or lava");
 
     private final String displayName;
     private final Category category;
@@ -72,7 +81,15 @@ public enum Check {
 
     /** Groups of checks; each can be switched off while another anticheat that covers it is installed. */
     public enum Category {
-        PACKETS, INVENTORY, TIMER, BUILDING, XRAY, COMBAT;
+        PACKETS, INVENTORY, TIMER, BUILDING, XRAY, COMBAT, KILL_AURA, MOVEMENT;
+
+        /** The anticheats that cover this category, when {@code checks.yml} does not say. */
+        public java.util.List<String> defaultOffWith() {
+            return switch (this) {
+                case PACKETS, TIMER, MOVEMENT -> java.util.List.of("GrimAC", "Vulcan");
+                default -> java.util.List.of();
+            };
+        }
 
         public String key() {
             return name().toLowerCase(Locale.ROOT).replace('_', '-');

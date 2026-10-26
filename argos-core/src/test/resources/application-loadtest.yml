@@ -3,6 +3,9 @@ server:
   port: 8090
 
 argos:
+  core:
+    # The embedded database needs no password.
+    skip-db-password-check: true
   loadtest:
     # Game servers the simulator may use: load-agent-1 to load-agent-N.
     agents: 100

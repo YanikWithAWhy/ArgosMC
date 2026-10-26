@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronUp, Crown, Pencil, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronUp, Copy, Crown, Pencil, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { del, post, put } from "../../api/client";
 import type { Permission, PermissionView, Roles, RoleView } from "../../api/types";
@@ -9,6 +9,7 @@ import { ErrorNote, Loading } from "../../ui/bits";
 import { Button } from "../../ui/Button";
 import { Dialog, DialogActions } from "../../ui/Dialog";
 import { Field, Input, Select } from "../../ui/Field";
+import { RoleSettings } from "./RoleSettings";
 import { ROLES_KEY, STAFF_KEY, useRoles } from "./roles";
 
 /** A change to the roles, and what it does in words for the code dialog. */
@@ -87,6 +88,7 @@ export default function RolesPage() {
           New role
         </Button>
       </div>
+      {roles.data ? <RoleSettings roles={roles.data} /> : null}
       {changed ? (
         <div className="sticky top-2 z-10 flex flex-wrap items-center justify-between gap-3 rounded-lg border
           border-bronze/50 bg-bronze-soft px-4 py-2.5">
@@ -126,6 +128,9 @@ export default function RolesPage() {
                 )}
                 <div className="flex min-w-[12rem] flex-1 flex-col gap-0.5">
                   <span className="font-semibold">{role.name}</span>
+                  {role.node && roles.data ? (
+                    <NodeLabel node={roles.data.nodePrefix + role.node} active={roles.data.source === "NODES"} />
+                  ) : null}
                   <span className="text-[0.8125rem] text-ink-3">
                     {role.owner ? "Every permission, now and later. Cannot be changed."
                       : summary(role, roles.data?.permissions ?? [])}
@@ -171,6 +176,25 @@ export default function RolesPage() {
   );
 }
 
+/** A role's node, to copy into the permission plugin; faded while roles come from the Console. */
+function NodeLabel({ node, active }: { node: string; active: boolean }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <span className={`flex items-center gap-1 ${active ? "" : "opacity-60"}`}>
+      <code className="text-[0.8125rem]">{node}</code>
+      <button type="button" className="rounded p-1 text-ink-3 hover:bg-surface-2 hover:text-ink"
+        aria-label={`Copy ${node}`} title={copied ? "Copied" : "Copy"} onClick={() => {
+          void navigator.clipboard.writeText(node).then(() => {
+            setCopied(true);
+            window.setTimeout(() => setCopied(false), 1500);
+          });
+        }}>
+        <Copy aria-hidden className="size-3.5" />
+      </button>
+    </span>
+  );
+}
+
 /** How many permissions of each group a role has, e.g. "Cases 3 of 5 · Punishments 2 of 9". */
 function summary(role: RoleView, permissions: PermissionView[]) {
   if (role.permissions.length === 0) {
@@ -187,7 +211,14 @@ function summary(role: RoleView, permissions: PermissionView[]) {
 function RoleDialog({ role, roles, onClose }: { role: RoleView | "new" | null; roles: Roles; onClose: () => void }) {
   const existing = role !== null && role !== "new" ? role : null;
   const [name, setName] = useState(existing?.name ?? "");
+  // Empty for a new role: the Core takes the name, e.g. "Senior Mod" becomes senior_mod.
+  const [node, setNode] = useState(existing?.node ?? "");
   const [chosen, setChosen] = useState<Set<Permission>>(new Set(existing?.permissions ?? []));
+  const nodesActive = roles.source === "NODES";
+  const suggested = name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+  const nodeError = node === roles.probe ? `${roles.nodePrefix}${roles.probe} is reserved for recognising wildcards`
+    : roles.roles.some((other) => other.node === (node || suggested) && other.id !== existing?.id)
+      ? `Another role already uses ${roles.nodePrefix}${node || suggested}` : null;
   const save = useRoleChange();
   const groups = [...new Set(roles.permissions.map((permission) => permission.group))];
 
@@ -205,7 +236,7 @@ function RoleDialog({ role, roles, onClose }: { role: RoleView | "new" | null; r
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    const body = { name, permissions: [...chosen] };
+    const body = { name, permissions: [...chosen], node };
     save.mutate({
       action: (code) => existing ? put<Roles>(`/roles/${existing.id}`, body, code) : post<Roles>("/roles", body, code),
       what: existing ? `Change the role ${existing.name}` : `Create the role ${name.trim()}`,
@@ -238,6 +269,27 @@ function RoleDialog({ role, roles, onClose }: { role: RoleView | "new" | null; r
             </Field>
           )}
         </div>
+        <Field label="Permission node" error={nodeError}
+          hint={nodesActive ? "Give this node to the role's members with your permission plugin on the proxy."
+            : undefined}>
+          <span className={`field flex items-center gap-0 p-0 focus-within:outline-2 ${nodesActive ? ""
+            : "bg-surface-2 text-ink-2"}`}>
+            <span className="select-none py-2 pl-3 font-mono text-[0.875rem] text-ink-3" aria-hidden>
+              {roles.nodePrefix}
+            </span>
+            <Input name="role-node" value={node} placeholder={suggested || "moderator"} maxLength={32}
+              autoComplete="off" spellCheck={false} aria-label={`Permission node after ${roles.nodePrefix}`}
+              className="border-0 bg-transparent pl-0 font-mono shadow-none focus:outline-none"
+              onChange={(event) => setNode(event.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, ""))} />
+          </span>
+        </Field>
+        {nodesActive ? null : (
+          <p className="-mt-3 flex items-start gap-2 text-[0.8125rem] text-bronze">
+            <TriangleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+            Roles are given out in the Console right now, so this node is not checked. It takes effect once roles come
+            from permission nodes.
+          </p>
+        )}
         <div className="grid gap-x-6 gap-y-5 md:grid-cols-2">
           {groups.map((group) => (
             <fieldset key={group} className="m-0 flex flex-col gap-1.5 border-0 p-0">
@@ -262,7 +314,7 @@ function RoleDialog({ role, roles, onClose }: { role: RoleView | "new" | null; r
         {save.isError && !isStepUpCancelled(save.error) ? <ErrorNote error={save.error} /> : null}
         <DialogActions>
           <Button variant="quiet" onClick={onClose}>Cancel</Button>
-          <Button variant="primary" type="submit" pending={save.isPending} disabled={!name.trim()}>
+          <Button variant="primary" type="submit" pending={save.isPending} disabled={!name.trim() || nodeError !== null}>
             {existing ? "Save changes" : "Create role"}
           </Button>
         </DialogActions>

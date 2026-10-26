@@ -23,6 +23,8 @@ final class CheckPlayer implements Flagger {
     final PlaceChecks place;
     final CombatChecks combat;
     final ClickChecks clicks;
+    final AuraChecks aura;
+    final MovementChecks movement;
     /** Main thread only. */
     final BreakChecks breaking;
 
@@ -39,6 +41,7 @@ final class CheckPlayer implements Flagger {
     boolean tickEnds;
 
     // From the main thread, once per tick.
+    volatile MovementChecks.State moveState = MovementChecks.State.UNKNOWN;
     volatile boolean exempt;
     volatile boolean inVehicle;
     volatile double entityRange = 3.0;
@@ -61,6 +64,8 @@ final class CheckPlayer implements Flagger {
         place = new PlaceChecks(this, config);
         combat = new CombatChecks(this, config, transactions, history);
         clicks = new ClickChecks(this, config);
+        aura = new AuraChecks(this, config);
+        movement = new MovementChecks(this, config);
         breaking = new BreakChecks(this, config);
     }
 
@@ -81,7 +86,8 @@ final class CheckPlayer implements Flagger {
     void tickEnd(long now) {
         timer.tickEnd(now);
         place.tickEnd(yaw, pitch);
-        combat.tickEnd(yaw, pitch, entityRange);
+        combat.tickEnd(yaw, pitch, entityRange, forcedTurns > 0);
+        aura.tickEnd(tickEnds);
         clicks.tickEnd();
         inventory.tickEnd();
     }

@@ -25,7 +25,8 @@ const ChecksPage = lazy(() => import("./pages/manage/ChecksPage"));
 const later = (page: ReactNode) => <Suspense fallback={<div className="p-6"><Loading /></div>}>{page}</Suspense>;
 
 export const router = createBrowserRouter([
-  { path: "/setup", element: later(<SetupPage />) },
+  // Blank while it loads: the setup opens with the animated welcome, nothing should flash before it.
+  { path: "/setup", element: <Suspense fallback={<div className="min-h-dvh" />}><SetupPage /></Suspense> },
   {
     path: "/",
     element: <AuthGate><Shell /></AuthGate>,

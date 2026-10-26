@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -32,6 +33,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
                 "argos.core.ip-hash-key-file=build/test-data/ip-hash.key",
+                "argos.core.skip-db-password-check=true",
                 "argos.core.bootstrap-servers[0].name=test-lobby",
                 "argos.core.bootstrap-servers[0].role=AGENT",
                 "argos.core.bootstrap-servers[0].token=test-token-lobby",
@@ -61,6 +63,23 @@ public abstract class CoreIntegrationTest {
     protected RoleRepository roles;
 
     private final List<CoreClient> clients = new ArrayList<>();
+
+    /**
+     * Tests give out roles directly, as Managers do in the Console. Those about roles from permission nodes switch
+     * with {@link #rolesFrom(String)}.
+     */
+    @BeforeEach
+    void rolesFromTheConsole() {
+        rolesFrom("CONSOLE");
+    }
+
+    /** @param source CONSOLE or NODES */
+    protected void rolesFrom(String source) {
+        jdbc.sql("INSERT INTO core_settings (key, value) VALUES ('role_source', ?::jsonb) "
+                        + "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value")
+                .param("{\"mode\": \"" + source + "\"}")
+                .update();
+    }
 
     @AfterEach
     void closeClients() {

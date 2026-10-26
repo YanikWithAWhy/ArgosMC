@@ -1,5 +1,6 @@
 package dev.argos.core.cli;
 
+import dev.argos.core.console.auth.ConsoleAuth;
 import dev.argos.core.players.KnownPlayer;
 import dev.argos.core.players.PlayerDirectory;
 import dev.argos.core.servers.ServerRegistry;
@@ -22,6 +23,8 @@ import org.springframework.stereotype.Component;
  * java -jar argos-core.jar --add-server=lobby --role=agent
  * java -jar argos-core.jar --set-role=Steve --role=manager
  * java -jar argos-core.jar --remove-role=Steve
+ * java -jar argos-core.jar --unlock-console=Steve
+ * java -jar argos-core.jar --reset-console=Steve
  * </pre>
  */
 @Component
@@ -30,16 +33,20 @@ public class CommandLineTools implements ApplicationRunner {
     private static final String ADD_SERVER = "add-server";
     private static final String SET_ROLE = "set-role";
     private static final String REMOVE_ROLE = "remove-role";
-    private static final List<String> TOOLS = List.of(ADD_SERVER, SET_ROLE, REMOVE_ROLE);
+    private static final String UNLOCK_CONSOLE = "unlock-console";
+    private static final String RESET_CONSOLE = "reset-console";
+    private static final List<String> TOOLS = List.of(ADD_SERVER, SET_ROLE, REMOVE_ROLE, UNLOCK_CONSOLE, RESET_CONSOLE);
 
     private final ServerRegistry servers;
     private final PlayerDirectory players;
     private final StaffDirectory staff;
     private final RoleRepository roles;
     private final ConfigurableApplicationContext context;
+    private final ConsoleAuth console;
 
     CommandLineTools(ServerRegistry servers, PlayerDirectory players, StaffDirectory staff, RoleRepository roles,
-            ConfigurableApplicationContext context) {
+            ConfigurableApplicationContext context, ConsoleAuth console) {
+        this.console = console;
         this.servers = servers;
         this.players = players;
         this.staff = staff;
@@ -59,6 +66,16 @@ public class CommandLineTools implements ApplicationRunner {
             setRole(value(args, SET_ROLE), args);
         } else if (args.containsOption(REMOVE_ROLE)) {
             removeRole(value(args, REMOVE_ROLE));
+        } else if (args.containsOption(UNLOCK_CONSOLE)) {
+            KnownPlayer player = player(value(args, UNLOCK_CONSOLE));
+            System.out.println(console.unlockFromCommandLine(player.id())
+                    ? player.name() + "'s Console account is unlocked."
+                    : player.name() + " has no locked Console account.");
+        } else if (args.containsOption(RESET_CONSOLE)) {
+            KnownPlayer player = player(value(args, RESET_CONSOLE));
+            System.out.println(console.resetFromCommandLine(player.id())
+                    ? player.name() + "'s Console account is deleted. They can set up a new one with /console setup."
+                    : player.name() + " has no Console account.");
         } else {
             return;
         }

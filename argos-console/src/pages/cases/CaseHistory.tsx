@@ -1,6 +1,6 @@
 import type { CaseEvent } from "../../api/types";
 import { RESOLUTION_NAMES, STATUS_NAMES } from "../../lib/format";
-import { Section, When } from "../../ui/bits";
+import { When } from "../../ui/bits";
 
 function describe(event: CaseEvent): string {
   const actor = event.actor?.name ?? "Argos";
@@ -30,7 +30,7 @@ function describe(event: CaseEvent): string {
 /** What happened to the case, oldest first. */
 export function CaseHistory({ events }: { events: CaseEvent[] }) {
   return (
-    <Section title="History" id="case-history">
+    <div>
       {events.length === 0 ? (
         <p className="text-ink-2">Nothing happened to this case yet.</p>
       ) : (
@@ -44,6 +44,6 @@ export function CaseHistory({ events }: { events: CaseEvent[] }) {
           ))}
         </ol>
       )}
-    </Section>
+    </div>
   );
 }

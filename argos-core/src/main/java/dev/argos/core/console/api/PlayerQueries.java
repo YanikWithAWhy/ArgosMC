@@ -24,17 +24,19 @@ import org.springframework.stereotype.Repository;
 class PlayerQueries {
 
     static final Set<String> TIMELINE_KINDS = Set.of("session", "punishment", "report", "reported", "flag", "note",
-            "case", "chat", "command");
+            "case", "chat", "command", "switch", "game");
     private static final int HASH_PREFIX = 10;
 
     private final JdbcClient jdbc;
     private final OnlinePlayers online;
     private final FlagRepository flags;
+    private final ActivityQueries activity;
 
-    PlayerQueries(JdbcClient jdbc, OnlinePlayers online, FlagRepository flags) {
+    PlayerQueries(JdbcClient jdbc, OnlinePlayers online, FlagRepository flags, ActivityQueries activity) {
         this.jdbc = jdbc;
         this.online = online;
         this.flags = flags;
+        this.activity = activity;
     }
 
     /** By name, also earlier names, or by UUID. Players seen last come first. */
@@ -138,9 +140,19 @@ class PlayerQueries {
                 .list();
     }
 
-    /** Newest first, everything older than {@code before}, at most {@code limit} entries. */
-    Views.Timeline timeline(UUID id, Instant before, int limit, Set<String> kinds) {
+    /**
+     * Newest first, everything older than {@code before}, at most {@code limit} entries.
+     *
+     * @param after only entries from then on, e.g. the start of a session; {@code null} for all
+     */
+    Views.Timeline timeline(UUID id, Instant before, Instant after, int limit, Set<String> kinds) {
         List<Views.TimelineEntry> entries = new ArrayList<>();
+        if (kinds.contains("switch")) {
+            entries.addAll(activity.switches(id, before, limit));
+        }
+        if (kinds.contains("game")) {
+            entries.addAll(activity.game(id, before, limit));
+        }
         if (kinds.contains("session")) {
             entries.addAll(jdbc.sql("""
                     SELECT s.started_at, s.ended_at, s.client_brand, s.client_version, g.name AS gateway
@@ -308,6 +320,10 @@ class PlayerQueries {
                                 chat ? "Chat" : "Command", chat ? rs.getString("message") : rs.getString("command"), data);
                     })
                     .list());
+        }
+        if (after != null) {
+            // Each kind brought its newest entries before {@code before}; the older ones are simply not wanted.
+            entries.removeIf(entry -> entry.at().isBefore(after));
         }
         entries.sort(Comparator.comparing(Views.TimelineEntry::at).reversed());
         if (entries.size() > limit) {

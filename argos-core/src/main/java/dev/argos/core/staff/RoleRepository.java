@@ -49,16 +49,29 @@ public class RoleRepository {
                 .query(Integer.class).single();
     }
 
-    long create(String name, int rank, Set<Permission> permissions) {
-        return jdbc.sql("INSERT INTO staff_roles (name, rank, permissions) VALUES (?, ?, ?::text[]) RETURNING id")
-                .params(name, rank, array(permissions))
+    /** The part of the role's permission node after {@code argos.role.}; Manager has none. */
+    public Optional<String> node(long id) {
+        return jdbc.sql("SELECT node FROM staff_roles WHERE id = ? AND node IS NOT NULL").param(id)
+                .query(String.class).optional();
+    }
+
+    /** The role with this node, the part after {@code argos.role.}. */
+    public Optional<Role> findByNode(String node) {
+        return jdbc.sql(SELECT + " WHERE node = ?").param(node).query(RoleRepository::map).optional();
+    }
+
+    long create(String name, int rank, Set<Permission> permissions, String node) {
+        return jdbc.sql("""
+                INSERT INTO staff_roles (name, rank, permissions, node) VALUES (?, ?, ?::text[], ?) RETURNING id
+                """)
+                .params(name, rank, array(permissions), node)
                 .query(Long.class)
                 .single();
     }
 
-    void update(long id, String name, Set<Permission> permissions) {
-        jdbc.sql("UPDATE staff_roles SET name = ?, permissions = ?::text[] WHERE id = ? AND NOT owner")
-                .params(name, array(permissions), id)
+    void update(long id, String name, Set<Permission> permissions, String node) {
+        jdbc.sql("UPDATE staff_roles SET name = ?, permissions = ?::text[], node = ? WHERE id = ? AND NOT owner")
+                .params(name, array(permissions), node, id)
                 .update();
     }
 

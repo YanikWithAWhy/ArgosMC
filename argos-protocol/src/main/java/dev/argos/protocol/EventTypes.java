@@ -42,6 +42,28 @@ public final class EventTypes {
     public static final String COMMAND = "command";
 
     /**
+     * A player died (Agent). Data: {@code cause} (the damage cause, e.g. {@code entity_attack}, {@code fall}),
+     * {@code message} (the death message), {@code world}, {@code x}, {@code y}, {@code z}, and when another player
+     * killed them {@code killer} (UUID), {@code killerName} and {@code weapon} (the item in the killer's hand).
+     */
+    public static final String DEATH = "death";
+
+    /** A player's game mode changed (Agent). Data: {@code from}, {@code to}, e.g. {@code survival}. */
+    public static final String GAMEMODE = "gamemode";
+
+    /**
+     * A player was teleported by a command, a plugin, or a portal (Agent); ender pearls and the like are left out.
+     * Data: {@code cause}, {@code from} and {@code to}, each with {@code world}, {@code x}, {@code y}, {@code z}.
+     */
+    public static final String TELEPORT = "teleport";
+
+    /**
+     * Items a player dropped, folded over a few seconds (Agent). Data: {@code items} (each {@code type} and
+     * {@code amount}), {@code total}, and where: {@code world}, {@code x}, {@code y}, {@code z}.
+     */
+    public static final String ITEM_DROP = "item_drop";
+
+    /**
      * Anticheat flags of one check, folded together over up to a minute (Agent). Data: {@code source}
      * ({@code grim}, {@code vulcan}, or the plugin that reported through the Argos API), {@code check},
      * {@code count}, {@code violations} (the highest level the check reached), {@code verbose} (details of the
@@ -63,6 +85,14 @@ public final class EventTypes {
      * take Console access away, never give it.
      */
     public static final String CONSOLE_ACCESS = "console_access";
+
+    /**
+     * Which role nodes a player has (proxy, or standalone Agent), see {@link dev.argos.protocol.rpc.RoleNodes}.
+     * Sent at login, and later when the result changes. Data: {@code roles} (ids of the roles whose node the player
+     * has), {@code wildcard} (the player has the probe node, so the nodes say nothing), {@code online} (false when a
+     * permission plugin was asked about a player who is not on the network).
+     */
+    public static final String STAFF_NODES = "staff_nodes";
 
     private EventTypes() {
     }

@@ -40,6 +40,13 @@ class ConsoleWebConfig implements WebMvcConfigurer {
     }
 
     @Bean
+    FilterRegistrationBean<CacheHeadersFilter> cacheHeadersFilter() {
+        FilterRegistrationBean<CacheHeadersFilter> registration = new FilterRegistrationBean<>(new CacheHeadersFilter());
+        registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 15);
+        return registration;
+    }
+
+    @Bean
     FilterRegistrationBean<SpaFallbackFilter> spaFallbackFilter() {
         FilterRegistrationBean<SpaFallbackFilter> registration = new FilterRegistrationBean<>(new SpaFallbackFilter());
         registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 20);

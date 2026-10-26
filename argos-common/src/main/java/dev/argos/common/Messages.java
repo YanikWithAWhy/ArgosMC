@@ -62,14 +62,17 @@ public final class Messages {
         return new Messages(texts, null);
     }
 
-    /** Pass strings, not numbers, as arguments; numbers would be formatted with grouping separators. */
+    /**
+     * Pass strings, not numbers, as arguments; numbers would be formatted with grouping separators. Colour codes
+     * count only in the message itself: an argument such as a player's text keeps its {@code &} as typed.
+     */
     public String get(String key, Object... args) {
         String pattern = texts.getProperty(key);
         if (pattern == null) {
             return key;
         }
-        String text = args.length == 0 ? pattern : new MessageFormat(pattern, Locale.ROOT).format(args);
-        return COLOR_CODE.matcher(text).replaceAll("§$1");
+        String coloured = COLOR_CODE.matcher(pattern).replaceAll("§$1");
+        return args.length == 0 ? coloured : new MessageFormat(coloured, Locale.ROOT).format(args);
     }
 
     public boolean has(String key) {

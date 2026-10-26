@@ -27,6 +27,10 @@ public record GatewayConfig(CoreConnectionConfig connection, boolean allowWhenCo
             core.url=ws://localhost:8080/agent
             # Token of this proxy. Create one with the Core's --add-server option (later in the Console).
             core.token=
+            # Unencrypted ws:// only works to this machine (localhost). Set this to true to allow it to another
+            # machine, e.g. over a private network you trust; the token and players' addresses then cross it
+            # unencrypted.
+            core.allow-insecure=false
 
             # Let players in while no punishments are known yet, e.g. on the very first start with the Core
             # unreachable. Once the proxy has talked to the Core, it keeps a copy and checks against that.
@@ -59,7 +63,8 @@ public record GatewayConfig(CoreConnectionConfig connection, boolean allowWhenCo
             properties.load(reader);
         }
         return new GatewayConfig(
-                CoreConnectionConfig.of(properties.getProperty("core.url"), properties.getProperty("core.token")),
+                CoreConnectionConfig.of(properties.getProperty("core.url"), properties.getProperty("core.token"),
+                        Boolean.parseBoolean(properties.getProperty("core.allow-insecure", "false").trim())),
                 Boolean.parseBoolean(properties.getProperty("login.allow-when-core-unknown", "true").trim()),
                 Boolean.parseBoolean(properties.getProperty("punishments.in-game", "false").trim()),
                 properties.getProperty("appeal", "").trim());

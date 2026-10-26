@@ -4,9 +4,8 @@ import dev.argos.core.servers.Tokens;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -23,9 +22,12 @@ class LoginChallenges {
 
     static final Duration LIFETIME = Duration.ofMinutes(5);
     static final int MAX_CODE_ATTEMPTS = 5;
-    private static final int OPTIONS = 3;
+    /** Confirmations in game a staff member gets at most in {@link #PROMPT_WINDOW}, against prompt fatigue. */
+    static final int MAX_PROMPTS = 3;
+    static final Duration PROMPT_WINDOW = Duration.ofMinutes(15);
 
     private final Map<String, Challenge> challenges = new ConcurrentHashMap<>();
+    private final Map<UUID, Deque<Instant>> prompts = new ConcurrentHashMap<>();
     private final SecureRandom random = new SecureRandom();
 
     /** All state changes go through the synchronized methods. */
@@ -36,7 +38,6 @@ class LoginChallenges {
         final Instant expiresAt;
         private int codeAttempts;
         private Integer number;
-        private List<Integer> options = List.of();
         private boolean confirmed;
         private boolean finished;
 
@@ -55,10 +56,6 @@ class LoginChallenges {
 
         synchronized int number() {
             return number == null ? -1 : number;
-        }
-
-        synchronized List<Integer> options() {
-            return options;
         }
 
         synchronized boolean confirmed() {
@@ -96,26 +93,31 @@ class LoginChallenges {
         return Optional.of(challenge);
     }
 
-    /** Picks the number the Console shows and the options the player chooses from in game. */
+    /** Picks the four-digit number the Console shows and the player types in game. */
     void prepareConfirmation(Challenge challenge) {
         synchronized (challenge) {
-            if (challenge.number != null) {
-                return;
+            if (challenge.number == null) {
+                challenge.number = 1000 + random.nextInt(9000);
             }
-            List<Integer> options = new ArrayList<>();
-            while (options.size() < OPTIONS) {
-                int option = 10 + random.nextInt(90);
-                if (!options.contains(option)) {
-                    options.add(option);
-                }
-            }
-            challenge.number = options.get(random.nextInt(OPTIONS));
-            Collections.sort(options);
-            challenge.options = List.copyOf(options);
         }
     }
 
-    /** One try: a wrong number ends the challenge. */
+    /** Counts a prompt in game; false once the staff member got {@link #MAX_PROMPTS} lately. */
+    boolean allowPrompt(UUID staff, Instant now) {
+        Deque<Instant> recent = prompts.computeIfAbsent(staff, ignored -> new ArrayDeque<>());
+        synchronized (recent) {
+            while (!recent.isEmpty() && recent.peekFirst().isBefore(now.minus(PROMPT_WINDOW))) {
+                recent.removeFirst();
+            }
+            if (recent.size() >= MAX_PROMPTS) {
+                return false;
+            }
+            recent.addLast(now);
+            return true;
+        }
+    }
+
+    /** One try: a wrong number, or saying it was not them, ends the challenge. */
     boolean confirm(String id, UUID staff, int number) {
         Optional<Challenge> found = find(id).filter(challenge -> challenge.staff.equals(staff));
         if (found.isEmpty()) {
@@ -143,5 +145,10 @@ class LoginChallenges {
     void forgetExpired() {
         Instant now = Instant.now();
         challenges.values().removeIf(challenge -> now.isAfter(challenge.expiresAt));
+        prompts.values().removeIf(recent -> {
+            synchronized (recent) {
+                return recent.isEmpty() || recent.peekLast().isBefore(now.minus(PROMPT_WINDOW));
+            }
+        });
     }
 }

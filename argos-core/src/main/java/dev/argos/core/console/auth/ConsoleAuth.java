@@ -17,6 +17,7 @@ import dev.argos.core.players.PlayerDirectory;
 import dev.argos.core.staff.StaffAlerts;
 import dev.argos.core.staff.Permission;
 import dev.argos.core.staff.Role;
+import dev.argos.core.staff.RoleSync;
 import dev.argos.core.staff.StaffDirectory;
 import dev.argos.protocol.ServerRole;
 import dev.argos.protocol.rpc.ConsoleConfirmPrompt;
@@ -63,12 +64,15 @@ public class ConsoleAuth {
     private final ConnectionRegistry connections;
     private final StaffAlerts alerts;
     private final AuditLog audit;
+    private final RoleSync roleSync;
     private final CoreProperties.Console settings;
 
     ConsoleAuth(ConsoleAccounts accounts, ConsoleSessions sessions, SetupTokens setupTokens, BackupCodes backupCodes,
             ConsoleKey key, Passwords passwords, LoginThrottle throttle, LoginChallenges challenges,
             BootstrapCode bootstrap, StaffDirectory staff, PlayerDirectory players, OnlinePlayers online,
-            ConnectionRegistry connections, StaffAlerts alerts, AuditLog audit, CoreProperties properties) {
+            ConnectionRegistry connections, StaffAlerts alerts, AuditLog audit, CoreProperties properties,
+            RoleSync roleSync) {
+        this.roleSync = roleSync;
         this.accounts = accounts;
         this.sessions = sessions;
         this.setupTokens = setupTokens;
@@ -218,6 +222,7 @@ public class ConsoleAuth {
             throw wrongNameOrPassword();
         }
         requireUsable(found);
+        requireConfirmed(found, now);
         Challenge challenge = challenges.create(found.id(), found.name());
         return new LoginStart(challenge.id, settings.inGameConfirmation() && online.isOnline(found.id()));
     }
@@ -240,7 +245,10 @@ public class ConsoleAuth {
         return finish(challenge, account, userAgent);
     }
 
-    /** Second step, the other way: sends the numbers to the player in game; the Console shows the right one. */
+    /**
+     * Second step, the other way: the Console shows a four-digit number, and the player types it in game. At most
+     * three prompts per staff member in 15 minutes, so nobody gets flooded into confirming by accident.
+     */
     public int startInGameConfirmation(String challengeId) {
         Challenge challenge = challenge(challengeId);
         if (!settings.inGameConfirmation()) {
@@ -249,9 +257,13 @@ public class ConsoleAuth {
         if (!online.isOnline(challenge.staff)) {
             throw new RequestException(ErrorCodes.INVALID_REQUEST, "You are not online in game");
         }
+        if (!challenges.allowPrompt(challenge.staff, Instant.now())) {
+            throw new RequestException(ConsoleErrors.THROTTLED, "You asked to confirm in game too often. Use your "
+                    + "authenticator app, or try again in 15 minutes");
+        }
         challenges.prepareConfirmation(challenge);
         connections.push(connection -> connection.server().role() == ServerRole.AGENT, Topics.CONSOLE_CONFIRM_PROMPT,
-                new ConsoleConfirmPrompt(challenge.staff, challenge.id, challenge.options()));
+                new ConsoleConfirmPrompt(challenge.staff, challenge.id, List.of()));
         return challenge.number();
     }
 
@@ -269,10 +281,14 @@ public class ConsoleAuth {
         return Optional.of(finish(challenge, accountForLogin(challenge.staff), userAgent));
     }
 
-    /** The number a player clicked in game. A wrong one cancels the login. */
+    /**
+     * The number a player typed in game. A wrong one, or 0 for "not me", cancels the login and counts as a failed
+     * attempt for the account.
+     */
     public boolean confirmInGame(UUID player, String challengeId, int number) {
         boolean confirmed = challenges.confirm(challengeId, player, number);
         if (!confirmed) {
+            players.find(player).ifPresent(known -> throttle.failedForAccount(known.name(), Instant.now()));
             audit.record(player, "console_confirm_rejected", player, null);
         }
         return confirmed;
@@ -306,7 +322,7 @@ public class ConsoleAuth {
         }
         Optional<Account> account = accounts.find(session.get().staff())
                 .filter(a -> a.status() == Status.ACTIVE && a.role() != null);
-        if (account.isEmpty()) {
+        if (account.isEmpty() || !roleSync.confirmed(account.get().id(), account.get().role(), Instant.now())) {
             return Optional.empty();
         }
         sessions.touch(session.get());
@@ -389,7 +405,15 @@ public class ConsoleAuth {
     @Transactional
     public void changePassword(ConsoleUser user, String current, String next) {
         Account account = usableAccount(user.id());
+        Instant now = Instant.now();
+        Duration wait = throttle.waitForAccount(account.name(), now);
+        if (!wait.isZero()) {
+            throw new RequestException(ConsoleErrors.THROTTLED, "Too many wrong passwords. Try again in "
+                    + Math.max(1, wait.toMinutes()) + " minutes");
+        }
         if (!passwords.matches(current, account.passwordHash())) {
+            // Counts like a wrong login, so a session cannot be used to guess the password.
+            throttle.failedForAccount(account.name(), now);
             throw new RequestException(ErrorCodes.INVALID_REQUEST, "Your current password is not right");
         }
         passwords.validate(next, account.name());
@@ -475,6 +499,39 @@ public class ConsoleAuth {
         audit.record(actor, "console_account_reset", target, null);
     }
 
+    /**
+     * Unlocks an account from the command line, for when no Manager can log in any more, e.g. after all Managers
+     * were locked out. Whoever runs the Core's command line already controls the Core.
+     *
+     * @return false if there is no locked account
+     */
+    @Transactional
+    public boolean unlockFromCommandLine(UUID target) {
+        Optional<Account> account = accounts.find(target).filter(found -> found.status() == Status.LOCKED);
+        if (account.isEmpty()) {
+            return false;
+        }
+        accounts.approve(target, null);
+        JsonObject details = new JsonObject();
+        details.addProperty("source", "command line");
+        audit.record(null, "console_account_unlocked", target, details);
+        return true;
+    }
+
+    /** Deletes an account from the command line; its owner can set up a new one in game. */
+    @Transactional
+    public boolean resetFromCommandLine(UUID target) {
+        if (accounts.find(target).isEmpty()) {
+            return false;
+        }
+        sessions.deleteAll(target, null);
+        accounts.delete(target);
+        JsonObject details = new JsonObject();
+        details.addProperty("source", "command line");
+        audit.record(null, "console_account_reset", target, details);
+        return true;
+    }
+
     /** A server reported that the staff member lacks {@code argos.console.access}; the account is locked. */
     @Transactional
     public void permissionMissing(UUID player, String server) {
@@ -516,7 +573,16 @@ public class ConsoleAuth {
     private Account accountForLogin(UUID id) {
         Account account = accounts.find(id).filter(found -> !barred(found)).orElseThrow(ConsoleAuth::wrongNameOrPassword);
         requireUsable(account);
+        requireConfirmed(account, Instant.now());
         return account;
+    }
+
+    /** With roles from permission nodes, the role has to have been confirmed in game; see {@link RoleSync}. */
+    private void requireConfirmed(Account account, Instant now) {
+        if (!roleSync.confirmed(account.id(), account.role(), now)) {
+            throw new RequestException(ConsoleErrors.CONFIRM_IN_GAME, "Join the Minecraft server once, so Argos "
+                    + "can confirm your staff role, then log in again");
+        }
     }
 
     private Account usableAccount(UUID id) {

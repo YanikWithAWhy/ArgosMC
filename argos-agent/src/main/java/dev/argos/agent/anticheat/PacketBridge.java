@@ -17,6 +17,7 @@ import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPl
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerFlying;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPong;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerCloseWindow;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityVelocity;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerOpenHorseWindow;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerOpenWindow;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPing;
@@ -33,6 +34,8 @@ final class PacketBridge implements PacketListener {
     private static final int FORCED_TURN_PACKETS = 3;
     private static final long RESPAWN_GRACE_MILLIS = 5_000;
     private static final long TELEPORT_GRACE_MILLIS = 1_000;
+    /** Knockback and explosions push a player around for a while. */
+    private static final long VELOCITY_GRACE_MILLIS = 2_500;
 
     private final Map<UUID, CheckPlayer> players;
 
@@ -78,6 +81,7 @@ final class PacketBridge implements PacketListener {
                 }
             }
         } else if (type == PacketType.Play.Client.ANIMATION) {
+            player.aura.swing();
             if (!player.exempt) {
                 player.clicks.swing();
             }
@@ -108,6 +112,8 @@ final class PacketBridge implements PacketListener {
             player.y = flying.getLocation().getY();
             player.z = flying.getLocation().getZ();
             player.hasPosition = true;
+            MovementChecks.State state = player.exempt ? MovementChecks.State.UNKNOWN : player.moveState;
+            player.movement.moved(player.x, player.y, player.z, flying.isOnGround(), state, now);
         }
         boolean turned = false;
         if (flying.hasRotationChanged()) {
@@ -136,6 +142,7 @@ final class PacketBridge implements PacketListener {
         }
         player.packets.attack(interact.getEntityId(), player.entityId);
         player.inventory.attack();
+        player.aura.attack(interact.getEntityId());
         if (!player.exempt && !player.inVehicle && player.hasPosition) {
             player.combat.attack(interact.getEntityId(), player.x, player.y, player.z, player.entityRange);
         }
@@ -173,12 +180,20 @@ final class PacketBridge implements PacketListener {
             player.inventory.serverClosed(new WrapperPlayServerCloseWindow(event).getWindowId());
         } else if (type == PacketType.Play.Server.PLAYER_POSITION_AND_LOOK) {
             player.timer.grace(now, TELEPORT_GRACE_MILLIS);
+            player.movement.grace(now, TELEPORT_GRACE_MILLIS);
+        } else if (type == PacketType.Play.Server.ENTITY_VELOCITY) {
+            if (new WrapperPlayServerEntityVelocity(event).getEntityId() == player.entityId) {
+                player.movement.grace(now, VELOCITY_GRACE_MILLIS);
+            }
+        } else if (type == PacketType.Play.Server.EXPLOSION) {
+            player.movement.grace(now, VELOCITY_GRACE_MILLIS);
         } else if (type == PacketType.Play.Server.PLAYER_ROTATION) {
             // Turns the head without a teleport, so no confirmation comes back.
             player.forcedTurns = FORCED_TURN_PACKETS;
         } else if (type == PacketType.Play.Server.RESPAWN || type == PacketType.Play.Server.JOIN_GAME) {
             player.packets.respawned();
             player.timer.grace(now, RESPAWN_GRACE_MILLIS);
+            player.movement.grace(now, RESPAWN_GRACE_MILLIS);
         }
     }
 }

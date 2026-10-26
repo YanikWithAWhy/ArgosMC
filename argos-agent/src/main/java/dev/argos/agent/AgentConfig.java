@@ -11,12 +11,17 @@ import org.bukkit.configuration.file.FileConfiguration;
 /** The Agent's {@code config.yml}. */
 record AgentConfig(CoreConnectionConfig connection, boolean standalone, boolean allowWhenCoreUnknown,
         boolean inGamePunishments, boolean consoleAccessCheck, Duration reportCooldown, Set<String> hiddenCommands,
-        Set<String> mutedCommands, String appeal) {
+        Set<String> mutedCommands, String appeal, Recording recording) {
+
+    /** Which game events are sent to the Core for the timeline. Chat and commands are always sent. */
+    record Recording(boolean deaths, boolean gameModes, boolean teleports, boolean drops) {
+    }
 
     /** @throws IllegalArgumentException if the connection settings are missing or invalid */
     static AgentConfig from(FileConfiguration config) {
         return new AgentConfig(
-                CoreConnectionConfig.of(config.getString("core.url"), config.getString("core.token")),
+                CoreConnectionConfig.of(config.getString("core.url"), config.getString("core.token"),
+                        config.getBoolean("core.allow-insecure", false)),
                 config.getBoolean("standalone", false),
                 config.getBoolean("allow-when-core-unknown", true),
                 config.getBoolean("punishments-in-game", false),
@@ -24,7 +29,9 @@ record AgentConfig(CoreConnectionConfig connection, boolean standalone, boolean 
                 Duration.ofSeconds(Math.max(0, config.getInt("reports.cooldown-seconds", 60))),
                 lowerCase(config.getStringList("hidden-commands")),
                 lowerCase(config.getStringList("muted-commands")),
-                config.getString("appeal", ""));
+                config.getString("appeal", ""),
+                new Recording(config.getBoolean("record.deaths", true), config.getBoolean("record.game-modes", true),
+                        config.getBoolean("record.teleports", true), config.getBoolean("record.item-drops", true)));
     }
 
     private static Set<String> lowerCase(List<String> values) {

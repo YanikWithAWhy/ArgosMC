@@ -18,6 +18,9 @@ public final class CloseCodes {
     /** The server's token was revoked or replaced in the Console. */
     public static final int TOKEN_REVOKED = 4005;
 
+    /** Another connection with the same token took over; only one connection per token is kept. */
+    public static final int REPLACED = 4006;
+
     private CloseCodes() {
     }
 }

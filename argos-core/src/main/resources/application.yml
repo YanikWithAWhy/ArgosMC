@@ -6,10 +6,15 @@ spring:
   datasource:
     url: ${ARGOS_DB_URL:jdbc:postgresql://localhost:5432/argos}
     username: ${ARGOS_DB_USER:argos}
-    password: ${ARGOS_DB_PASSWORD:argos}
+    # No default: the Core does not start without a password, see DatabasePasswordCheck.
+    password: ${ARGOS_DB_PASSWORD:}
 
 server:
   port: ${ARGOS_PORT:8080}
+  # Behind Caddy or nginx, the address of a Console visitor comes from X-Forwarded-For, so the login throttle counts
+  # per visitor instead of per proxy. The header is only trusted from private and loopback addresses, where a reverse
+  # proxy sits; for a proxy elsewhere, set SERVER_TOMCAT_REMOTEIP_INTERNAL_PROXIES to a pattern of its address.
+  forward-headers-strategy: native
 
 argos:
   core:

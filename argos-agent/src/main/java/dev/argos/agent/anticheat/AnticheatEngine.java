@@ -18,6 +18,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
+import org.bukkit.NamespacedKey;
+import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.block.Block;
@@ -33,6 +35,7 @@ import org.bukkit.event.block.BlockDamageEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.BoundingBox;
 
@@ -63,6 +66,8 @@ public final class AnticheatEngine implements Listener {
     private final TargetHistory history = new TargetHistory();
     private CheckConfig config;
     private boolean pings;
+    /** Whether any movement check runs; looking at the blocks around every player costs a little each tick. */
+    private boolean movement;
     private PacketListenerCommon listener;
     private boolean initialized;
     private BukkitTask ticker;
@@ -92,6 +97,8 @@ public final class AnticheatEngine implements Listener {
         listener = PacketEvents.getAPI().getEventManager()
                 .registerListener(new PacketBridge(players), PacketListenerPriority.LOWEST);
         pings = NEED_PINGS.stream().anyMatch(config::active);
+        movement = java.util.Arrays.stream(Check.values())
+                .anyMatch(check -> check.category() == Check.Category.MOVEMENT && config.active(check));
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         for (Player player : plugin.getServer().getOnlinePlayers()) {
             join(player);
@@ -157,6 +164,9 @@ public final class AnticheatEngine implements Listener {
             }
             checked.exempt = exempt(player);
             checked.inVehicle = player.isInsideVehicle();
+            if (movement) {
+                checked.moveState = Surroundings.of(player);
+            }
             checked.entityRange = Ranges.entity(player);
             if (pings) {
                 int id = checked.transactions.next(now, tick);
@@ -240,6 +250,110 @@ public final class AnticheatEngine implements Listener {
             return block.getBreakSpeed(player);
         } catch (LinkageError | RuntimeException e) {
             return 0;
+        }
+    }
+
+    /** What the movement checks need to know about the blocks and effects around a player. Main thread only. */
+    private static final class Surroundings {
+
+        private static final Set<String> SPECIAL = Set.of("COBWEB", "POWDER_SNOW", "BUBBLE_COLUMN", "SCAFFOLDING",
+                "HONEY_BLOCK", "SWEET_BERRY_BUSH", "LADDER", "VINE", "TWISTING_VINES", "TWISTING_VINES_PLANT",
+                "WEEPING_VINES", "WEEPING_VINES_PLANT", "CAVE_VINES", "CAVE_VINES_PLANT");
+        private static final Set<String> SLIPPERY = Set.of("ICE", "PACKED_ICE", "BLUE_ICE", "FROSTED_ICE",
+                "SOUL_SAND", "SOUL_SOIL");
+        /** Below the feet, how far down ground still counts, and how far down bouncy blocks matter. */
+        private static final double GROUND_DEPTH = 1.5;
+        private static final int BOUNCE_DEPTH = 4;
+        private static final PotionEffectType LEVITATION = effect("levitation");
+        private static final PotionEffectType SLOW_FALLING = effect("slow_falling");
+        private static final PotionEffectType JUMP_BOOST = effect("jump_boost");
+        private static final Attribute MOVEMENT_SPEED = attribute("MOVEMENT_SPEED", "GENERIC_MOVEMENT_SPEED");
+
+        static MovementChecks.State of(Player player) {
+            boolean exempt = player.getAllowFlight() || player.isFlying() || player.isGliding() || player.isRiptiding()
+                    || player.isInsideVehicle() || player.isDead() || player.isClimbing() || has(player, LEVITATION)
+                    || has(player, SLOW_FALLING);
+            BoundingBox box = player.getBoundingBox();
+            World world = player.getWorld();
+            double[][] corners = {{box.getMinX(), box.getMinZ()}, {box.getMaxX(), box.getMinZ()},
+                    {box.getMinX(), box.getMaxZ()}, {box.getMaxX(), box.getMaxZ()}};
+            boolean ground = false;
+            boolean liquidBelow = true;
+            boolean slippery = false;
+            boolean bouncy = false;
+            boolean special = false;
+            boolean liquid = player.isInWater() || player.isSwimming();
+            for (double[] corner : corners) {
+                int x = (int) Math.floor(corner[0]);
+                int z = (int) Math.floor(corner[1]);
+                for (double depth = 0.01; depth <= GROUND_DEPTH; depth += 0.5) {
+                    if (!world.getBlockAt(x, (int) Math.floor(box.getMinY() - depth), z).isPassable()) {
+                        ground = true;
+                    }
+                }
+                Block below = world.getBlockAt(x, (int) Math.floor(box.getMinY() - 0.01), z);
+                liquidBelow &= below.isLiquid();
+                slippery |= SLIPPERY.contains(below.getType().name());
+                for (int down = 1; down <= BOUNCE_DEPTH && !bouncy; down++) {
+                    String type = world.getBlockAt(x, (int) Math.floor(box.getMinY()) - down, z).getType().name();
+                    bouncy = type.equals("SLIME_BLOCK") || type.endsWith("_BED");
+                }
+                for (int y = (int) Math.floor(box.getMinY()); y <= (int) Math.floor(box.getMaxY()); y++) {
+                    Block inside = world.getBlockAt(x, y, z);
+                    special |= SPECIAL.contains(inside.getType().name());
+                    liquid |= inside.isLiquid();
+                }
+            }
+            return new MovementChecks.State(exempt || special, ground, liquid, liquidBelow && !ground(corners, world, box),
+                    slippery, bouncy, has(player, JUMP_BOOST), speedFactor(player));
+        }
+
+        /** Whether anything solid is level with the feet, e.g. the edge of a pool the player stands on. */
+        private static boolean ground(double[][] corners, World world, BoundingBox box) {
+            for (double[] corner : corners) {
+                Block below = world.getBlockAt((int) Math.floor(corner[0]), (int) Math.floor(box.getMinY() - 0.01),
+                        (int) Math.floor(corner[1]));
+                if (!below.isPassable() && !below.isLiquid()) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /** Movement speed against a normal one; sprinting is already in the limit. */
+        private static double speedFactor(Player player) {
+            if (MOVEMENT_SPEED == null) {
+                return 1;
+            }
+            AttributeInstance speed = player.getAttribute(MOVEMENT_SPEED);
+            if (speed == null) {
+                return 1;
+            }
+            return speed.getValue() / (player.isSprinting() ? 0.13 : 0.1);
+        }
+
+        private static boolean has(Player player, PotionEffectType type) {
+            return type != null && player.hasPotionEffect(type);
+        }
+
+        @SuppressWarnings("deprecation")
+        private static PotionEffectType effect(String key) {
+            try {
+                return PotionEffectType.getByKey(NamespacedKey.minecraft(key));
+            } catch (LinkageError | RuntimeException e) {
+                return null;
+            }
+        }
+
+        private static Attribute attribute(String... names) {
+            for (String name : names) {
+                try {
+                    return (Attribute) Attribute.class.getField(name).get(null);
+                } catch (ReflectiveOperationException | LinkageError | ClassCastException e) {
+                    // Renamed in 1.21.3; try the next name.
+                }
+            }
+            return null;
         }
     }
 

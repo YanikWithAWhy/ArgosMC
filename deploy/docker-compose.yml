@@ -24,7 +24,9 @@ services:
       ARGOS_DB_PASSWORD: ${ARGOS_DB_PASSWORD}
       ARGOS_PUBLIC_URL: ${ARGOS_PUBLIC_URL:?set ARGOS_PUBLIC_URL in .env}
     ports:
-      - "8080:8080"
+      # Only on this machine: put Caddy or nginx with HTTPS in front, so the Console and the plugins'
+      # connections are encrypted. Plugins on this same machine can still use ws://localhost:8080/agent.
+      - "127.0.0.1:8080:8080"
     volumes:
       # IP hash key and Console key. Back them up apart from the database: without them, stored IP hashes no
       # longer match and every staff member has to set up their Console account again.

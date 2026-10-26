@@ -15,6 +15,8 @@ public final class ConsoleErrors {
     public static final String INVALID_CODE = "invalid_code";
     public static final String ACCOUNT_PENDING = "account_pending";
     public static final String ACCOUNT_LOCKED = "account_locked";
+    /** Roles come from permission nodes and this staff member's role was not confirmed in game lately. */
+    public static final String CONFIRM_IN_GAME = "confirm_in_game";
 
     private ConsoleErrors() {
     }

@@ -139,12 +139,25 @@ class AgentSocketHandler extends TextWebSocketHandler {
             return;
         }
 
+        java.util.Optional<Boolean> pinned = servers.standalone(server.id());
+        if (pinned.isPresent() && pinned.get() != hello.standalone()) {
+            close(session, CloseCodes.ROLE_MISMATCH, pinned.get()
+                    ? "this token belongs to a standalone server; replace the token to use it behind a proxy"
+                    : "this token belongs to a server behind a proxy; replace the token to run it standalone");
+            return;
+        }
+        if (pinned.isEmpty()) {
+            servers.pinStandalone(server.id(), hello.standalone());
+        }
+
         WebSocketSession safeSession = (WebSocketSession) session.getAttributes().get(SAFE_SESSION_ATTRIBUTE);
         Connection connection = new Connection(safeSession, server, hello);
         session.getAttributes().put(CONNECTION_ATTRIBUTE, connection);
         servers.recordHello(server.id(), hello);
         connection.send(new Welcome(ProtocolVersion.CURRENT, server.name(), coreVersion,
                 hello.handlesLogins() ? ipHashKey.base64() : null));
+        // One connection per token: a second one takes over, so a stolen token does not go unnoticed.
+        connections.replaceOthers(connection);
         // Register before sending the snapshots: a change in between then arrives twice, never not at all.
         connections.add(connection);
         listeners.forEach(listener -> listener.onConnected(connection));

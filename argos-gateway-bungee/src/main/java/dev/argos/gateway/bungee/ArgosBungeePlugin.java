@@ -9,7 +9,10 @@ import dev.argos.protocol.ProtocolVersion;
 import dev.argos.protocol.ServerRole;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import net.md_5.bungee.api.chat.TextComponent;
 import net.md_5.bungee.api.config.ServerInfo;
@@ -42,6 +45,8 @@ public final class ArgosBungeePlugin extends Plugin implements GatewayPlatform {
         runtime = new GatewayRuntime(dataDirectory, config, hello, new JulLogger(getLogger()), this);
         runtime.start(platform, version);
         getProxy().getPluginManager().registerListener(this, new PlayerListener(runtime));
+        GatewayRuntime started = runtime;
+        getProxy().getScheduler().schedule(this, started::checkRoles, 1, 1, TimeUnit.MINUTES);
     }
 
     @Override
@@ -58,6 +63,19 @@ public final class ArgosBungeePlugin extends Plugin implements GatewayPlatform {
         if (player != null) {
             player.disconnect(TextComponent.fromLegacy(message));
         }
+    }
+
+    @Override
+    public boolean hasPermission(UUID playerId, String permission) {
+        ProxiedPlayer player = getProxy().getPlayer(playerId);
+        return player != null && player.hasPermission(permission);
+    }
+
+    @Override
+    public Map<UUID, String> onlinePlayers() {
+        Map<UUID, String> online = new HashMap<>();
+        getProxy().getPlayers().forEach(player -> online.put(player.getUniqueId(), player.getName()));
+        return online;
     }
 
     @Override

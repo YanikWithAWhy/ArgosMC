@@ -1,0 +1,15 @@
+# Weekly update pull requests for Gradle, npm and the GitHub Actions, which are pinned to commit SHAs.
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: npm
+    directory: /argos-console
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

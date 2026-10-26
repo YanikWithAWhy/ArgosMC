@@ -35,6 +35,17 @@ class CoreConnectionConfigTest {
     }
 
     @Test
+    void unencryptedOnlyToThisMachineUnlessAllowed() {
+        assertEquals("ws", CoreConnectionConfig.of("ws://localhost:8080/agent", "secret").uri().getScheme());
+        assertEquals("ws", CoreConnectionConfig.of("ws://127.0.0.1:8080/agent", "secret").uri().getScheme());
+        assertEquals("ws", CoreConnectionConfig.of("ws://[::1]:8080/agent", "secret").uri().getScheme());
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> CoreConnectionConfig.of("ws://argos.example.com/agent", "secret"));
+        assertTrue(e.getMessage().contains("allow-insecure"));
+        assertEquals("ws", CoreConnectionConfig.of("ws://10.0.0.5:8080/agent", "secret", true).uri().getScheme());
+    }
+
+    @Test
     void toStringHidesToken() {
         CoreConnectionConfig config = CoreConnectionConfig.of("ws://localhost:8080/agent", "secret");
 

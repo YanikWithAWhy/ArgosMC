@@ -4,6 +4,7 @@ import com.google.inject.Inject;
 import com.velocitypowered.api.event.Subscribe;
 import com.velocitypowered.api.event.proxy.ProxyInitializeEvent;
 import com.velocitypowered.api.event.proxy.ProxyShutdownEvent;
+import com.velocitypowered.api.plugin.Dependency;
 import com.velocitypowered.api.plugin.Plugin;
 import com.velocitypowered.api.plugin.annotation.DataDirectory;
 import com.velocitypowered.api.proxy.ProxyServer;
@@ -16,7 +17,10 @@ import dev.argos.protocol.ProtocolVersion;
 import dev.argos.protocol.ServerRole;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.slf4j.Logger;
@@ -25,7 +29,9 @@ import org.slf4j.Logger;
         id = "argos",
         name = "Argos",
         version = BuildInfo.VERSION,
-        description = "Reports, anticheat and punishments for Spigot and Paper networks")
+        description = "Reports, anticheat and punishments for Spigot and Paper networks",
+        // Loaded first when installed, so Argos can read role nodes of offline staff.
+        dependencies = @Dependency(id = "luckperms", optional = true))
 public final class ArgosVelocityPlugin implements GatewayPlatform {
 
     private final ProxyServer proxy;
@@ -60,6 +66,8 @@ public final class ArgosVelocityPlugin implements GatewayPlatform {
         runtime = new GatewayRuntime(dataDirectory, config, hello, new Slf4jLogger(logger), this);
         runtime.start(version.getName(), version.getVersion());
         proxy.getEventManager().register(this, new PlayerListener(runtime));
+        GatewayRuntime started = runtime;
+        proxy.getScheduler().buildTask(this, started::checkRoles).repeat(1, TimeUnit.MINUTES).schedule();
     }
 
     @Subscribe
@@ -79,6 +87,18 @@ public final class ArgosVelocityPlugin implements GatewayPlatform {
     public void connect(UUID playerId, String server) {
         proxy.getPlayer(playerId).ifPresent(player -> proxy.getServer(server)
                 .ifPresent(target -> player.createConnectionRequest(target).fireAndForget()));
+    }
+
+    @Override
+    public boolean hasPermission(UUID playerId, String permission) {
+        return proxy.getPlayer(playerId).map(player -> player.hasPermission(permission)).orElse(false);
+    }
+
+    @Override
+    public Map<UUID, String> onlinePlayers() {
+        Map<UUID, String> online = new HashMap<>();
+        proxy.getAllPlayers().forEach(player -> online.put(player.getUniqueId(), player.getUsername()));
+        return online;
     }
 
     static Component component(String legacyText) {

@@ -7,6 +7,7 @@ import { ErrorNote, Loading, Section, When } from "../ui/bits";
 import { Button } from "../ui/Button";
 import { Field, Input } from "../ui/Field";
 import { BackupCodeList } from "../ui/BackupCodeList";
+import { AppearanceSettings } from "./AppearanceSettings";
 
 const ACCOUNT_KEY = ["account"] as const;
 
@@ -25,6 +26,7 @@ export default function AccountPage() {
         <h1>Your account</h1>
         <p className="text-ink-2">{data.name}, {data.role}</p>
       </div>
+      <AppearanceSettings />
       <PasswordForm />
       <BackupCodes left={data.backupCodesLeft} />
       <Sessions account={data} />

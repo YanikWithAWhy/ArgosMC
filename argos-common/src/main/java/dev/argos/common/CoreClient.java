@@ -2,6 +2,7 @@ package dev.argos.common;
 
 import com.google.gson.JsonObject;
 import dev.argos.protocol.Ack;
+import dev.argos.protocol.CloseCodes;
 import dev.argos.protocol.Event;
 import dev.argos.protocol.EventBatch;
 import dev.argos.protocol.Hello;
@@ -95,6 +96,8 @@ public final class CoreClient implements AutoCloseable {
 
     private volatile boolean welcomed;
     private volatile boolean closed;
+    /** Another server took over this token; see {@link CloseCodes#REPLACED}. */
+    private volatile boolean replaced;
 
     /**
      * @param bufferFile where undelivered events are kept across a restart, or {@code null} to drop them
@@ -333,6 +336,12 @@ public final class CoreClient implements AutoCloseable {
         if (webSocket != socket) {
             return;
         }
+        if (statusCode == CloseCodes.REPLACED) {
+            // Another server with this token connected. Reconnecting would only push it out in turn.
+            replaced = true;
+            logger.warn("Another server connected to the Argos Core with this server's token, so this one was "
+                    + "disconnected. Give every server its own token; this one does not reconnect until restarted.");
+        }
         onConnectionLost("closed by the Core (" + statusCode + (reason.isEmpty() ? "" : ": " + reason) + ")");
     }
 
@@ -345,7 +354,7 @@ public final class CoreClient implements AutoCloseable {
         }
         pendingRequests.values().forEach(request -> request.completeExceptionally(unavailable()));
         pendingRequests.clear();
-        if (closed) {
+        if (closed || replaced) {
             return;
         }
         long delay = Math.min(MAX_RECONNECT_DELAY_MILLIS, MIN_RECONNECT_DELAY_MILLIS << Math.min(failedAttempts, 6));

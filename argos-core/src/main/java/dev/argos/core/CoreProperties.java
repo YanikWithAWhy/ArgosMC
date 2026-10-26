@@ -51,7 +51,8 @@ public record CoreProperties(
      * @param sessionIdleTimeout a login ends after this time without any request
      * @param stepUpWindow how long a fresh code unlocks sensitive actions, e.g. approving accounts
      * @param setupLinkLifetime how long a link from {@code /console setup} works
-     * @param inGameConfirmation let staff confirm a login by clicking a number in game instead of typing a code.
+     * @param inGameConfirmation let staff confirm a login by typing the number the Console shows in game, instead
+     *     of a code.
      *     Turn it off on networks in offline mode, where anyone can join under any name.
      */
     public record Console(

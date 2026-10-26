@@ -225,7 +225,13 @@ export type TimelineKind =
   | "note"
   | "case"
   | "chat"
-  | "command";
+  | "command"
+  /** Moving to another game server, as the proxy saw it */
+  | "switch"
+  /** Deaths, game mode changes, teleports, dropped items */
+  | "game"
+  /** Someone else's death this player caused; comes with the "game" filter */
+  | "kill";
 
 export interface TimelineEntry {
   kind: TimelineKind;
@@ -233,6 +239,48 @@ export interface TimelineEntry {
   title: string;
   detail: string | null;
   data: Record<string, unknown>;
+}
+
+/** A visit to the network; `servers` in the order the player first joined them. */
+export interface SessionSummary {
+  startedAt: string;
+  endedAt: string | null;
+  via: string | null;
+  brand: string | null;
+  protocol: string | null;
+  servers: string[];
+  chat: number;
+  commands: number;
+  game: number;
+  flags: number;
+  reports: number;
+}
+
+export interface Sessions {
+  sessions: SessionSummary[];
+  next: string | null;
+}
+
+export type ContextKind = "chat" | "command" | "join" | "quit" | "game" | "flag" | "report";
+
+export interface ContextEntry {
+  at: string;
+  kind: ContextKind;
+  player: PlayerRef | null;
+  title: string | null;
+  detail: string | null;
+  data: Record<string, unknown>;
+}
+
+/** Everything on one server around a moment, and who was there. */
+export interface MomentContext {
+  server: string;
+  at: string;
+  from: string;
+  to: string;
+  present: PlayerRef[];
+  entries: ContextEntry[];
+  truncated: boolean;
 }
 
 export interface Timeline {
@@ -283,6 +331,18 @@ export interface StaffRow {
     lastLoginAt: string | null;
   } | null;
   online: boolean;
+  /** A higher role from permission nodes that waits for a Manager, or one a Manager declined */
+  request: RoleRequest | null;
+  /** Whether the Console lets them in as far as the confirmation in game goes */
+  confirmed: boolean;
+}
+
+export interface RoleRequest {
+  roleId: number;
+  role: string;
+  status: "PENDING" | "DECLINED";
+  server: string | null;
+  requestedAt: string;
 }
 
 export interface RoleRef {
@@ -295,6 +355,8 @@ export interface RoleRef {
 export interface RoleView extends RoleRef {
   permissions: Permission[];
   members: number;
+  /** The part of its permission node after the prefix; null for Manager */
+  node: string | null;
 }
 
 export interface PermissionView {
@@ -305,9 +367,27 @@ export interface PermissionView {
   assignable: boolean;
 }
 
+export type RoleSource = "CONSOLE" | "NODES";
+
 export interface Roles {
   roles: RoleView[];
   permissions: PermissionView[];
+  /** Where roles come from: given out here, or from permission nodes on the proxy */
+  source: RoleSource;
+  /** With roles from nodes: the Console wants each role confirmed in game within 24 hours */
+  gameCheck: boolean;
+  /** What every role node starts with, e.g. argos.role. */
+  nodePrefix: string;
+  /** The reserved node after the prefix that recognises wildcards */
+  probe: string;
+}
+
+/** What switching the source of roles would do. */
+export interface SwitchPreview {
+  to: RoleSource;
+  offlineStaff: number;
+  onlineStaff: number;
+  pendingRequests: number;
 }
 
 /** Someone a case can be handed to. */

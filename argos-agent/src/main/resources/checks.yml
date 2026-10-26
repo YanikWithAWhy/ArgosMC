@@ -25,6 +25,11 @@ categories:
     off-with: []
   combat:
     off-with: []
+  kill-aura:
+    off-with: []
+  # Grim and Vulcan simulate movement exactly; the own movement checks only use plain limits.
+  movement:
+    off-with: [GrimAC, Vulcan]
 
 # Per check:
 #   enabled  false switches the check off
@@ -136,3 +141,46 @@ checks:
   auto-clicker-pattern:
     silent: true
     decay: 2
+
+  # Kill aura: attacking two targets within one tick, attacking without swinging the arm, and turning the head onto
+  # a target within the very tick of the attack.
+  multi-aura:
+    silent: true
+    decay: 2
+    actions:
+      10: suggest-security-ban
+  no-swing:
+    silent: true
+    decay: 2
+    actions:
+      10: suggest-security-ban
+  aim-snap:
+    silent: true
+    decay: 2
+    options:
+      # Degrees the target was off the line of sight a tick before, at least.
+      min-turn: 75
+      # Degrees it is off at the end of the attack's tick, at most.
+      max-offset: 6
+
+  # Movement, with plain limits rather than a simulation. Anything unusual exempts a player for a while: flying
+  # allowed, elytra, riptide, vehicles, levitation, slow falling, climbing, liquids, cobwebs, slime, ice, knockback
+  # and teleports.
+  fly:
+    silent: true
+    decay: 4
+    options:
+      # How long a player may stay in the air, well above the ground, without falling.
+      max-air-millis: 1500
+  speed:
+    silent: true
+    decay: 4
+    options:
+      # Blocks per tick on average over a second; sprint-jumping comes to about 0.36. Speed effects raise it.
+      limit: 0.45
+  no-fall:
+    silent: true
+    decay: 4
+  jesus:
+    silent: true
+    decay: 4

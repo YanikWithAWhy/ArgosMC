@@ -26,9 +26,16 @@ Agents and Gateways keep one WebSocket connection to the Core open, authenticate
 send events, ask the Core to punish or report, and the Core pushes bans, mutes and staff alerts back. Proxies keep
 a copy of all active bans, so logins are still checked while the Core is down.
 
-IP addresses are never stored. The Core keeps keyed hashes of the address and its subnet; the key lives in
-`data/ip-hash.key` next to the Core, never in the database. A second key, `data/console.key`, encrypts the staff's
-two-factor secrets. Back up both, apart from the database.
+IP addresses are stored only pseudonymised. The Core keeps keyed hashes (HMAC-SHA256) of the address and its
+subnet; the key lives in `data/ip-hash.key` next to the Core and on the login servers (proxy, or a standalone server),
+never in the database. Without the key, a hash says nothing about the address. With it, an address can be worked out
+again, since there are only about four billion IPv4 addresses, so under the GDPR the hashes are still personal data.
+Guard the key like a password. A second key, `data/console.key`, encrypts the staff's two-factor secrets. Back up
+both, apart from the database.
+
+To replace a leaked IP hash key, stop the Core, delete `data/ip-hash.key` and start it again; it creates a new one and
+sends it to the login servers. Hashes stored before no longer match anything, so IP bans and matches between accounts
+start over.
 
 ## Cases and the Console
 
@@ -43,6 +50,22 @@ or unclear. Each level of a catalogue reason names its own punishment, so a reas
 end with a ban. Any verdict ends a security ban; a justified one replaces it with the punishment. Whoever decided
 can change the verdict for five minutes. A case put on hold says what it waits for and is back in progress after
 at most two weeks.
+
+To follow up what a player did, the player file and each case have an **Activity** tab. It lists the player's
+sessions, each with the game servers they went to and how much they wrote, ran and did, and opens into a log of
+that visit: server changes, chat, commands, deaths and kills, game mode changes, teleports, dropped items, flags
+and reports, in order. *Around this moment*, next to any entry or report, shows what everyone on that server wrote
+and did a few minutes before and after, and who was there; opening it is recorded in the audit log. The tab *Team
+activity* lists what the staff did about the player: notes, cases, verdicts, punishments and roles. Who only looked
+at the score or the connections is shown to those who may read the audit log.
+
+Which game events the Agent records is set under `record` in its `config.yml`; chat and commands are always
+recorded.
+
+Each staff member sets the Console's look under *Your account → Appearance*: a theme (Argos Light or Dark, or
+following the system, and palettes after Material Theme UI: Lighter, Solarized, Oceanic, Palenight, Deep Ocean,
+Darker), an accent colour, and the options high contrast, compact and reduce animations. The choice is kept with
+their account, so it follows them to every browser.
 
 ### Roles and permissions
 
@@ -59,6 +82,29 @@ which are ordinary roles Managers can change, rename or delete:
 | Senior Moderator | also security bans, permanent and IP bans, cases with a security ban, handing cases to others, revoking punishments of lower ranks |
 | Admin | also what a score is made of and country, provider and VPN use of a player's connections (both logged), revoking any punishment, the audit log |
 | Manager | everything, always; the only role that manages staff, roles and Console accounts. It stays on top and cannot be changed |
+
+### Roles from permission nodes
+
+By default, roles come from permission nodes: give staff the node of their role with your permission plugin on
+the proxy (or on a standalone server), e.g.
+
+```
+/lpv group mod permission set argos.role.moderator true
+```
+
+Each role shows its node under Manage → Roles; the part after `argos.role.` can be changed there. The proxy checks
+every player at login, at each server switch and once a minute, and the highest role whose node someone has counts.
+A lower role or none takes effect at once; a higher one waits until a Manager confirms it under Staff. Manager is
+never given through a node. Whoever has a wildcard such as `*` or `argos.*` has every role node and so asks for
+the highest role, which a Manager still confirms; to keep a wildcard holder to their own role nodes, set the
+reserved node `argos.role.wildcard-probe` to false for them. On a standalone server the role nodes are off for operators unless
+given explicitly. With LuckPerms installed, Argos also notices nodes taken away from staff who are offline and
+removes their role at once.
+
+The Console only lets in staff whose role the proxy confirmed in game within the last 24 hours; Managers can turn
+this off. Under Manage → Roles, roles can instead be given out in the Console, as before. Switching to the Console
+keeps everyone's role; switching to nodes checks everyone online at once and locks staff who are offline out of the
+Console until they join.
 
 Everything done in the Console that changes something lands in the audit log, as do looks at sensitive data.
 Sensitive actions need a code from the authenticator app: most of them one from the last few minutes, while
@@ -94,9 +140,15 @@ then works without the web interface.
 
 2. Put the Core's address (e.g. `wss://argos.example.com/agent`) and the token into
    `plugins/argos/config.properties` on the proxy and `plugins/Argos/config.yml` on each game server.
-   A single server without proxy sets `standalone: true` in its `config.yml`.
-3. Give the first staff member the role Manager once they have joined. Roles live in the Core only;
-   permission plugins cannot grant them:
+   A single server without proxy sets `standalone: true` in its `config.yml`. Whether a server is standalone is
+   fixed by the first connection with its token; to change it, replace the token. Each server needs a token of its
+   own: when a second server connects with the same token, the first one is disconnected and stays so.
+
+   Use `wss://` through your reverse proxy. Unencrypted `ws://` only works to the same machine (localhost); for
+   another machine it needs `core.allow-insecure: true`, since the token and players' addresses would cross the
+   network readable.
+3. Give the first staff member the role Manager once they have joined. Manager is the one role that never comes
+   from a permission node:
 
    ```bash
    java -jar argos-core.jar --set-role=Steve --role=manager
@@ -104,11 +156,21 @@ then works without the web interface.
 
 4. Set `ARGOS_PUBLIC_URL` to the address staff open the Console at (e.g. `https://argos.example.com`). Put the
    Core behind a reverse proxy with HTTPS; login cookies are only marked secure when this address starts with
-   `https`.
+   `https`. The Core takes the visitor's address from `X-Forwarded-For` when the request comes from a private or
+   loopback address, where the reverse proxy usually is; if yours is elsewhere, set
+   `SERVER_TOMCAT_REMOTEIP_INTERNAL_PROXIES` to a pattern of its address. Otherwise the login throttle counts all
+   visitors as one.
 5. The Manager runs `/console setup` in game, opens the link, chooses a password and connects an
    authenticator app. The Core prints a one-time **bootstrap code** to its log while no Manager has a Console
    account; entering it during setup activates the account at once. Every later account waits for a Manager
-   to approve it in the Console.
+   to approve it in the Console. The setup link ends up in the player's client log; it works once and for ten
+   minutes. If you collect the Core's logs centrally, note that the bootstrap code is printed there until it is used.
+
+Instead of a code from the authenticator app, staff who are online can confirm a login in game: the Console shows a
+four-digit number, and they type it with `/console confirm <number>`; `/console deny` cancels the login. Each staff
+member gets at most three such prompts in 15 minutes, and a wrong number counts as a failed login. Turn this off with
+`argos.core.console.in-game-confirmation: false` on networks in offline mode, where anyone can join under a staff
+member's name.
 
 Staff need the permission `argos.console.access` (ops have it) on every server they join, or the Core locks their
 Console account: a permission plugin can take Console access away, never give it. Set `console-access-check: false`
@@ -153,6 +215,8 @@ the jar under Argos' package, so it clashes with nothing):
 | building | FastPlace, FastBreak, Nuker, ScaffoldAim, HiddenFace |
 | xray | XRay: hidden veins of rare ores found with too little digging |
 | combat | Reach, Hitbox, AutoClickerCps, AutoClickerPattern |
+| kill-aura | MultiAura (two targets in one tick), NoSwing (attacks without swinging), AimSnap (head turned onto the target within the tick of the hit) |
+| movement | Fly, Speed, NoFall, Jesus: plain limits, no physics simulation |
 
 Reach, Hitbox, Timer and the inventory checks are lag compensated: the Agent pings every player each tick and
 judges them by the world their client had seen. Bedrock players and players in creative or spectator mode are not
@@ -165,7 +229,11 @@ as a false alarm. Once a check has at least 10 decided cases and at most 5 % fal
 ready, and you switch it on in `plugins/Argos/checks.yml` (`silent: false`). There you can also set what happens
 at which violation level: `setback`, `kick` or `suggest-security-ban`, which asks staff with the permission
 `punish.security_ban` to look at the player. Argos never bans by itself. Categories switch themselves off while
-an anticheat named under `off-with` is installed; packets and timer do so for Grim and Vulcan by default.
+an anticheat named under `off-with` is installed; packets, timer and movement do so for Grim and Vulcan by default.
+
+The movement checks use generous limits and exempt anything unusual for a while: flying allowed, elytra, riptide,
+vehicles, levitation, slow falling, climbing, liquids, cobwebs, slime, ice, knockback and teleports. They catch
+blatant cheats; for subtle ones, Grim's simulation of the game's physics is the better tool.
 
 ### Other anticheats
 
@@ -249,4 +317,19 @@ docker compose up -d --build
 ```
 
 Without Docker, run `java -jar argos-core.jar` and point it at your database with `ARGOS_DB_URL`, `ARGOS_DB_USER`
-and `ARGOS_DB_PASSWORD`. Country, provider and VPN status of players stay empty until GeoIP is set up.
+and `ARGOS_DB_PASSWORD`. The Core does not start without a database password, or with the placeholder from
+`.env.example`. Country, provider and VPN status of players stay empty until GeoIP is set up.
+
+Docker Compose publishes the Core on `127.0.0.1:8080` only, for the reverse proxy on the same machine.
+
+If no Manager can log in any more, e.g. after every Manager's account was locked, unlock or delete an account from
+the command line:
+
+```bash
+java -jar argos-core.jar --unlock-console=Steve
+java -jar argos-core.jar --reset-console=Steve   # deletes the account; set up a new one with /console setup
+```
+
+On the very first start, before the proxy has ever talked to the Core, `login.allow-when-core-unknown=true` lets
+players in while the Core is unreachable, since no bans are known yet. After that, the proxy keeps a copy of all bans
+on disk and checks against it.
