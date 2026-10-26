@@ -7,7 +7,7 @@ packetevents = "2.14.0"
 # API 5.4 works with every LuckPerms from 5.4 on.
 luckperms-api = "5.4"
 velocity = "4.2.0"
-bungeecord = "1.21-R0.3"
+bungeecord = "1.21-R0.4"
 gson = "2.14.0"
 spring-boot = "4.1.1"
 embedded-postgres = "2.2.2"
