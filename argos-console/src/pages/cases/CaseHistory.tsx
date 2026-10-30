@@ -11,7 +11,9 @@ function describe(event: CaseEvent): string {
         return `${actor} opened the case`;
       }
       return details.origin === "FLAGS" ? "Argos opened the case after anticheat flags"
-        : details.origin === "SECURITY_BAN" ? "Opened by a security ban" : "Opened by a player’s report";
+        : details.origin === "SECURITY_BAN" ? "Opened by a security ban"
+          : details.origin === "PANOPTES" ? "Panoptes opened the case after a chat rule"
+            : "Opened by a player’s report";
     case "assigned":
       return details.assignee ? `${actor} gave it to ${String(details.assignee)}` : `${actor} gave it back`;
     case "status":

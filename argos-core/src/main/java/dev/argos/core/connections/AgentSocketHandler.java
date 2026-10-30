@@ -1,9 +1,11 @@
 package dev.argos.core.connections;
 
+import dev.argos.core.CoreProperties;
 import dev.argos.core.ingest.EventIngestor;
 import dev.argos.core.ip.IpHashKey;
 import dev.argos.core.servers.RegisteredServer;
 import dev.argos.core.servers.ServerRegistry;
+import dev.argos.core.status.EventStats;
 import dev.argos.protocol.Ack;
 import dev.argos.protocol.CloseCodes;
 import dev.argos.protocol.EventBatch;
@@ -52,10 +54,13 @@ class AgentSocketHandler extends TextWebSocketHandler {
     private final IpHashKey ipHashKey;
     private final List<ConnectionListener> listeners;
     private final String coreVersion;
+    /** The appeal page for the ban screen, {@code null} while appeals are off. */
+    private final String appealUrl;
+    private final EventStats stats;
 
     AgentSocketHandler(ServerRegistry servers, ConnectionRegistry connections, EventIngestor events,
             RequestDispatcher requests, IpHashKey ipHashKey, List<ConnectionListener> listeners,
-            ObjectProvider<BuildProperties> buildProperties) {
+            ObjectProvider<BuildProperties> buildProperties, CoreProperties properties, EventStats stats) {
         this.servers = servers;
         this.connections = connections;
         this.events = events;
@@ -63,6 +68,9 @@ class AgentSocketHandler extends TextWebSocketHandler {
         this.ipHashKey = ipHashKey;
         this.listeners = listeners;
         this.coreVersion = buildProperties.stream().map(BuildProperties::getVersion).findFirst().orElse("dev");
+        String base = properties.console().publicUrl().toString().replaceAll("/+$", "");
+        this.appealUrl = properties.appeals().enabled() ? base + "/appeal" : null;
+        this.stats = stats;
     }
 
     @Override
@@ -109,6 +117,7 @@ class AgentSocketHandler extends TextWebSocketHandler {
         for (int attempt = 1; ; attempt++) {
             try {
                 events.ingest(connection, batch.events());
+                stats.received(connection.server().id(), batch.events().size(), java.time.Instant.now());
                 return;
             } catch (PessimisticLockingFailureException e) {
                 if (attempt >= INGEST_ATTEMPTS) {
@@ -155,7 +164,7 @@ class AgentSocketHandler extends TextWebSocketHandler {
         session.getAttributes().put(CONNECTION_ATTRIBUTE, connection);
         servers.recordHello(server.id(), hello);
         connection.send(new Welcome(ProtocolVersion.CURRENT, server.name(), coreVersion,
-                hello.handlesLogins() ? ipHashKey.base64() : null));
+                hello.handlesLogins() ? ipHashKey.base64() : null, appealUrl));
         // One connection per token: a second one takes over, so a stolen token does not go unnoticed.
         connections.replaceOthers(connection);
         // Register before sending the snapshots: a change in between then arrives twice, never not at all.

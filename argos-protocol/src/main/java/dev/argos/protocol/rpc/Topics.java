@@ -36,6 +36,15 @@ public final class Topics {
      */
     public static final String ROLE_NODES = "role_nodes";
 
+    /** {@link PanoptesRules}: Panoptes' rules and the words of the enabled word lists. Agents only. */
+    public static final String PANOPTES_RULES = "panoptes_rules";
+
+    /** {@link PanoptesPlayer}: what the rules need to know about a player from the network. Agents only. */
+    public static final String PANOPTES_PLAYER = "panoptes_player";
+
+    /** {@link PanoptesTrigger}: something in the Core the rules may react to. Agents only. */
+    public static final String PANOPTES_TRIGGER = "panoptes_trigger";
+
     private Topics() {
     }
 }

@@ -166,6 +166,7 @@ class DevSeed {
         caseService.putOnHold(chat, moderator, "Chat log from PixelPirate", now.plus(Duration.ofDays(1)));
 
         activity(gateway, lobby, now, blaze, creeper, notch, pixel, moss);
+        panoptes(lobby, now, notch, pixel);
 
         for (UUID id : List.of(blaze, creeper, notch, pixel, ender, lava, moss, quartz)) {
             scoring.evaluate(id);
@@ -225,6 +226,23 @@ class DevSeed {
         mode.addProperty("from", "survival");
         mode.addProperty("to", "creative");
         event(lobby, "gamemode", pixel, "PixelPirate", now.minus(Duration.ofMinutes(7)), mode);
+    }
+
+    /** Two things Panoptes caught, to see on its page and in the timeline. */
+    private void panoptes(long lobby, Instant now, UUID notch, UUID pixel) {
+        hit(lobby, notch, "Same message again and again", "discord.gg/totally-free-ranks", false,
+                now.minus(Duration.ofMinutes(14)).plusSeconds(20));
+        hit(lobby, pixel, "Words from the word lists", "what an idiot", true, now.minus(Duration.ofMinutes(6)));
+    }
+
+    private void hit(long server, UUID player, String rule, String text, boolean testMode, Instant at) {
+        jdbc.sql("""
+                INSERT INTO panoptes_hits (occurred_at, player_uuid, server_id, rule_id, rule_name, trigger, text,
+                                           test_mode, actions)
+                SELECT ?, ?, ?, id, name, 'chat', ?, ?, '[{"type": "block"}]' FROM panoptes_rules WHERE name = ?
+                """)
+                .params(Sql.utc(at), player, server, text, testMode, rule)
+                .update();
     }
 
     private void chat(long server, UUID player, String name, Instant at, String message) {

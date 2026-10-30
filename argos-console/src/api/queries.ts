@@ -111,7 +111,8 @@ export function useSessionEntries(id: string, from: string, to: string | null, e
 }
 
 /** What a session holds; notes, cases and punishments belong to the staff's side, not the player's. */
-export const SESSION_KINDS: TimelineKind[] = ["switch", "chat", "command", "game", "flag", "report", "reported"];
+export const SESSION_KINDS: TimelineKind[] = ["switch", "chat", "filtered", "command", "game", "flag", "report",
+  "reported"];
 
 export function useStaffActivity(id: string) {
   return useInfiniteQuery({

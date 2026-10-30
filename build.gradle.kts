@@ -34,3 +34,34 @@ tasks.register("prepareDevNetwork") {
         }
     }
 }
+
+tasks.register<Zip>("releaseZip") {
+    group = "argos"
+    description = "Packs the installation package: the Core for Docker Compose, the plugins and INSTALL.md, into " +
+        "build/release."
+    val version = project.version.toString()
+    archiveFileName = "argos-$version.zip"
+    destinationDirectory = layout.buildDirectory.dir("release")
+    into("argos-$version")
+    from("deploy/release") {
+        exclude("Dockerfile")
+    }
+    from("deploy/release/Dockerfile") {
+        into("core")
+    }
+    from(project(":argos-core").tasks.named("bootJar")) {
+        into("core")
+    }
+    from(project(":argos-agent").tasks.named("shadowJar")) {
+        into("plugins")
+        rename { "Argos-Agent.jar" }
+    }
+    from(project(":argos-gateway-velocity").tasks.named("shadowJar")) {
+        into("plugins")
+        rename { "Argos-Velocity.jar" }
+    }
+    from(project(":argos-gateway-bungee").tasks.named("shadowJar")) {
+        into("plugins")
+        rename { "Argos-BungeeCord.jar" }
+    }
+}

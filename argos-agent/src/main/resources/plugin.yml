@@ -9,6 +9,9 @@ commands:
   report:
     description: Report a player to the staff
     usage: /report <player>
+  appeal:
+    description: Appeal your mute, or see how your appeal stands
+    usage: /appeal [why your mute should be lifted]
   punish:
     description: Punish a player for reasons from the catalogue
     permission: argos.staff

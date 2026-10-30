@@ -23,6 +23,7 @@ services:
       ARGOS_DB_USER: argos
       ARGOS_DB_PASSWORD: ${ARGOS_DB_PASSWORD}
       ARGOS_PUBLIC_URL: ${ARGOS_PUBLIC_URL:?set ARGOS_PUBLIC_URL in .env}
+      ARGOS_APPEALS: ${ARGOS_APPEALS:-false}
     ports:
       # Only on this machine: put Caddy or nginx with HTTPS in front, so the Console and the plugins'
       # connections are encrypted. Plugins on this same machine can still use ws://localhost:8080/agent.

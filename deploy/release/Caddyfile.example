@@ -1,0 +1,6 @@
+# Caddy in front of the Core: HTTPS for the Console, the appeal page and the plugins' connections (wss://).
+# Replace the address with yours, point its DNS record at this machine, and run Caddy; it gets the certificate
+# by itself. The same address goes into ARGOS_PUBLIC_URL in .env.
+argos.example.com {
+	reverse_proxy 127.0.0.1:8080
+}

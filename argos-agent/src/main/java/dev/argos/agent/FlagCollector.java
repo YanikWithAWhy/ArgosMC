@@ -43,11 +43,22 @@ final class FlagCollector {
         }
     }
 
+    /** Told of the first flag of a check and player in a cluster, from checks not in silent mode. */
+    interface FirstFlag {
+        void flagged(UUID playerId, String source, String check);
+    }
+
     private final Map<Key, Cluster> clusters = new ConcurrentHashMap<>();
     private final Consumer<Event> sink;
+    private volatile FirstFlag firstFlag = (playerId, source, check) -> {
+    };
 
     FlagCollector(Consumer<Event> sink) {
         this.sink = sink;
+    }
+
+    void onFirstFlag(FirstFlag listener) {
+        firstFlag = listener;
     }
 
     /**
@@ -66,7 +77,9 @@ final class FlagCollector {
             return;
         }
         Key key = new Key(playerId, shorten(source.strip(), MAX_NAME_LENGTH), shorten(check.strip(), MAX_NAME_LENGTH));
+        boolean[] first = new boolean[1];
         clusters.compute(key, (ignored, cluster) -> {
+            first[0] = cluster == null;
             Cluster current = cluster == null ? new Cluster(playerName, now) : cluster;
             current.count++;
             if (Double.isFinite(violations)) {
@@ -85,6 +98,9 @@ final class FlagCollector {
             current.silent |= silent;
             return current;
         });
+        if (first[0] && !silent) {
+            firstFlag.flagged(playerId, key.source(), key.check());
+        }
     }
 
     /** Sends every cluster whose minute is over. */

@@ -2,6 +2,8 @@ argos:
   core:
     # The embedded database needs no password.
     skip-db-password-check: true
+    appeals:
+      enabled: true
     bootstrap-servers:
       - name: proxy
         role: GATEWAY

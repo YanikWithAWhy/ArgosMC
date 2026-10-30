@@ -115,6 +115,15 @@ class PunishmentQueries {
         return jdbc.sql(SELECT + " WHERE p.id = ?").param(Long.parseLong(text)).query(mapper(viewer)).list();
     }
 
+    /** The punishments with these IDs, by ID. */
+    java.util.Map<Long, Views.PunishmentRow> byIds(ConsoleUser viewer, List<Long> ids) {
+        if (ids.isEmpty()) {
+            return java.util.Map.of();
+        }
+        return jdbc.sql(SELECT + " WHERE p.id = ANY (?)").param(ids.toArray(Long[]::new)).query(mapper(viewer)).list()
+                .stream().collect(java.util.stream.Collectors.toMap(Views.PunishmentRow::id, row -> row));
+    }
+
     List<Views.PunishmentRow> activeOf(ConsoleUser viewer, UUID player) {
         return jdbc.sql(SELECT + """
                  WHERE p.target_uuid = ? AND p.revoked_at IS NULL AND p.type NOT IN ('KICK', 'WARN')

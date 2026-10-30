@@ -7,6 +7,7 @@ import {
 } from "../lib/theme";
 import { APPEARANCE_KEY, useAppearance } from "../lib/useAppearance";
 import { ErrorNote, Loading, Section } from "../ui/bits";
+import { Toggle } from "../ui/Toggle";
 
 type Origin = { x: number; y: number };
 
@@ -187,28 +188,6 @@ function AccentSwatch({ accent, label, light, dark, chosen, onPick }: {
         {chosen ? <Check className="pop size-4 text-surface" strokeWidth={3} /> : null}
       </span>
       <span className={chosen ? "font-medium text-ink" : "text-ink-2"}>{label}</span>
-    </label>
-  );
-}
-
-function Toggle({ label, hint, on, onChange }: {
-  label: string;
-  hint: string;
-  on: boolean;
-  onChange: (on: boolean) => void;
-}) {
-  return (
-    <label className="flex cursor-pointer items-center justify-between gap-4 rounded-md px-1 py-2 hover:bg-surface-2">
-      <span className="flex flex-col">
-        <span className="font-medium">{label}</span>
-        <span className="text-[0.8125rem] text-ink-3">{hint}</span>
-      </span>
-      <input type="checkbox" role="switch" checked={on} onChange={(event) => onChange(event.target.checked)}
-        className="peer sr-only" />
-      <span aria-hidden className={`switch peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2
-        peer-focus-visible:outline-[var(--focus)] ${on ? "switch-on" : ""}`}>
-        <span className="switch-knob" />
-      </span>
     </label>
   );
 }

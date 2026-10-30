@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleUser, LogOut, Palette, Siren } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { get, post } from "../api/client";
 import type { EmergencyState } from "../api/types";
@@ -54,11 +54,11 @@ function TopBar() {
         <nav aria-label="Main" className="order-last -mx-1 flex w-full gap-1 overflow-x-auto [scrollbar-width:none]
           lg:order-none lg:w-auto [&::-webkit-scrollbar]:hidden">
           {NAV.map((item) => (
-            <NavLink key={item.to} to={item.to} end={item.end}
-              className={({ isActive }) => `whitespace-nowrap rounded-md px-2.5 py-1.5 font-medium no-underline
-                transition-colors ${isActive ? "bg-teal-soft text-teal" : "text-ink-2 hover:bg-surface-2 hover:text-ink"}`}>
-              {item.label}
-            </NavLink>
+            <Fragment key={item.to}>
+              {/* Appeals sit next to the punishments they are about. */}
+              {item.to === "/manage" ? <AppealsLink /> : null}
+              <NavLink to={item.to} end={item.end} className={navClass}>{item.label}</NavLink>
+            </Fragment>
           ))}
         </nav>
         <div className="ml-auto flex items-center gap-2">
@@ -67,6 +67,33 @@ function TopBar() {
         </div>
       </div>
     </header>
+  );
+}
+
+const navClass = ({ isActive }: { isActive: boolean }) => `flex items-center gap-1.5 whitespace-nowrap rounded-md
+  px-2.5 py-1.5 font-medium no-underline transition-colors ${isActive ? "bg-teal-soft text-teal"
+  : "text-ink-2 hover:bg-surface-2 hover:text-ink"}`;
+
+/** Shown while the Core takes appeals, or while some still wait for an answer; with how many are open. */
+function AppealsLink() {
+  const { can } = useSession();
+  const count = useQuery({
+    queryKey: ["appeals", "count"],
+    queryFn: () => get<{ open: number; enabled: boolean }>("/appeals/count"),
+    enabled: can("cases.view"),
+    refetchInterval: 60_000,
+  });
+  if (!count.data || (!count.data.enabled && count.data.open === 0)) {
+    return null;
+  }
+  return (
+    <NavLink to="/appeals" className={navClass}>
+      Appeals
+      {count.data.open > 0 ? (
+        <span className="rounded-full bg-teal px-1.5 text-xs font-semibold leading-5 text-on-teal"
+          aria-label={`${count.data.open} open`}>{count.data.open}</span>
+      ) : null}
+    </NavLink>
   );
 }
 

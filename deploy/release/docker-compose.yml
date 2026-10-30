@@ -1,0 +1,41 @@
+# Argos Core and PostgreSQL. Copy .env.example to .env and fill it in first, then: docker compose up -d --build
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: argos
+      POSTGRES_USER: argos
+      POSTGRES_PASSWORD: ${ARGOS_DB_PASSWORD:?set ARGOS_DB_PASSWORD in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U argos -d argos"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  core:
+    build: ./core
+    restart: unless-stopped
+    environment:
+      ARGOS_DB_URL: jdbc:postgresql://postgres:5432/argos
+      ARGOS_DB_USER: argos
+      ARGOS_DB_PASSWORD: ${ARGOS_DB_PASSWORD}
+      ARGOS_PUBLIC_URL: ${ARGOS_PUBLIC_URL:?set ARGOS_PUBLIC_URL in .env}
+      ARGOS_APPEALS: ${ARGOS_APPEALS:-false}
+    ports:
+      # Only on this machine: put Caddy or nginx with HTTPS in front (see Caddyfile.example), so the Console and
+      # the plugins' connections are encrypted. Plugins on this same machine can use ws://localhost:8080/agent.
+      - "127.0.0.1:8080:8080"
+    volumes:
+      # IP hash key and Console key. Back them up apart from the database: without them, stored IP hashes no
+      # longer match and every staff member has to set up their Console account again.
+      - core-data:/app/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres-data:
+  core-data:

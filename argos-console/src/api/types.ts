@@ -5,15 +5,17 @@ export type Permission =
   | "cases.view" | "cases.work" | "cases.assign" | "cases.decide_security_ban" | "score.breakdown"
   | "players.connections" | "players.goto"
   | "punish.kick" | "punish.mute" | "punish.security_ban" | "punish.in_game" | "punish.permanent" | "punish.ip"
-  | "punish.revoke" | "punish.revoke_any"
-  | "alerts.reports" | "alerts.punishments" | "alerts.flags"
-  | "catalog.edit" | "emergency.switch" | "audit.view" | "servers.manage" | "staff.manage";
+  | "punish.revoke" | "punish.revoke_any" | "appeals.decide"
+  | "alerts.reports" | "alerts.punishments" | "alerts.flags" | "alerts.panoptes"
+  | "catalog.edit" | "emergency.switch" | "audit.view" | "servers.manage" | "status.view" | "panoptes.manage"
+  | "panoptes.commands"
+  | "staff.manage";
 export type Priority = "P1" | "P2" | "P3" | "P4";
 export type CaseStatus = "NEW" | "IN_PROGRESS" | "WAITING" | "CLOSED";
-export type CaseOrigin = "REPORT" | "FLAGS" | "SECURITY_BAN" | "STAFF";
+export type CaseOrigin = "REPORT" | "FLAGS" | "SECURITY_BAN" | "STAFF" | "PANOPTES";
 export type Resolution = "JUSTIFIED" | "UNJUSTIFIED" | "UNCLEAR";
 export type PunishmentType = "WARN" | "KICK" | "MUTE" | "BAN" | "IP_BAN" | "SECURITY_BAN";
-export type PunishmentSource = "CONSOLE" | "INGAME" | "EMERGENCY";
+export type PunishmentSource = "CONSOLE" | "INGAME" | "EMERGENCY" | "PANOPTES";
 export type AccountStatus = "PENDING" | "ACTIVE" | "LOCKED";
 export type ReasonKind = "BAN" | "MUTE" | "WARN";
 
@@ -132,6 +134,104 @@ export interface UnreviewedPlayer {
   online: boolean;
 }
 
+/** What a rule of Panoptes waits for, see dev.argos.protocol.rpc.PanoptesRules. */
+export type PanoptesTrigger = "chat" | "private" | "sign" | "book" | "command" | "join" | "flag" | "report";
+
+export type PanoptesConditionType =
+  | "all" | "any" | "words" | "contains" | "pattern" | "links" | "caps" | "repeat" | "flood" | "length" | "count"
+  | "time" | "playtime" | "first_seen" | "punishments" | "reports" | "permission" | "server" | "world" | "gamemode"
+  | "detail";
+
+/** One condition; which fields count depends on the type. */
+export interface PanoptesCondition {
+  type: PanoptesConditionType;
+  not?: boolean;
+  of?: PanoptesCondition[];
+  values?: string[];
+  text?: string;
+  count?: number;
+  seconds?: number;
+  minutes?: number;
+  percent?: number;
+  hours?: number;
+  days?: number;
+  below?: boolean;
+  from?: string;
+  to?: string;
+}
+
+export type PanoptesActionType =
+  | "warn" | "censor" | "block" | "shadow" | "message" | "slow" | "notify" | "open_case" | "punish" | "command"
+  | "reset_count" | "stop";
+
+export interface PanoptesAction {
+  type: PanoptesActionType;
+  text?: string;
+  reasonId?: number | null;
+  seconds?: number;
+  minutes?: number;
+}
+
+/** Either a condition with its branches, or an action. */
+export interface PanoptesBlock {
+  if?: PanoptesCondition;
+  then?: PanoptesBlock[];
+  else?: PanoptesBlock[];
+  do?: PanoptesAction;
+}
+
+export interface PanoptesRule {
+  id: number;
+  name: string;
+  triggers: PanoptesTrigger[];
+  blocks: PanoptesBlock[];
+  enabled: boolean;
+  testMode: boolean;
+}
+
+export interface PanoptesList {
+  id: number;
+  kind: "BUILTIN" | "URL" | "UPLOAD" | "OWN";
+  name: string;
+  language: string | null;
+  url: string | null;
+  enabled: boolean;
+  size: number;
+  /** Only for the own words */
+  words: string[] | null;
+  fetchedAt: string | null;
+  error: string | null;
+}
+
+export interface PanoptesOverview {
+  rules: PanoptesRule[];
+  lists: PanoptesList[];
+  mayManage: boolean;
+  /** Whether the user may give rules console commands */
+  mayCommand: boolean;
+}
+
+export interface PanoptesHit {
+  id: number;
+  at: string;
+  player: PlayerRef;
+  server: string | null;
+  ruleId: number | null;
+  rule: string;
+  trigger: PanoptesTrigger;
+  text: string | null;
+  detail: string | null;
+  testMode: boolean;
+  /** What the rule did, or would have done in test mode */
+  actions: PanoptesAction[];
+  caseId: number | null;
+}
+
+export interface PanoptesHits {
+  hits: PanoptesHit[];
+  next: number | null;
+}
+
 export interface CaseEvent {
   id: number;
   at: string;
@@ -244,7 +344,9 @@ export type TimelineKind =
   /** Deaths, game mode changes, teleports, dropped items */
   | "game"
   /** Someone else's death this player caused; comes with the "game" filter */
-  | "kill";
+  | "kill"
+  /** What Panoptes blocked, or would have in test mode */
+  | "filtered";
 
 export interface TimelineEntry {
   kind: TimelineKind;
@@ -514,4 +616,52 @@ export interface SetupStart {
 export interface SetupDone {
   status: AccountStatus;
   backupCodes: string[];
+}
+
+export type AppealStatus = "OPEN" | "ACCEPTED" | "REJECTED";
+
+/** An appeal against a ban or mute, as the staff see it. */
+export interface Appeal {
+  id: number;
+  player: PlayerRef;
+  /** The appealed punishment; missing if it is gone */
+  punishment: PunishmentRow | null;
+  source: "WEB" | "INGAME";
+  text: string;
+  status: AppealStatus;
+  reply: string | null;
+  /** For staff only */
+  note: string | null;
+  decidedBy: PlayerRef | null;
+  decidedAt: string | null;
+  createdAt: string;
+}
+
+export interface Appeals {
+  appeals: Appeal[];
+  open: number;
+  /** Whether players can appeal; older appeals stay visible when it is off */
+  enabled: boolean;
+  mayDecide: boolean;
+}
+
+/** What the appeal page shows for a name and punishment ID. */
+export interface AppealLookup {
+  punishmentId: number;
+  type: string;
+  reasons: string[];
+  endsAt: string | null;
+  /** Why it cannot be appealed; only while there is no appeal */
+  notAppealable: string | null;
+  appeal: AppealState | null;
+}
+
+/** What a player sees of their appeal on the appeal page. */
+export interface AppealState {
+  punishmentId: number;
+  type: string;
+  status: AppealStatus;
+  reply: string | null;
+  createdAt: string;
+  decidedAt: string | null;
 }

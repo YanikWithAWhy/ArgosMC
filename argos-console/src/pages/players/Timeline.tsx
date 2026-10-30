@@ -1,5 +1,5 @@
 import {
-  ArrowRightLeft, ChevronDown, Crosshair, Flag, Gavel, Inbox, LogIn, MessageSquare, MessageSquareWarning, ShieldAlert,
+  ArrowRightLeft, ChevronDown, Crosshair, Flag, Gavel, Inbox, LogIn, MessageSquare, MessageSquareWarning, ShieldAlert, ShieldBan,
   Skull, StickyNote, Terminal, type LucideIcon,
 } from "lucide-react";
 import { useState } from "react";
@@ -19,7 +19,7 @@ interface Filter {
 const FILTERS: Filter[] = [
   { label: "Sessions", kinds: ["session"] },
   { label: "Server changes", kinds: ["switch"] },
-  { label: "Chat", kinds: ["chat"] },
+  { label: "Chat", kinds: ["chat", "filtered"] },
   { label: "Commands", kinds: ["command"] },
   { label: "In game", kinds: ["game", "kill"] },
   { label: "Flags", kinds: ["flag"] },
@@ -41,6 +41,7 @@ const ICONS: Record<TimelineKind, LucideIcon> = {
   command: Terminal,
   game: Skull,
   kill: Crosshair,
+  filtered: ShieldBan,
 };
 
 const TONES: Partial<Record<TimelineKind, string>> = {
@@ -48,11 +49,13 @@ const TONES: Partial<Record<TimelineKind, string>> = {
   report: "text-p2",
   flag: "text-p3",
   kill: "text-p2",
+  filtered: "text-p2",
   case: "text-teal",
 };
 
 /** Entries that happened on a game server, so the moment around them can be opened. */
-const MOMENT_KINDS = new Set<TimelineKind>(["chat", "command", "flag", "game", "kill", "report", "reported", "switch"]);
+const MOMENT_KINDS = new Set<TimelineKind>(["chat", "command", "flag", "game", "kill", "report", "reported", "switch",
+  "filtered"]);
 
 type View = "sessions" | "all";
 

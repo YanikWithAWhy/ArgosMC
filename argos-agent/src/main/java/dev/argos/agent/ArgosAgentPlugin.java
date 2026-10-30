@@ -2,6 +2,7 @@ package dev.argos.agent;
 
 import com.google.gson.JsonObject;
 import dev.argos.agent.anticheat.AnticheatEngine;
+import dev.argos.agent.panoptes.RuleEngine;
 import dev.argos.api.ArgosApi;
 import dev.argos.common.CoreClient;
 import dev.argos.common.Events;
@@ -15,6 +16,9 @@ import dev.argos.protocol.Hello;
 import dev.argos.protocol.ProtocolVersion;
 import dev.argos.protocol.PunishmentType;
 import dev.argos.protocol.ServerRole;
+import dev.argos.protocol.rpc.PanoptesPlayer;
+import dev.argos.protocol.rpc.PanoptesRules;
+import dev.argos.protocol.rpc.PanoptesTrigger;
 import dev.argos.protocol.rpc.KickPlayer;
 import dev.argos.protocol.rpc.Payloads;
 import dev.argos.protocol.rpc.PunishmentInfo;
@@ -47,6 +51,8 @@ public final class ArgosAgentPlugin extends JavaPlugin {
     private ConsoleCommand consoleCommand;
     private final ChatHistory chatHistory = new ChatHistory();
     private volatile String serverName = "?";
+    private final RuleEngine panoptes = new RuleEngine(() -> serverName, java.time.ZoneId.systemDefault());
+    private PanoptesListener panoptesListener;
     private boolean packetsLoaded;
     private AnticheatEngine anticheat;
 
@@ -80,7 +86,10 @@ public final class ArgosAgentPlugin extends JavaPlugin {
                 config.standalone() && config.inGamePunishments(), getServer().getName(),
                 getServer().getBukkitVersion(), getDescription().getVersion());
         client = new CoreClient(config.connection(), hello, logger, dataDirectory.resolve("event-buffer.json"));
-        client.onWelcome(welcome -> serverName = welcome.serverName());
+        client.onWelcome(welcome -> {
+            serverName = welcome.serverName();
+            messages.useAppealPage(welcome.appealUrl());
+        });
 
         punishments = new PunishmentCache(dataDirectory.resolve("punishments.json"), logger);
         punishments.bind(client);
@@ -116,6 +125,23 @@ public final class ArgosAgentPlugin extends JavaPlugin {
         drops = new DropCollector(client::send);
         consoleCommand = new ConsoleCommand(this);
         consoleCommand.bind(client);
+        panoptesListener = new PanoptesListener(this, panoptes);
+        flags.onFirstFlag((playerId, source, check) -> panoptesListener.flagged(playerId, check));
+        client.onPush(Topics.PANOPTES_RULES, json -> panoptes.update(Payloads.fromJson(json, PanoptesRules.class)));
+        client.onPush(Topics.PANOPTES_PLAYER, json -> {
+            PanoptesPlayer player = Payloads.fromJson(json, PanoptesPlayer.class);
+            // Only for players who are here; the others get theirs when they join.
+            if (getServer().getPlayer(player.player()) != null) {
+                panoptes.learn(player, System.currentTimeMillis());
+                if (player.facts() != null) {
+                    sync(() -> panoptesListener.known(player.player()));
+                }
+            }
+        });
+        client.onPush(Topics.PANOPTES_TRIGGER, json -> {
+            PanoptesTrigger trigger = Payloads.fromJson(json, PanoptesTrigger.class);
+            sync(() -> panoptesListener.triggered(trigger.player(), trigger.trigger(), trigger.detail()));
+        });
 
         client.start();
         JsonObject data = new JsonObject();
@@ -125,9 +151,11 @@ public final class ArgosAgentPlugin extends JavaPlugin {
 
         getServer().getPluginManager().registerEvents(new PlayerListener(this), this);
         getServer().getPluginManager().registerEvents(new ChatListener(this), this);
+        getServer().getPluginManager().registerEvents(panoptesListener, this);
         getServer().getPluginManager().registerEvents(new GameListener(this, drops), this);
         getServer().getPluginManager().registerEvents(new ReportMenu.Listener(this), this);
         register("report", new ReportCommand(this));
+        register("appeal", new AppealCommand(this));
         register(ConsoleCommand.NAME, consoleCommand);
         connectAnticheats();
         if (packetsLoaded) {
@@ -208,6 +236,10 @@ public final class ArgosAgentPlugin extends JavaPlugin {
         return roleNodes;
     }
 
+    RuleEngine panoptes() {
+        return panoptes;
+    }
+
     ChatHistory chatHistory() {
         return chatHistory;
     }
@@ -265,8 +297,13 @@ public final class ArgosAgentPlugin extends JavaPlugin {
             return;
         }
         switch (punishment.type()) {
-            case MUTE -> player.sendMessage(messages.get("mute.notice", messages.reasons(punishment),
-                    messages.expiry(punishment)));
+            case MUTE -> {
+                player.sendMessage(messages.get("mute.notice", messages.reasons(punishment),
+                        messages.expiry(punishment)));
+                if (messages.appealsOn()) {
+                    player.sendMessage(messages.get("mute.appeal"));
+                }
+            }
             case WARN -> player.sendMessage(messages.get("warn.notice", messages.reasons(punishment)));
             default -> {
                 // Bans and kicks are handled by whoever checks logins.

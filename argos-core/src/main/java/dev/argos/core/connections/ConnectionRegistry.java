@@ -48,6 +48,11 @@ public class ConnectionRegistry {
         }
     }
 
+    /** The connections that are open right now. */
+    public java.util.List<Connection> open() {
+        return connections.values().stream().filter(Connection::isOpen).toList();
+    }
+
     /** Names of the servers connected right now. */
     public Set<String> connectedServers() {
         return connections.values().stream().filter(Connection::isOpen).map(c -> c.server().name())

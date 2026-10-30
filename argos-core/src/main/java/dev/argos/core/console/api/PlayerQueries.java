@@ -24,7 +24,7 @@ import org.springframework.stereotype.Repository;
 class PlayerQueries {
 
     static final Set<String> TIMELINE_KINDS = Set.of("session", "punishment", "report", "reported", "flag", "note",
-            "case", "chat", "command", "switch", "game");
+            "case", "chat", "command", "switch", "game", "filtered");
     private static final int HASH_PREFIX = 10;
 
     private final JdbcClient jdbc;
@@ -321,6 +321,30 @@ class PlayerQueries {
                     })
                     .list());
         }
+        if (kinds.contains("filtered")) {
+            entries.addAll(jdbc.sql("""
+                    SELECT h.occurred_at, h.rule_name, h.trigger, h.text, h.detail, h.test_mode, h.actions, h.case_id,
+                           s.name AS server
+                    FROM panoptes_hits h LEFT JOIN servers s ON s.id = h.server_id
+                    WHERE h.player_uuid = ? AND h.occurred_at < ? AND h.actions <> '[]'::jsonb
+                    ORDER BY h.occurred_at DESC LIMIT ?
+                    """)
+                    .params(id, Sql.utc(before), limit)
+                    .query((rs, row) -> {
+                        Map<String, Object> data = new LinkedHashMap<>();
+                        data.put("server", rs.getString("server"));
+                        data.put("trigger", rs.getString("trigger"));
+                        data.put("testMode", rs.getBoolean("test_mode"));
+                        data.put("caseId", rs.getObject("case_id", Long.class));
+                        String done = panoptesActions(rs.getString("actions"));
+                        String text = rs.getString("text") != null ? rs.getString("text") : rs.getString("detail");
+                        return new Views.TimelineEntry("filtered", Sql.instant(rs, "occurred_at"),
+                                (rs.getBoolean("test_mode") ? "Panoptes would have: " : "Panoptes: ") + done + " ("
+                                        + rs.getString("rule_name") + ")",
+                                text, data);
+                    })
+                    .list());
+        }
         if (after != null) {
             // Each kind brought its newest entries before {@code before}; the older ones are simply not wanted.
             entries.removeIf(entry -> entry.at().isBefore(after));
@@ -362,5 +386,31 @@ class PlayerQueries {
             return minutes + " min";
         }
         return minutes / 60 + " h " + minutes % 60 + " min";
+    }
+
+    /** What Panoptes' rule did, in words. */
+    static String panoptesActions(String json) {
+        List<String> done = new java.util.ArrayList<>();
+        for (com.google.gson.JsonElement element : com.google.gson.JsonParser.parseString(json).getAsJsonArray()) {
+            String type = element.isJsonObject() && element.getAsJsonObject().has("type")
+                    ? element.getAsJsonObject().get("type").getAsString() : "";
+            String words = switch (type) {
+                case "warn" -> "reminded";
+                case "censor" -> "censored";
+                case "block" -> "blocked";
+                case "shadow" -> "shadow blocked";
+                case "message" -> "messaged";
+                case "slow" -> "slowed down";
+                case "notify" -> "told staff";
+                case "open_case" -> "opened a case";
+                case "punish" -> "punished";
+                case "command" -> "ran a command";
+                default -> null;
+            };
+            if (words != null && !done.contains(words)) {
+                done.add(words);
+            }
+        }
+        return done.isEmpty() ? "counted" : String.join(", ", done);
     }
 }

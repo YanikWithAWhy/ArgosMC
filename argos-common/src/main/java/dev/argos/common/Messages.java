@@ -31,6 +31,8 @@ public final class Messages {
 
     private final Properties texts;
     private final String appeal;
+    /** The Core's appeal page, used when the server's config names no place to appeal. */
+    private volatile String appealPage;
 
     private Messages(Properties texts, String appeal) {
         this.texts = texts;
@@ -40,6 +42,16 @@ public final class Messages {
     /** @param appeal where banned players can appeal, e.g. a Discord link; blank for no such line */
     public Messages withAppeal(String appeal) {
         return new Messages(texts, appeal == null || appeal.isBlank() ? null : appeal.strip());
+    }
+
+    /** @param url the Core's appeal page from the Welcome, {@code null} while the Core has appeals off */
+    public void useAppealPage(String url) {
+        appealPage = url == null || url.isBlank() ? null : url.strip();
+    }
+
+    /** Whether the Core takes appeals, as far as the last Welcome said. */
+    public boolean appealsOn() {
+        return appealPage != null;
     }
 
     public static Messages load(Path dataDirectory, ArgosLogger logger) {
@@ -104,7 +116,11 @@ public final class Messages {
             return get("login.security-ban", caseNumber(punishment), String.valueOf(punishment.id()));
         }
         String denial = get("login.banned", reasons(punishment), expiry(punishment), String.valueOf(punishment.id()));
-        return appeal == null ? denial : denial + get("login.appeal", appeal);
+        if (appeal != null) {
+            return denial + get("login.appeal", appeal);
+        }
+        String page = appealPage;
+        return page == null ? denial : denial + get("login.appeal-page", page);
     }
 
     public String reasons(PunishmentInfo punishment) {

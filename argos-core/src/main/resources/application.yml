@@ -20,6 +20,10 @@ argos:
   core:
     # Servers whose token is set here instead of being created with --add-server. Development only.
     bootstrap-servers: []
+    appeals:
+      # Banned and muted players may appeal on the Console's address under /appeal, and muted ones with /appeal
+      # in game. The ban screen then points there, unless the proxy's config names another place to appeal.
+      enabled: ${ARGOS_APPEALS:false}
     console:
       # Address your staff open the Console at, e.g. https://argos.example.com. Setup links point here, and
       # login cookies are marked secure when it starts with https.

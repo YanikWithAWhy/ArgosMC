@@ -7,11 +7,13 @@ import { CasePage } from "./pages/cases/CasePage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { PlayerPage } from "./pages/players/PlayerPage";
 import { PlayersPage } from "./pages/players/PlayersPage";
+import { AppealsPage } from "./pages/AppealsPage";
 import { PunishmentsPage } from "./pages/PunishmentsPage";
 import { Loading } from "./ui/bits";
 
 // Pages most staff rarely open load on demand, which keeps the queue quick to start.
 const SetupPage = lazy(() => import("./pages/SetupPage"));
+const AppealPage = lazy(() => import("./pages/AppealPage"));
 const AccountPage = lazy(() => import("./pages/AccountPage"));
 const ManageLayout = lazy(() => import("./pages/manage/ManageLayout"));
 const CatalogPage = lazy(() => import("./pages/manage/CatalogPage"));
@@ -21,12 +23,17 @@ const ServersPage = lazy(() => import("./pages/manage/ServersPage"));
 const AuditPage = lazy(() => import("./pages/manage/AuditPage"));
 const EmergencyPage = lazy(() => import("./pages/manage/EmergencyPage"));
 const ChecksPage = lazy(() => import("./pages/manage/ChecksPage"));
+const PanoptesPage = lazy(() => import("./pages/manage/PanoptesPage"));
+const StatusPage = lazy(() => import("./pages/manage/StatusPage"));
+const RuleEditorPage = lazy(() => import("./pages/manage/panoptes/RuleEditor"));
 
 const later = (page: ReactNode) => <Suspense fallback={<div className="p-6"><Loading /></div>}>{page}</Suspense>;
 
 export const router = createBrowserRouter([
   // Blank while it loads: the setup opens with the animated welcome, nothing should flash before it.
   { path: "/setup", element: <Suspense fallback={<div className="min-h-dvh" />}><SetupPage /></Suspense> },
+  // For banned players: no login, no Console around it.
+  { path: "/appeal", element: <Suspense fallback={<div className="min-h-dvh" />}><AppealPage /></Suspense> },
   {
     path: "/",
     element: <AuthGate><Shell /></AuthGate>,
@@ -38,6 +45,7 @@ export const router = createBrowserRouter([
       { path: "players", element: <PlayersPage /> },
       { path: "players/:id", element: <PlayerPage /> },
       { path: "punishments", element: <PunishmentsPage /> },
+      { path: "appeals", element: <AppealsPage /> },
       { path: "account", element: later(<AccountPage />) },
       {
         path: "manage",
@@ -51,6 +59,9 @@ export const router = createBrowserRouter([
           { path: "audit", element: later(<AuditPage />) },
           { path: "emergency", element: later(<EmergencyPage />) },
           { path: "checks", element: later(<ChecksPage />) },
+          { path: "status", element: later(<StatusPage />) },
+          { path: "panoptes", element: later(<PanoptesPage />) },
+          { path: "panoptes/rules/:id", element: later(<RuleEditorPage />) },
         ],
       },
       { path: "*", element: <NotFound /> },

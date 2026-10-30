@@ -76,6 +76,7 @@ public final class PlayerListener implements Listener {
             plugin.roleNodes().left(player.getUniqueId());
         }
         plugin.chatHistory().forget(player.getUniqueId());
+        plugin.panoptes().forget(player.getUniqueId());
         plugin.flags().flush(player.getUniqueId());
         plugin.drops().flush(player.getUniqueId());
         plugin.consoleCommand().forget(player.getUniqueId());

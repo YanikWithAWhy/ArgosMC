@@ -19,7 +19,8 @@ public record CoreProperties(
         @DefaultValue Punishments punishments,
         @DefaultValue Cases cases,
         @DefaultValue Console console,
-        @DefaultValue Retention retention) {
+        @DefaultValue Retention retention,
+        @DefaultValue Appeals appeals) {
 
     public CoreProperties {
         bootstrapServers = bootstrapServers == null ? List.of() : List.copyOf(bootstrapServers);
@@ -67,6 +68,13 @@ public record CoreProperties(
         public boolean secure() {
             return "https".equalsIgnoreCase(publicUrl.getScheme());
         }
+    }
+
+    /**
+     * @param enabled banned and muted players may appeal: on the Core's appeal page ({@code /appeal} under the
+     *     public address) and, when muted, with {@code /appeal} in game
+     */
+    public record Appeals(@DefaultValue("false") boolean enabled) {
     }
 
     /** How long data is kept. Punishments, reports and cases follow their own rules. */

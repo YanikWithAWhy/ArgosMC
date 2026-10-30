@@ -16,6 +16,7 @@ public final class Connection {
     private final WebSocketSession session;
     private final RegisteredServer server;
     private final Hello hello;
+    private final java.time.Instant connectedAt = java.time.Instant.now();
 
     Connection(WebSocketSession session, RegisteredServer server, Hello hello) {
         this.session = session;
@@ -29,6 +30,10 @@ public final class Connection {
 
     public Hello hello() {
         return hello;
+    }
+
+    public java.time.Instant connectedAt() {
+        return connectedAt;
     }
 
     /** Thread-safe: the session is wrapped so pushes from other threads do not collide with replies. */

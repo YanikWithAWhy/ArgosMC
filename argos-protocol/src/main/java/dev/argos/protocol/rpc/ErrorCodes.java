@@ -17,6 +17,8 @@ public final class ErrorCodes {
 
     /** Set by the plugin itself when the Core cannot be reached or does not answer in time. */
     public static final String UNAVAILABLE = "unavailable";
+    /** Appeals are switched off in the Core. */
+    public static final String APPEALS_OFF = "appeals_off";
 
     private ErrorCodes() {
     }

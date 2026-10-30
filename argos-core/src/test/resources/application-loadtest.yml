@@ -6,6 +6,9 @@ argos:
   core:
     # The embedded database needs no password.
     skip-db-password-check: true
+    panoptes:
+      # The load test measures the Core, not GitHub.
+      fetch-lists: false
   loadtest:
     # Game servers the simulator may use: load-agent-1 to load-agent-N.
     agents: 100

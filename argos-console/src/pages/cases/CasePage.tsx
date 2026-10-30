@@ -115,7 +115,7 @@ function CaseView({ detail }: { detail: CaseDetail }) {
           </div>
           <CaseChips row={summary} />
           <p className="text-ink-2">
-            Case #{summary.id}, {ORIGIN_NAMES[summary.origin].toLowerCase()}, opened <When at={summary.openedAt} />.
+            Case #{summary.id}, {ORIGIN_NAMES[summary.origin]?.toLowerCase() ?? summary.origin}, opened <When at={summary.openedAt} />.
             {closed ? "" : ` ${PRIORITY_NAMES[summary.priority]} priority.`}
           </p>
           {summary.status === "WAITING" ? (

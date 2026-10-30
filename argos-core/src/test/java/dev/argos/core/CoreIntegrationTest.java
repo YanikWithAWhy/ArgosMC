@@ -34,6 +34,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
         properties = {
                 "argos.core.ip-hash-key-file=build/test-data/ip-hash.key",
                 "argos.core.skip-db-password-check=true",
+                // Tests never reach out to GitHub for word lists.
+                "argos.core.panoptes.fetch-lists=false",
+                "argos.core.appeals.enabled=true",
                 "argos.core.bootstrap-servers[0].name=test-lobby",
                 "argos.core.bootstrap-servers[0].role=AGENT",
                 "argos.core.bootstrap-servers[0].token=test-token-lobby",

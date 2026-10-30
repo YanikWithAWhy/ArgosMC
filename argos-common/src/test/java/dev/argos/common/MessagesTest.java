@@ -73,6 +73,21 @@ class MessagesTest {
     }
 
     @Test
+    void banScreenPointsToTheCoresAppealPageUnlessTheServerNamesItsOwn() {
+        Messages messages = Messages.load(directory, new PunishmentCacheTest.SilentLogger());
+        Messages own = messages.withAppeal("discord.gg/example");
+        var ban = PunishmentCacheTest.ban(5, PunishmentType.BAN, UUID.randomUUID(), null, null);
+        messages.useAppealPage("https://argos.example.net/appeal");
+        own.useAppealPage("https://argos.example.net/appeal");
+
+        assertTrue(messages.denial(ban).contains("https://argos.example.net/appeal"), messages.denial(ban));
+        assertTrue(messages.appealsOn());
+        assertTrue(own.denial(ban).contains("discord.gg/example") && !own.denial(ban).contains("argos.example.net"));
+        messages.useAppealPage(null);
+        assertTrue(!messages.denial(ban).contains("Appeal"), "appeals switched off again");
+    }
+
+    @Test
     void unknownErrorFallsBackToTheCoresText() {
         Messages messages = Messages.load(directory, new PunishmentCacheTest.SilentLogger());
 

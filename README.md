@@ -181,6 +181,7 @@ in an Agent's `config.yml` on servers whose permissions you do not maintain.
 | Command | Who | What |
 |---|---|---|
 | `/report <player>` | everyone | report a player; a book asks for the category and an optional description |
+| `/appeal [why]` | muted players | appeal the mute, or see the answer; only while appeals are on |
 | `/securityban <player> <justification>` | `punish.security_ban` | lock the account until its case is reviewed |
 | `/kick <player> <justification>` | `punish.kick` | kick |
 | `/mute <player> <minutes> <justification>` | `punish.mute` | mute for up to an hour |
@@ -199,7 +200,86 @@ when the Console is down during a wave of cheaters. A network that does not use 
 All texts are English and can be changed per key in a `messages.properties` in the plugin folder. Every line Argos writes in the chat starts with `[Argos]`; set `prefix` there to change it, e.g. to
 your server's name.
 Set `appeal` in the proxy's `config.properties` (or in `config.yml` on a standalone server) to a Discord invite or
-website, and the ban screen tells banned players where to appeal.
+website, and the ban screen tells banned players where to appeal; with appeals on in the Core, it points to the
+Core's appeal page unless `appeal` is set.
+
+## Appeals
+
+With `ARGOS_APPEALS=true` (`argos.core.appeals.enabled`), banned and muted players can appeal. Banned players use the
+appeal page under the Console's address, `/appeal`, with their name and the ban ID from the ban screen; with the same
+two they come back later to read the staff's answer. The ban screen points to the page by itself, unless the proxy's config
+sets `appeal` to another place. Muted players can also use `/appeal <why>` in game, and `/appeal` alone to see the
+answer. Security bans end with the staff's review and are not appealed.
+
+Every ban or mute can be appealed once. Staff see appeals under *Appeals* in the Console; answering them needs the
+permission `appeals.decide`, which roles with `punish.revoke` get. They decide in a window like a case's verdict, with
+a message for the player and an optional internal note only staff read. Accepting an appeal revokes the punishment
+under the usual rules for revoking, so it needs the right to revoke that punishment; turning it down leaves it in
+force. Since the name and ID are all it takes, whoever knows both can read the answer; keep internal matters in the
+note. The appeal page allows 15 requests per address in 15 minutes.
+
+## Status page
+
+*Manage → Status* shows whether the Core, its database and every server are well: memory and processor of the Core,
+how fast the database answers and how busy its connections are, which servers are connected and for how long, the
+events each sent per minute over the last hour, and the warnings and errors the Core logged since it started, with
+hints such as a proxy that is not connected or a Console without HTTPS. It needs the permission `status.view`, which
+Admins have from the start. Everything on it is kept in memory and starts over when the Core restarts.
+
+## Panoptes: rules that watch and act
+
+Panoptes, named after Argos the all-seeing, runs rules on the game servers when something happens to a player. Rules
+are set up in the Console under *Manage → Panoptes (Automation)* and need the permission `panoptes.manage`. A rule
+waits for its triggers, then walks its blocks from top to bottom: an *if* runs what is under it when its conditions
+hold and what is under *otherwise* when they do not, nested as deep as needed; every action reached is done.
+
+```
+When: chat message, private message
+├─ if the text has a word of the lists and the player played less than 2 hours
+│   ├─ block it
+│   └─ if this is the 3rd time or more within 10 minutes
+│        └─ tell staff, start the count over
+└─ if the text has a link and not: has argos.panoptes.links
+     └─ shadow block
+```
+
+| Triggers | |
+|---|---|
+| Chat, private message, sign, book, other command | before anyone sees the text |
+| Joining a server | once the Core told the server what it knows about the player |
+| Anticheat flag | at most once a minute per check; silent checks do not count |
+| Reported | someone reported the player |
+
+| Conditions | |
+|---|---|
+| Text | a word of the enabled lists (also written with digits, look-alike letters, stretched or spelt out, but not inside other words), words of the rule's own, a link, a regular expression, mostly capitals, the same text again, writing too fast, a long text |
+| Count and time | the n-th time the rule got here for the player within some minutes; time of day and days of the week |
+| Player | time played in the network, first joined, earlier punishments, open cases, a permission |
+| Place and event | server, world, game mode; the check of a flag, the category of a report or the name of a command |
+
+Conditions combine with *all of* and *any of*, in groups, and each can be turned around with *not*.
+
+| Actions | |
+|---|---|
+| For the text | let it through and remind the player, censor it (listed words and matches become stars), block it and tell the player why, shadow block it (only the player sees it, as if it was sent) |
+| For the player | a message of your own, slowing them down (one text every few seconds for a while) |
+| For staff | telling staff online (permission `alerts.panoptes`), opening a case, punishing for a reason from the catalogue |
+| Other | running a console command on the server (`%player%`, `%uuid%`, `%server%`, `%rule%`; needs the permission `panoptes.commands`, which no role has from the start), starting the count over, stopping the rules below |
+
+When several rules decide about one text, the strongest wins: remind, censor, block, shadow block. The count follows
+a player through the network: the Core tells the other game servers of each hit, and the server a player joins gets
+the hits that still count.
+
+A rule in development mode, as every new one starts, only records what it would have done; the Console lists what every rule
+did, so a rule can be checked before it acts. A punishment escalates like any other, comes from "Panoptes" and has a
+case of its own that is closed with the verdict at once, so the player's history says why and nobody finds it in the
+queue. Staff are never punished automatically.
+
+The word lists for 25 languages come from
+[List of Dirty, Naughty, Obscene, and Otherwise Bad Words](https://github.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words)
+(CC BY 4.0); German, English, Spanish, French, Italian, Dutch, Polish, Portuguese, Russian, Turkish and Czech are on
+from the start. The Core loads them from GitHub after starting and once a day. More lists can be added by link or as a
+text file, and own words typed in. The lists are rough; check what they catch in development mode first.
 
 ## Anticheats
 
@@ -215,9 +295,9 @@ the jar under Argos' package, so it clashes with nothing):
 | timer | Timer (game faster than 20 ticks per second), Blink (movement held back) |
 | building | FastPlace, FastBreak, Nuker, ScaffoldAim, HiddenFace |
 | xray | XRay: hidden veins of rare ores found with too little digging |
-| combat | Reach, Hitbox, AutoClickerCps, AutoClickerPattern |
+| combat | Reach, Hitbox, AutoClickerCps, AutoClickerPattern, Criticals (hits after hops no jump makes) |
 | kill-aura | MultiAura (two targets in one tick), NoSwing (attacks without swinging), AimSnap (head turned onto the target within the tick of the hit) |
-| movement | Fly, Speed, NoFall, Jesus: plain limits, no physics simulation |
+| movement | Fly, Speed, NoFall, Jesus, Step, NoSlow (full speed while using an item), Velocity (ignores knockback): plain limits, no physics simulation |
 
 Reach, Hitbox, Timer and the inventory checks are lag compensated: the Agent pings every player each tick and
 judges them by the world their client had seen. Bedrock players and players in creative or spectator mode are not
@@ -309,6 +389,12 @@ Options go after `--args`, e.g. `--args="--stages=1000,4000 --servers=40 --stage
 for the rates per player. The report lands in `argos-loadtest/build/loadtest-report.md`. The load test profile
 registers its servers and a Console account with fixed credentials (`application-loadtest.yml`); it is meant
 for this local test only.
+
+## Installation package
+
+`./gradlew releaseZip` packs everything an operator needs into `build/release/argos-<version>.zip`: the Core with a
+Dockerfile and a Docker Compose file for it and PostgreSQL, a `.env.example`, a `Caddyfile.example` for HTTPS, the
+three plugin jars, and `INSTALL.md` with the steps from an empty server to the first Console login.
 
 ## Running the Core
 

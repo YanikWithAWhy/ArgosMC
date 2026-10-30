@@ -9,6 +9,7 @@ import dev.argos.core.flags.FlagIngest;
 import dev.argos.core.ip.IpHashKey;
 import dev.argos.core.ip.IpHashRepository;
 import dev.argos.core.ip.IpInfo;
+import dev.argos.core.panoptes.Panoptes;
 import dev.argos.core.ip.IpIntelligence;
 import dev.argos.core.players.OnlinePlayers;
 import dev.argos.core.players.PlayerDirectory;
@@ -50,11 +51,14 @@ public class EventIngestor {
     private final ConsoleAuth console;
     private final AnticheatActions anticheatActions;
     private final RoleSync roleSync;
+    private final Panoptes panoptes;
 
     EventIngestor(EventStore store, PlayerDirectory players, SessionRepository sessions, OnlinePlayers online,
             IpHashKey ipHashKey, IpHashRepository ipHashes, IpIntelligence ipIntelligence, FlagIngest flags,
-            RiskQueue risk, ConsoleAuth console, AnticheatActions anticheatActions, RoleSync roleSync) {
+            RiskQueue risk, ConsoleAuth console, AnticheatActions anticheatActions, RoleSync roleSync,
+            Panoptes panoptes) {
         this.roleSync = roleSync;
+        this.panoptes = panoptes;
         this.store = store;
         this.players = players;
         this.sessions = sessions;
@@ -78,8 +82,8 @@ public class EventIngestor {
             if (event.playerId() != null) {
                 apply(connection, event, data, time);
             }
-            if (EventTypes.FLAG.equals(event.type())) {
-                // Flags have their own table.
+            if (EventTypes.FLAG.equals(event.type()) || EventTypes.PANOPTES.equals(event.type())) {
+                // Flags and Panoptes' hits have their own tables.
                 continue;
             }
             stored.add(new Event(event.id(), event.type(), event.timestamp(), event.playerId(), event.playerName(),
@@ -140,6 +144,7 @@ public class EventIngestor {
                 if (connection.hello().standalone()) {
                     online.at(event.playerId(), connection.server().name());
                 }
+                panoptes.joined(event.playerId(), connection);
             }
             case EventTypes.CLIENT_INFO -> {
                 if (data != null) {
@@ -158,6 +163,7 @@ public class EventIngestor {
                             !data.has("online") || bool(data, "online"), connection.server().name(), time);
                 }
             }
+            case EventTypes.PANOPTES -> panoptes.hit(event.playerId(), connection.server().id(), time, data);
             case EventTypes.ANTICHEAT_ACTION -> {
                 if (event.playerName() != null) {
                     anticheatActions.record(event.playerName(), connection.server().name(), data);

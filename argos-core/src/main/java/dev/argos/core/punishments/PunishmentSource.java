@@ -7,5 +7,7 @@ public enum PunishmentSource {
     /** With a command: immediate measures, or punishments where the proxy's config allows them. */
     INGAME,
     /** With a command while the emergency mode was on. */
-    EMERGENCY
+    EMERGENCY,
+    /** By Panoptes, the automatic rules for what players write. */
+    PANOPTES
 }

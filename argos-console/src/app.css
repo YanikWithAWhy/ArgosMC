@@ -661,6 +661,37 @@
     box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--ink-2);
   }
 
+  /*
+   * The if blocks of a Panoptes rule: each level of nesting has its own colour of the theme, mixed lightly into the
+   * surface, so an if inside an if stands apart in every theme and in dark mode.
+   */
+  .branch {
+    --branch: var(--teal);
+    background: color-mix(in srgb, var(--branch) 7%, var(--surface));
+    border: 1px solid color-mix(in srgb, var(--branch) 30%, var(--line));
+    border-left: 3px solid var(--branch);
+  }
+
+  .branch-1 {
+    --branch: var(--bronze);
+  }
+
+  .branch-2 {
+    --branch: var(--good);
+  }
+
+  .branch-3 {
+    --branch: var(--p2);
+  }
+
+  .branch-label {
+    color: var(--branch);
+  }
+
+  .branch-line {
+    border-color: color-mix(in srgb, var(--branch) 45%, var(--line));
+  }
+
   .switch {
     position: relative;
     flex-shrink: 0;

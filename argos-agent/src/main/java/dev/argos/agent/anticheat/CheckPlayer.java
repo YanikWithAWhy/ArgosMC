@@ -25,6 +25,7 @@ final class CheckPlayer implements Flagger {
     final ClickChecks clicks;
     final AuraChecks aura;
     final MovementChecks movement;
+    final VelocityCheck velocity;
     /** Main thread only. */
     final BreakChecks breaking;
 
@@ -66,6 +67,7 @@ final class CheckPlayer implements Flagger {
         clicks = new ClickChecks(this, config);
         aura = new AuraChecks(this, config);
         movement = new MovementChecks(this, config);
+        velocity = new VelocityCheck(this, config);
         breaking = new BreakChecks(this, config);
     }
 

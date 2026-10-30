@@ -39,6 +39,12 @@ public final class Actions {
     /** {@link EmergencyRequest} → {@link EmergencyResult}. Shows or switches the emergency mode. */
     public static final String EMERGENCY = "emergency";
 
+    /**
+     * {@link AppealRequest} → {@link AppealResult}. A muted player appeals their mute in game, or asks how their
+     * appeal stands.
+     */
+    public static final String APPEAL = "appeal";
+
     private Actions() {
     }
 }

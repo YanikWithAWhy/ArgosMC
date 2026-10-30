@@ -9,7 +9,12 @@ import { Button } from "../../ui/Button";
 import { Dialog, DialogActions } from "../../ui/Dialog";
 import { Field, TextArea } from "../../ui/Field";
 
-const SOURCES = { CONSOLE: "in the Console", INGAME: "in game", EMERGENCY: "in game, emergency mode" } as const;
+const SOURCES: Record<PunishmentRow["source"], string> = {
+  CONSOLE: "in the Console",
+  INGAME: "in game",
+  EMERGENCY: "in game, emergency mode",
+  PANOPTES: "by a chat rule",
+};
 
 /** Punishments with their reasons, who issued them and how; each can be revoked by whoever may. */
 export function PunishmentList({ punishments, showPlayer = false }: { punishments: PunishmentRow[]; showPlayer?: boolean }) {
@@ -35,8 +40,8 @@ export function PunishmentList({ punishments, showPlayer = false }: { punishment
               )}
             </p>
             <p className="text-[0.8125rem] text-ink-3">
-              {punishment.issuedBy ? `${punishment.issuedBy.name}${punishment.issuerRole ? ` (${punishment.issuerRole})` : ""}` : "Argos"},{" "}
-              {SOURCES[punishment.source]}, <When at={punishment.startsAt} />
+              {punishment.issuedBy ? `${punishment.issuedBy.name}${punishment.issuerRole ? ` (${punishment.issuerRole})` : ""}` : punishment.source === "PANOPTES" ? "Panoptes" : "Argos"},{" "}
+              {SOURCES[punishment.source] ?? punishment.source}, <When at={punishment.startsAt} />
               {punishment.caseId ? <>, <Link to={`/cases/${punishment.caseId}`} className="link">case #{punishment.caseId}</Link></> : null}
             </p>
             <p className="whitespace-pre-line break-words text-[0.875rem]">{punishment.justification}</p>

@@ -2,6 +2,7 @@ package dev.argos.core.reports;
 
 import dev.argos.core.cases.CaseRepository;
 import dev.argos.core.connections.RequestException;
+import dev.argos.core.panoptes.PanoptesTriggers;
 import dev.argos.core.players.KnownPlayer;
 import dev.argos.core.players.PlayerDirectory;
 import dev.argos.core.risk.RiskQueue;
@@ -26,12 +27,15 @@ public class ReportService {
     private final PlayerDirectory players;
     private final CaseRepository cases;
     private final RiskQueue risk;
+    private final PanoptesTriggers triggers;
 
-    ReportService(ReportRepository reports, PlayerDirectory players, CaseRepository cases, RiskQueue risk) {
+    ReportService(ReportRepository reports, PlayerDirectory players, CaseRepository cases, RiskQueue risk,
+            PanoptesTriggers triggers) {
         this.reports = reports;
         this.players = players;
         this.cases = cases;
         this.risk = risk;
+        this.triggers = triggers;
     }
 
     public record Filed(long reportId, long caseId, KnownPlayer target) {
@@ -62,6 +66,7 @@ public class ReportService {
         long reportId = reports.insert(request.reporter(), target.id(), serverId, request.category(), comment,
                 request.evidence(), caseId);
         risk.mark(target.id());
+        triggers.reported(target.id(), request.category());
         return new Filed(reportId, caseId, target);
     }
 }

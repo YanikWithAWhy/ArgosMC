@@ -114,6 +114,7 @@ final class PacketBridge implements PacketListener {
             player.hasPosition = true;
             MovementChecks.State state = player.exempt ? MovementChecks.State.UNKNOWN : player.moveState;
             player.movement.moved(player.x, player.y, player.z, flying.isOnGround(), state, now);
+            player.velocity.moved(player.x, player.z, state, now);
         }
         boolean turned = false;
         if (flying.hasRotationChanged()) {
@@ -143,6 +144,9 @@ final class PacketBridge implements PacketListener {
         player.packets.attack(interact.getEntityId(), player.entityId);
         player.inventory.attack();
         player.aura.attack(interact.getEntityId());
+        if (!player.exempt && !player.inVehicle && player.hasPosition) {
+            player.movement.attacked(player.moveState);
+        }
         if (!player.exempt && !player.inVehicle && player.hasPosition) {
             player.combat.attack(interact.getEntityId(), player.x, player.y, player.z, player.entityRange);
         }
@@ -182,8 +186,13 @@ final class PacketBridge implements PacketListener {
             player.timer.grace(now, TELEPORT_GRACE_MILLIS);
             player.movement.grace(now, TELEPORT_GRACE_MILLIS);
         } else if (type == PacketType.Play.Server.ENTITY_VELOCITY) {
-            if (new WrapperPlayServerEntityVelocity(event).getEntityId() == player.entityId) {
+            WrapperPlayServerEntityVelocity velocity = new WrapperPlayServerEntityVelocity(event);
+            if (velocity.getEntityId() == player.entityId) {
                 player.movement.grace(now, VELOCITY_GRACE_MILLIS);
+                if (player.hasPosition && !player.exempt && !player.inVehicle) {
+                    player.velocity.pushed(velocity.getVelocity().getX(), velocity.getVelocity().getZ(), player.x,
+                            player.z, player.transactions.ping(), now);
+                }
             }
         } else if (type == PacketType.Play.Server.EXPLOSION) {
             player.movement.grace(now, VELOCITY_GRACE_MILLIS);

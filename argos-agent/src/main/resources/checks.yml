@@ -162,6 +162,12 @@ checks:
       min-turn: 75
       # Degrees it is off at the end of the attack's tick, at most.
       max-offset: 6
+  criticals:
+    silent: true
+    decay: 2
+    options:
+      # Blocks a hop before a hit may rise at most to count as faked; a real jump rises 0.42 at once.
+      max-rise: 0.15
 
   # Movement, with plain limits rather than a simulation. Anything unusual exempts a player for a while: flying
   # allowed, elytra, riptide, vehicles, levitation, slow falling, climbing, liquids, cobwebs, slime, ice, knockback
@@ -184,3 +190,21 @@ checks:
   jesus:
     silent: true
     decay: 4
+  step:
+    silent: true
+    decay: 4
+    options:
+      # Blocks on top of the player's step height (0.6, or what the server set) before it counts.
+      leeway: 0.05
+  no-slow:
+    silent: true
+    decay: 4
+    options:
+      # Blocks per tick on average over half a second while using an item; walking then comes to about 0.05.
+      limit: 0.16
+  velocity:
+    silent: true
+    decay: 2
+    options:
+      # The share of a knockback's push a player must move along, at least.
+      min-share: 0.25

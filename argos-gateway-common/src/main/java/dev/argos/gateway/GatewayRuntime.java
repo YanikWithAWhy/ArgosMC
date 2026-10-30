@@ -35,6 +35,7 @@ public final class GatewayRuntime implements AutoCloseable {
             GatewayPlatform platform) {
         this.messages = Messages.load(dataDirectory, logger).withAppeal(config.appeal());
         this.client = new CoreClient(config.connection(), hello, logger, dataDirectory.resolve("event-buffer.json"));
+        client.onWelcome(welcome -> messages.useAppealPage(welcome.appealUrl()));
         PunishmentCache cache = new PunishmentCache(dataDirectory.resolve("punishments.json"), logger);
         this.guard = new LoginGuard(cache, messages, config.allowWhenCoreUnknown());
 

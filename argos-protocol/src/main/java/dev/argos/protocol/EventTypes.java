@@ -80,6 +80,15 @@ public final class EventTypes {
     public static final String ANTICHEAT_ACTION = "anticheat_action";
 
     /**
+     * A rule of Panoptes did something, or counted (Agent). Data: {@code rule} (its id), {@code ruleName},
+     * {@code trigger}, {@code text} (what the player wrote, shortened; absent for triggers without a text),
+     * {@code detail} (the check, report category or command), {@code actions} (an array of the actions reached, as
+     * in {@link dev.argos.protocol.rpc.PanoptesRules.Action}), {@code counted} and {@code reset} (whether the rule's
+     * count went up, or started over), and {@code testMode}: the rule only records, nothing was done.
+     */
+    public static final String PANOPTES = "panoptes";
+
+    /**
      * Whether a staff member has the permission {@code argos.console.access} on this server (Agent), sent when
      * they join. Data: {@code granted}. Without it the Core locks their Console account: permission plugins can
      * take Console access away, never give it.

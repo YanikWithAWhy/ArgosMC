@@ -1,0 +1,79 @@
+# Installing Argos
+
+This package holds the Argos Core (with the Console) for Docker, and the plugins for your servers.
+
+```
+docker-compose.yml   Core and PostgreSQL
+.env.example         settings; copy to .env
+Caddyfile.example    HTTPS in front of the Core, with Caddy
+core/                the Core and its Dockerfile
+plugins/             Argos-Agent.jar (Paper), Argos-Velocity.jar, Argos-BungeeCord.jar
+```
+
+You need a Linux server with Docker and Docker Compose, a domain name for the Console, and your Minecraft
+servers (Paper 1.21 or newer, behind Velocity or BungeeCord, or a single Paper server).
+
+## 1. Start the Core
+
+```bash
+cp .env.example .env     # choose a long database password and set ARGOS_PUBLIC_URL
+docker compose up -d --build
+docker compose logs -f core
+```
+
+The Core listens on `127.0.0.1:8080`. Put a reverse proxy with HTTPS in front of it; with Caddy, copy
+`Caddyfile.example`, put your domain in, and run Caddy. The Console is then at `https://your-domain`.
+
+## 2. Register your servers
+
+Each proxy and each game server gets a token of its own. The token is printed once:
+
+```bash
+docker compose run --rm core --add-server=proxy --role=gateway
+docker compose run --rm core --add-server=lobby --role=agent
+```
+
+Later you can do this in the Console under Manage, Servers.
+
+## 3. Install the plugins
+
+- On the proxy: `Argos-Velocity.jar` or `Argos-BungeeCord.jar` into `plugins/`. Start it once, then put the Core's
+  address (`wss://your-domain/agent`) and the proxy's token into `plugins/argos/config.properties`.
+- On every game server: `Argos-Agent.jar` into `plugins/`. Start it once, then put the address and that server's
+  token into `plugins/Argos/config.yml`.
+- A single Paper server without proxy also sets `standalone: true` in its `config.yml`.
+
+Restart the servers. The Core's log shows each one connecting.
+
+## 4. Set up the first Console account
+
+1. Give yourself the role Manager, once you have joined:
+
+   ```bash
+   docker compose run --rm core --set-role=YourName --role=manager
+   ```
+
+2. Type `/console setup` in game, open the link, choose a password and connect an authenticator app.
+3. During setup, enter the one-time bootstrap code from the Core's log (`docker compose logs core`).
+
+Your staff then use `/console setup` too; a Manager approves their accounts in the Console.
+
+## Appeals
+
+Set `ARGOS_APPEALS=true` in `.env` and run `docker compose up -d` again. Banned players then appeal on
+`https://your-domain/appeal` with their name and the ban ID from the ban screen, and muted players with `/appeal`
+in game. The ban screen points to the appeal page by itself, unless the proxy's config names another place.
+
+## Updating
+
+Replace `core/argos-core.jar` and the plugin jars with those of the new release, then:
+
+```bash
+docker compose up -d --build
+```
+
+## Backups
+
+Back up the database (`docker compose exec postgres pg_dump -U argos argos > argos.sql`) and, apart from it, the
+`core-data` volume with the IP hash key and the Console key. Without those keys, stored IP hashes no longer match
+and every staff member has to set up their Console account again.

@@ -26,15 +26,23 @@ public enum Permission {
     PUNISH_IP("punish.ip", "Punishments", "Ban addresses (IP bans)", true),
     PUNISH_REVOKE("punish.revoke", "Punishments", "Revoke punishments issued by lower ranks", true),
     PUNISH_REVOKE_ANY("punish.revoke_any", "Punishments", "Revoke any punishment except one's own", true),
+    APPEALS_DECIDE("appeals.decide", "Punishments",
+            "Answer appeals; accepting one revokes the punishment under the rules above", true),
 
     ALERTS_REPORTS("alerts.reports", "Alerts in game", "See new reports in chat", true),
     ALERTS_PUNISHMENTS("alerts.punishments", "Alerts in game", "See new and revoked punishments in chat", true),
     ALERTS_FLAGS("alerts.flags", "Alerts in game", "See cases Argos opened after anticheat flags", true),
+    ALERTS_PANOPTES("alerts.panoptes", "Alerts in game", "See what Panoptes' rules point out to staff", true),
 
     CATALOG_EDIT("catalog.edit", "Administration", "Change the punishment catalogue", true),
     EMERGENCY_SWITCH("emergency.switch", "Administration", "Switch the emergency mode on and off", true),
     AUDIT_VIEW("audit.view", "Administration", "Read the audit log", true),
     SERVERS_MANAGE("servers.manage", "Administration", "Add servers and replace or revoke their tokens", true),
+    STATUS_VIEW("status.view", "Administration", "See the status page: servers, load and problems", true),
+    PANOPTES_MANAGE("panoptes.manage", "Administration", "Set up Panoptes: its rules and the word lists", true),
+    /** Running console commands on the game servers is as good as being an operator there. */
+    PANOPTES_COMMANDS("panoptes.commands", "Administration",
+            "Let Panoptes' rules run console commands on the game servers", true),
     /** Roles, staff and Console accounts. Only the owner role has it, so nobody can raise themselves. */
     STAFF_MANAGE("staff.manage", "Administration", "Manage roles, staff and Console accounts", false);
 

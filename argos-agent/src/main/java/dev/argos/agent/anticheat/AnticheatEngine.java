@@ -268,6 +268,8 @@ public final class AnticheatEngine implements Listener {
         private static final PotionEffectType SLOW_FALLING = effect("slow_falling");
         private static final PotionEffectType JUMP_BOOST = effect("jump_boost");
         private static final Attribute MOVEMENT_SPEED = attribute("MOVEMENT_SPEED", "GENERIC_MOVEMENT_SPEED");
+        /** Only since Minecraft 1.20.5; before, every player steps 0.6 blocks. */
+        private static final Attribute STEP_HEIGHT = attribute("STEP_HEIGHT", "GENERIC_STEP_HEIGHT");
 
         static MovementChecks.State of(Player player) {
             boolean exempt = player.getAllowFlight() || player.isFlying() || player.isGliding() || player.isRiptiding()
@@ -305,7 +307,35 @@ public final class AnticheatEngine implements Listener {
                 }
             }
             return new MovementChecks.State(exempt || special, ground, liquid, liquidBelow && !ground(corners, world, box),
-                    slippery, bouncy, has(player, JUMP_BOOST), speedFactor(player));
+                    slippery, bouncy, has(player, JUMP_BOOST), speedFactor(player), player.isHandRaised(),
+                    walled(world, box), stepHeight(player));
+        }
+
+        /** Whether a block stands right beside the player at feet or head height, where it can stop knockback. */
+        private static boolean walled(World world, BoundingBox box) {
+            int minX = (int) Math.floor(box.getMinX() - 0.5);
+            int maxX = (int) Math.floor(box.getMaxX() + 0.5);
+            int minZ = (int) Math.floor(box.getMinZ() - 0.5);
+            int maxZ = (int) Math.floor(box.getMaxZ() + 0.5);
+            int feet = (int) Math.floor(box.getMinY() + 0.01);
+            for (int x = minX; x <= maxX; x++) {
+                for (int z = minZ; z <= maxZ; z++) {
+                    for (int y = feet; y <= feet + 1; y++) {
+                        if (!world.getBlockAt(x, y, z).isPassable()) {
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+
+        private static double stepHeight(Player player) {
+            if (STEP_HEIGHT == null) {
+                return 0.6;
+            }
+            AttributeInstance step = player.getAttribute(STEP_HEIGHT);
+            return step == null ? 0.6 : step.getValue();
         }
 
         /** Whether anything solid is level with the feet, e.g. the edge of a pool the player stands on. */

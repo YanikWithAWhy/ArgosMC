@@ -7,5 +7,7 @@ public enum CaseOrigin {
     FLAGS,
     SECURITY_BAN,
     /** A staff member in the Console. */
-    STAFF
+    STAFF,
+    /** Panoptes, the automatic rules for what players write; opened and closed with its verdict at once. */
+    PANOPTES
 }

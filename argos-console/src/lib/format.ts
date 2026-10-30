@@ -94,6 +94,7 @@ export const ORIGIN_NAMES: Record<CaseOrigin, string> = {
   FLAGS: "Anticheat",
   SECURITY_BAN: "Security ban",
   STAFF: "Opened by staff",
+  PANOPTES: "Panoptes",
 };
 
 export const RESOLUTION_NAMES: Record<Resolution, string> = {

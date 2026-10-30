@@ -156,4 +156,61 @@ class MovementChecksTest {
 
         assertTrue(flags.checks.isEmpty());
     }
+
+    private static final MovementChecks.State USING = new MovementChecks.State(false, true, false, false, false,
+            false, false, 1, true, false, 0.6);
+
+    @Test
+    void steppingOntoAFullBlockIsStep() {
+        move(0, 0, true, GROUND);
+        move(0.2, 0, true, GROUND);
+        move(0.2, 0.5, true, GROUND);
+        assertEquals(0, flags.count(Check.STEP), "a slab or stair is fine");
+
+        move(0.2, 1.0, true, GROUND);
+        assertEquals(1, flags.count(Check.STEP));
+    }
+
+    @Test
+    void aJumpIsNoStep() {
+        move(0, 0, true, GROUND);
+        move(0.2, 0.42, false, GROUND);
+        move(0.2, 0.33, false, GROUND);
+        move(0.2, 0.25, true, GROUND);
+
+        assertEquals(0, flags.count(Check.STEP));
+    }
+
+    @Test
+    void fullSpeedWhileEatingIsNoSlow() {
+        move(0, 0, true, USING);
+        for (int tick = 0; tick < 10; tick++) {
+            move(0.05, 0, true, USING);
+        }
+        assertEquals(0, flags.count(Check.NO_SLOW), "eating slows down");
+
+        for (int tick = 0; tick < 10; tick++) {
+            move(0.28, 0, true, USING);
+        }
+        assertEquals(1, flags.count(Check.NO_SLOW));
+    }
+
+    @Test
+    void hitsAfterTinyHopsAreFakedCriticals() {
+        move(0, 0, true, GROUND);
+        move(0, 0, true, GROUND);
+        move(0, 0.0625, false, GROUND);
+        movement.attacked(GROUND);
+        assertEquals(1, flags.count(Check.CRITICALS));
+
+        move(0, -0.0625, true, GROUND);
+        move(0, 0.42, false, GROUND);
+        move(0, 0.33, false, GROUND);
+        move(0, -0.1, false, GROUND);
+        movement.attacked(GROUND);
+        move(0, 0, true, GROUND);
+        move(0, -0.2, false, AIR);
+        movement.attacked(AIR);
+        assertEquals(1, flags.count(Check.CRITICALS), "a real jump, or stepping off an edge, is fine");
+    }
 }

@@ -31,6 +31,7 @@ public enum Check {
     X_RAY("XRay", Category.XRAY, 0.05, "Finds hidden ores far more often than by chance"),
 
     REACH("Reach", Category.COMBAT, 2, "Hits from further away than the game allows"),
+    CRITICALS("Criticals", Category.COMBAT, 2, "Fakes critical hits with tiny hops that never really leave the ground"),
     HITBOX("Hitbox", Category.COMBAT, 2, "Hits a player it does not look at"),
     AUTO_CLICKER_CPS("AutoClickerCps", Category.COMBAT, 2, "Clicks more often per second than a person can"),
     AUTO_CLICKER_PATTERN("AutoClickerPattern", Category.COMBAT, 2, "Clicks in a rhythm too even for a person"),
@@ -42,7 +43,10 @@ public enum Check {
     FLY("Fly", Category.MOVEMENT, 4, "Stays in the air without falling"),
     SPEED("Speed", Category.MOVEMENT, 4, "Moves faster than sprint-jumping allows"),
     NO_FALL("NoFall", Category.MOVEMENT, 4, "Tells the server it stands on the ground while it falls"),
-    JESUS("Jesus", Category.MOVEMENT, 4, "Walks on water or lava");
+    JESUS("Jesus", Category.MOVEMENT, 4, "Walks on water or lava"),
+    STEP("Step", Category.MOVEMENT, 4, "Steps up higher than the game allows, without jumping"),
+    NO_SLOW("NoSlow", Category.MOVEMENT, 4, "Moves at full speed while eating, drinking, blocking or drawing a bow"),
+    VELOCITY("Velocity", Category.MOVEMENT, 2, "Takes far less knockback than the game gives");
 
     private final String displayName;
     private final Category category;

@@ -118,15 +118,36 @@ public class PunishmentService {
             }
         }
 
+        for (Map.Entry<CatalogReason.Kind, List<Offence>> entry : byKind.entrySet()) {
+            if (entry.getKey() == CatalogReason.Kind.BAN && combine(entry.getValue()).isEmpty()) {
+                requirePermission(actorRole, Permission.PUNISH_PERMANENT);
+            }
+        }
+        return store(target, byKind, ipBan, justification, actor, actorRole, source, caseId);
+    }
+
+    /**
+     * Punishes as Panoptes, the automatic rules for what players write: for one catalogue reason, escalating like
+     * any other punishment, with no issuer. Staff are never punished automatically; for them nothing happens.
+     */
+    @Transactional
+    public List<PunishmentInfo> punishAutomatically(KnownPlayer target, String reasonCode, String justification,
+            long caseId) {
+        if (staff.roleOf(target.id()).isPresent()) {
+            return List.of();
+        }
+        return store(target, offencesByKind(target, List.of(reasonCode)), false, justification, null, null,
+                PunishmentSource.PANOPTES, caseId);
+    }
+
+    private List<PunishmentInfo> store(KnownPlayer target, Map<CatalogReason.Kind, List<Offence>> byKind, boolean ipBan,
+            String justification, UUID actor, Role actorRole, PunishmentSource source, Long caseId) {
         Instant now = Instant.now();
         List<PunishmentInfo> issued = new ArrayList<>();
         for (Map.Entry<CatalogReason.Kind, List<Offence>> entry : byKind.entrySet()) {
             CatalogReason.Kind kind = entry.getKey();
             List<Offence> offences = entry.getValue();
             Optional<Duration> duration = combine(offences);
-            if (kind == CatalogReason.Kind.BAN && duration.isEmpty()) {
-                requirePermission(actorRole, Permission.PUNISH_PERMANENT);
-            }
             PunishmentType type = switch (kind) {
                 case BAN -> ipBan ? PunishmentType.IP_BAN : PunishmentType.BAN;
                 case MUTE -> PunishmentType.MUTE;
