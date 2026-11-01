@@ -9,7 +9,7 @@ export const TRIGGERS: { value: PanoptesTrigger; label: string; hint: string }[]
   { value: "sign", label: "Sign", hint: "When the text is set" },
   { value: "book", label: "Book", hint: "When it is written or signed" },
   { value: "command", label: "Other command", hint: "The command line, before it runs" },
-  { value: "join", label: "Joining a server", hint: "Once the Core told what it knows about the player" },
+  { value: "join", label: "Joining a server", hint: "When the Core has sent what it knows about the player" },
   { value: "flag", label: "Anticheat flag", hint: "At most once a minute per check" },
   { value: "report", label: "Reported", hint: "Someone reported the player" },
 ];
@@ -56,9 +56,9 @@ export const ACTIONS: { value: PanoptesActionType; label: string; hint: string }
   { value: "message", label: "Message the player", hint: "A text of your own" },
   { value: "slow", label: "Slow the player down", hint: "They may only write every few seconds for a while" },
   { value: "notify", label: "Tell staff online", hint: "Staff with Panoptes alerts see it in chat" },
-  { value: "open_case", label: "Open a case", hint: "For the staff to look at; an open case of the player is used" },
+  { value: "open_case", label: "Open a case", hint: "For staff to review. Uses the player’s open case if there is one." },
   { value: "punish", label: "Punish", hint: "For a catalogue reason, with a case that is closed at once" },
-  { value: "command", label: "Run a command", hint: "As the server console; needs its own permission" },
+  { value: "command", label: "Run a command", hint: "Runs as the server console. Needs its own permission." },
   { value: "reset_count", label: "Start the count over", hint: "The next time counts as the first again" },
   { value: "stop", label: "Stop", hint: "No further rule runs for this" },
 ];

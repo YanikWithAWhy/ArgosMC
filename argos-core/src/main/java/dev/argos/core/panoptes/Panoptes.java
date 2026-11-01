@@ -9,6 +9,7 @@ import dev.argos.core.cases.CaseOrigin;
 import dev.argos.core.cases.CaseRepository;
 import dev.argos.core.connections.Connection;
 import dev.argos.core.connections.ConnectionRegistry;
+import dev.argos.core.notify.Notifications;
 import dev.argos.core.players.KnownPlayer;
 import dev.argos.core.players.PlayerDirectory;
 import dev.argos.core.punishments.PunishmentPublisher;
@@ -56,10 +57,11 @@ public class Panoptes {
     private final AuditLog audit;
     private final JdbcClient jdbc;
     private final ConnectionRegistry connections;
+    private final Notifications notifications;
 
     Panoptes(PanoptesStore store, PunishmentService punishments, PunishmentPublisher publisher,
             PlayerDirectory players, CaseRepository cases, CaseEvents events, RiskQueue risk, StaffAlerts alerts,
-            AuditLog audit, JdbcClient jdbc, ConnectionRegistry connections) {
+            AuditLog audit, JdbcClient jdbc, ConnectionRegistry connections, Notifications notifications) {
         this.store = store;
         this.punishments = punishments;
         this.publisher = publisher;
@@ -71,6 +73,7 @@ public class Panoptes {
         this.audit = audit;
         this.jdbc = jdbc;
         this.connections = connections;
+        this.notifications = notifications;
     }
 
     /** What a rule did on a game server, inside the transaction that stores its events. */
@@ -112,10 +115,12 @@ public class Panoptes {
             JsonObject action = element.getAsJsonObject();
             String note = text(action, "text", null);
             switch (text(action, "type", "")) {
-                case PanoptesRules.NOTIFY -> alerts.send(Permission.ALERTS_PANOPTES,
-                        note == null ? "alert.panoptes" : "alert.panoptes-note",
-                        List.of(target.name(), ruleName, shorten(shown, ALERT_TEXT), note == null ? "" : note),
-                        target.name());
+                case PanoptesRules.NOTIFY -> {
+                    alerts.send(Permission.ALERTS_PANOPTES, note == null ? "alert.panoptes" : "alert.panoptes-note",
+                            List.of(target.name(), ruleName, shorten(shown, ALERT_TEXT), note == null ? "" : note),
+                            target.name());
+                    notifications.panoptes(target.name(), ruleName, shown, note);
+                }
                 case PanoptesRules.OPEN_CASE -> openCase(target, ruleName, hitId);
                 case PanoptesRules.PUNISH -> punish(target, rule.get(), action.has("reasonId")
                         && !action.get("reasonId").isJsonNull() ? action.get("reasonId").getAsLong() : null, hitId,

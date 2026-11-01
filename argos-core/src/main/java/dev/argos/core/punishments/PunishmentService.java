@@ -121,6 +121,11 @@ public class PunishmentService {
         for (Map.Entry<CatalogReason.Kind, List<Offence>> entry : byKind.entrySet()) {
             if (entry.getKey() == CatalogReason.Kind.BAN && combine(entry.getValue()).isEmpty()) {
                 requirePermission(actorRole, Permission.PUNISH_PERMANENT);
+                if (actorRole.secondApproval() && source != PunishmentSource.CONSOLE) {
+                    // In game nobody can approve it; the Console's verdicts wait for approval in CaseService.
+                    throw new RequestException(ErrorCodes.NO_PERMISSION, "Permanent bans by your role need a second "
+                            + "approval; decide the case in the Console");
+                }
             }
         }
         return store(target, byKind, ipBan, justification, actor, actorRole, source, caseId);
@@ -174,6 +179,13 @@ public class PunishmentService {
      * @param length empty for a permanent one
      */
     public record Preview(CatalogReason.Kind kind, Optional<Duration> length, List<String> reasons, List<Integer> offences) {
+    }
+
+    /** Whether punishing for these reasons would ban the player for good, by how often they offended before. */
+    @Transactional(readOnly = true)
+    public boolean bansPermanently(UUID target, List<String> codes) {
+        return preview(target, codes).stream()
+                .anyMatch(item -> item.kind() == CatalogReason.Kind.BAN && item.length().isEmpty());
     }
 
     @Transactional(readOnly = true)

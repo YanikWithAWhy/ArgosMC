@@ -32,8 +32,8 @@ export default function AppealPage() {
         <div className="flex flex-col gap-2">
           <h1 className="text-[1.5rem]">Appeal a ban or mute</h1>
           <p className="text-ink-2">
-            If you think your punishment was wrong, tell the staff why. Every ban or mute can be appealed once; come
-            back here with the same name and ID to read their answer.
+            If you think your punishment was wrong, tell the staff why. You can appeal each ban or mute once. Come back
+            here with the same name and ID to see the answer.
           </p>
         </div>
         {page.isPending ? <Loading /> : page.isError ? <ErrorNote error={page.error} /> : !page.data.enabled ? (
@@ -64,7 +64,6 @@ function Appeal() {
   }
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4">
-      <AppealProgress status={null} />
       <div className="grid gap-4 sm:grid-cols-[1fr_9rem]">
         <Field label="Your Minecraft name">
           <Input value={name} onChange={(event) => setName(event.target.value)} autoComplete="username" maxLength={16}
@@ -127,8 +126,8 @@ function Write({ found, name, onSent }: { found: AppealLookup; name: string; onS
 }
 
 const STATUS_TEXT = {
-  OPEN: "Your appeal was sent. The staff have not answered yet; come back later with the same name and ID.",
-  ACCEPTED: "Your appeal was accepted, and the punishment lifted.",
+  OPEN: "Your appeal was sent. There is no answer yet. Check back later with the same name and ID.",
+  ACCEPTED: "Your appeal was accepted. The punishment has been lifted.",
   REJECTED: "Your appeal was turned down.",
 } as const;
 

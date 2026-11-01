@@ -19,7 +19,10 @@ import { Timeline } from "../players/Timeline";
 import { CaseChips } from "./CaseChips";
 import { CaseDrawer } from "./CaseDrawer";
 import { CaseHistory } from "./CaseHistory";
+import { ApprovalPanel } from "./ApprovalPanel";
 import { AssignDialog } from "./AssignDialog";
+import { BlackboxSection } from "./BlackboxSection";
+import { EvidenceSection } from "./EvidenceSection";
 import { DecidedVerdict, VerdictDialog } from "./VerdictPanel";
 import { WaitDialog } from "./WaitDialog";
 
@@ -125,6 +128,7 @@ function CaseView({ detail }: { detail: CaseDetail }) {
             </p>
           ) : null}
         </div>
+        {closed ? null : <ApprovalPanel detail={detail} />}
         {closed ? null : <WorkControls detail={detail} />}
       </header>
 
@@ -170,7 +174,7 @@ function CaseTabs({ detail }: { detail: CaseDetail }) {
         <div className="flex flex-col gap-8">
           <Section title={`Reports (${detail.reports.length})`} id="case-reports">
             {detail.reports.length === 0 ? (
-              <p className="text-ink-2">Nobody reported this player in this case.</p>
+              <p className="text-ink-2">No reports in this case.</p>
             ) : (
               <ul className="m-0 flex list-none flex-col gap-3 p-0">
                 {detail.reports.map((report) => (
@@ -199,6 +203,10 @@ function CaseTabs({ detail }: { detail: CaseDetail }) {
           <Section title="Anticheat flags" id="case-flags">
             {detail.flags.length === 0 ? <p className="text-ink-2">No flags in this case.</p> : <FlagTable checks={detail.flags} />}
           </Section>
+          <EvidenceSection caseId={detail.summary.id} open={detail.summary.status !== "CLOSED"} />
+          <BlackboxSection playerId={player.id}
+            from={new Date(Date.parse(detail.summary.openedAt) - 14 * 86_400_000).toISOString()}
+            to={detail.summary.decidedAt} />
           <MomentDialog key={moment ? `${moment.server}-${moment.at}` : "none"} moment={moment}
             onClose={() => setMoment(null)} />
         </div>

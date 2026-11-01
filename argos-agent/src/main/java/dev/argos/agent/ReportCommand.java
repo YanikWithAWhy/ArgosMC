@@ -74,6 +74,10 @@ final class ReportCommand implements CommandExecutor, TabCompleter {
     /** @param description the reporter's own words, or {@code null} */
     static void submit(ArgosAgentPlugin plugin, Player reporter, String target, String category, String description) {
         LAST_REPORT.put(reporter.getUniqueId(), System.currentTimeMillis());
+        Player reported = plugin.getServer().getPlayerExact(target);
+        if (reported != null && plugin.blackbox() != null) {
+            plugin.blackbox().reported(reported.getUniqueId(), category);
+        }
         ReportRequest request = new ReportRequest(reporter.getUniqueId(), reporter.getName(), target, category, description,
                 evidence(plugin, reporter, target));
         plugin.client().request(Actions.REPORT, request, ReportResult.class).whenComplete((result, error) -> {

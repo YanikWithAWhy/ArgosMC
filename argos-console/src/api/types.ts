@@ -8,7 +8,7 @@ export type Permission =
   | "punish.revoke" | "punish.revoke_any" | "appeals.decide"
   | "alerts.reports" | "alerts.punishments" | "alerts.flags" | "alerts.panoptes"
   | "catalog.edit" | "emergency.switch" | "audit.view" | "servers.manage" | "status.view" | "panoptes.manage"
-  | "panoptes.commands"
+  | "panoptes.commands" | "notifications.manage"
   | "staff.manage";
 export type Priority = "P1" | "P2" | "P3" | "P4";
 export type CaseStatus = "NEW" | "IN_PROGRESS" | "WAITING" | "CLOSED";
@@ -77,6 +77,8 @@ export interface CaseRow {
   resolution: Resolution | null;
   waitingFor: string | null;
   waitingUntil: string | null;
+  /** A verdict that bans for good waits for a second person */
+  awaitingApproval: boolean;
 }
 
 export interface Report {
@@ -278,6 +280,17 @@ export interface CaseDetail {
   punishments: PunishmentRow[];
   events: CaseEvent[];
   notes: Note[];
+  approval: Approval | null;
+}
+
+export interface Approval {
+  requestedBy: PlayerRef;
+  requestedAt: string;
+  punishments: VerdictPreview[];
+  ipBan: boolean;
+  justification: string;
+  mayApprove: boolean;
+  mine: boolean;
 }
 
 export interface PlayerRow {
@@ -474,6 +487,8 @@ export interface RoleView extends RoleRef {
   members: number;
   /** The part of its permission node after the prefix; null for Manager */
   node: string | null;
+  /** Permanent bans by this role wait for a second person */
+  secondApproval: boolean;
 }
 
 export interface PermissionView {
@@ -664,4 +679,36 @@ export interface AppealState {
   reply: string | null;
   createdAt: string;
   decidedAt: string | null;
+}
+
+/** A Discord webhook; the Core never sends its address back, only which webhook it is. */
+export interface NotificationWebhook {
+  id: number;
+  name: string;
+  urlHint: string;
+  events: string[];
+  enabled: boolean;
+  createdAt: string;
+  lastSentAt: string | null;
+  lastError: string | null;
+}
+
+export interface Notifications {
+  webhooks: NotificationWebhook[];
+  events: { key: string; label: string; description: string }[];
+}
+
+/** A screenshot or a clip link at a case. */
+export interface Evidence {
+  id: number;
+  kind: "IMAGE" | "LINK";
+  caption: string | null;
+  addedBy: PlayerRef;
+  addedAt: string;
+  width: number | null;
+  height: number | null;
+  url: string | null;
+  provider: "youtube" | "streamable" | "twitch" | "medal" | null;
+  videoId: string | null;
+  mayDelete: boolean;
 }

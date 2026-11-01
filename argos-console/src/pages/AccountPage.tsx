@@ -8,6 +8,7 @@ import { Button } from "../ui/Button";
 import { Field, Input } from "../ui/Field";
 import { BackupCodeList } from "../ui/BackupCodeList";
 import { AppearanceSettings } from "./AppearanceSettings";
+import { Passkeys } from "./Passkeys";
 
 const ACCOUNT_KEY = ["account"] as const;
 
@@ -28,6 +29,7 @@ export default function AccountPage() {
       </div>
       <AppearanceSettings />
       <PasswordForm />
+      <Passkeys />
       <BackupCodes left={data.backupCodesLeft} />
       <Sessions account={data} />
     </div>

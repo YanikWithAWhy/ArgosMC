@@ -8,6 +8,7 @@ import dev.argos.protocol.PunishmentType;
 import dev.argos.protocol.rpc.PunishmentInfo;
 import dev.argos.protocol.rpc.PunishmentRevoked;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -69,6 +70,23 @@ class PunishmentCacheTest {
 
         assertTrue(reloaded.isLoaded());
         assertEquals(7, reloaded.mute(player, NOW).orElseThrow().id());
+    }
+
+    @Test
+    void catchingUpTellsWhatWasMissed() {
+        PunishmentCache cache = new PunishmentCache(null, new SilentLogger());
+        cache.replaceAll(List.of(ban(1, PunishmentType.MUTE, player, null, null),
+                ban(2, PunishmentType.MUTE, UUID.randomUUID(), 1_000L, null)));
+        List<Long> lifted = new ArrayList<>();
+        List<Long> added = new ArrayList<>();
+        cache.onRevoked(punishment -> lifted.add(punishment.id()));
+        cache.onAdded(punishment -> added.add(punishment.id()));
+
+        cache.catchUp(List.of(ban(3, PunishmentType.BAN, UUID.randomUUID(), null, null)));
+
+        assertEquals(List.of(1L), lifted, "the mute that ran out long ago was not lifted");
+        assertEquals(List.of(3L), added);
+        assertFalse(cache.mute(player, NOW).isPresent());
     }
 
     static PunishmentInfo ban(long id, PunishmentType type, UUID player, Long endsAt, String ipHash) {

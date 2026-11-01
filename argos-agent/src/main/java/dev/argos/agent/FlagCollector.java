@@ -52,6 +52,8 @@ final class FlagCollector {
     private final Consumer<Event> sink;
     private volatile FirstFlag firstFlag = (playerId, source, check) -> {
     };
+    private volatile FirstFlag anyFirstFlag = (playerId, source, check) -> {
+    };
 
     FlagCollector(Consumer<Event> sink) {
         this.sink = sink;
@@ -59,6 +61,11 @@ final class FlagCollector {
 
     void onFirstFlag(FirstFlag listener) {
         firstFlag = listener;
+    }
+
+    /** Like {@link #onFirstFlag}, but for silent checks too: their flags are worth a look as well. */
+    void onAnyFirstFlag(FirstFlag listener) {
+        anyFirstFlag = listener;
     }
 
     /**
@@ -98,8 +105,11 @@ final class FlagCollector {
             current.silent |= silent;
             return current;
         });
-        if (first[0] && !silent) {
-            firstFlag.flagged(playerId, key.source(), key.check());
+        if (first[0]) {
+            anyFirstFlag.flagged(playerId, key.source(), key.check());
+            if (!silent) {
+                firstFlag.flagged(playerId, key.source(), key.check());
+            }
         }
     }
 

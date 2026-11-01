@@ -35,7 +35,8 @@ class CaseQueries {
                       AND f.occurred_at <= COALESCE(c.decided_at, now())) AS flags,
                    EXISTS (SELECT 1 FROM punishments sb
                            WHERE sb.target_uuid = c.target_uuid AND sb.type = 'SECURITY_BAN'
-                             AND sb.revoked_at IS NULL AND sb.ends_at IS NULL) AS security_ban
+                             AND sb.revoked_at IS NULL AND sb.ends_at IS NULL) AS security_ban,
+                   EXISTS (SELECT 1 FROM verdict_approvals va WHERE va.case_id = c.id) AS awaiting_approval
             FROM cases c
             JOIN players p ON p.uuid = c.target_uuid
             LEFT JOIN players a ON a.uuid = c.assignee_uuid
@@ -214,6 +215,7 @@ class CaseQueries {
                 Sql.instant(rs, "decided_at"),
                 resolution == null ? null : Resolution.valueOf(resolution.toUpperCase(Locale.ROOT)),
                 rs.getString("waiting_for"),
-                Sql.instant(rs, "waiting_until"));
+                Sql.instant(rs, "waiting_until"),
+                rs.getBoolean("awaiting_approval"));
     }
 }

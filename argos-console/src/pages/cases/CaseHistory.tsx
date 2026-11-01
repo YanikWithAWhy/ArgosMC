@@ -22,6 +22,18 @@ function describe(event: CaseEvent): string {
       return `${actor} closed it as ${RESOLUTION_NAMES[details.resolution as keyof typeof RESOLUTION_NAMES]?.toLowerCase() ?? details.resolution}`;
     case "reopened":
       return `${actor} reopened it to change the verdict`;
+    case "approval_requested":
+      return `${actor} decided to ban for good; it waits for a second approval`;
+    case "approved":
+      return `${actor} approved the verdict of ${String(details.decidedBy ?? "the decider")}`;
+    case "approval_declined":
+      return `${actor} declined the verdict: ${String(details.reason ?? "")}`;
+    case "approval_withdrawn":
+      return details.why ? `The waiting verdict was dropped: ${String(details.why)}` : `${actor} withdrew the waiting verdict`;
+    case "evidence_added":
+      return details.kind === "LINK" ? `${actor} added a clip` : `${actor} added a screenshot`;
+    case "evidence_removed":
+      return `${actor} removed a screenshot or clip`;
     case "merged":
       return `Case #${String(details.from)} was merged into this one`;
     default:
@@ -34,7 +46,7 @@ export function CaseHistory({ events }: { events: CaseEvent[] }) {
   return (
     <div>
       {events.length === 0 ? (
-        <p className="text-ink-2">Nothing happened to this case yet.</p>
+        <p className="text-ink-2">No activity yet.</p>
       ) : (
         <ol className="m-0 flex list-none flex-col gap-2 border-l border-line p-0 pl-4">
           {events.map((event) => (

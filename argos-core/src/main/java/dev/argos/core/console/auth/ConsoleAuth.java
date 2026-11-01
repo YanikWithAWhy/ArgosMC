@@ -1,6 +1,7 @@
 package dev.argos.core.console.auth;
 
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import dev.argos.core.CoreProperties;
 import dev.argos.core.audit.AuditLog;
 import dev.argos.core.connections.ConnectionRegistry;
@@ -24,9 +25,12 @@ import dev.argos.protocol.rpc.ConsoleConfirmPrompt;
 import dev.argos.protocol.rpc.ConsoleSetupResult;
 import dev.argos.protocol.rpc.ErrorCodes;
 import dev.argos.protocol.rpc.Topics;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -65,14 +69,16 @@ public class ConsoleAuth {
     private final StaffAlerts alerts;
     private final AuditLog audit;
     private final RoleSync roleSync;
+    private final Passkeys passkeys;
     private final CoreProperties.Console settings;
 
     ConsoleAuth(ConsoleAccounts accounts, ConsoleSessions sessions, SetupTokens setupTokens, BackupCodes backupCodes,
             ConsoleKey key, Passwords passwords, LoginThrottle throttle, LoginChallenges challenges,
             BootstrapCode bootstrap, StaffDirectory staff, PlayerDirectory players, OnlinePlayers online,
             ConnectionRegistry connections, StaffAlerts alerts, AuditLog audit, CoreProperties properties,
-            RoleSync roleSync) {
+            RoleSync roleSync, Passkeys passkeys) {
         this.roleSync = roleSync;
+        this.passkeys = passkeys;
         this.accounts = accounts;
         this.sessions = sessions;
         this.setupTokens = setupTokens;
@@ -90,6 +96,9 @@ public class ConsoleAuth {
         this.audit = audit;
         this.settings = properties.console();
     }
+
+    /** How a passkey travels as the code of an action that needs one every time. */
+    public static final String PASSKEY_PREFIX = "passkey:";
 
     /** Someone logged in, as the API sees them on every request. */
     public record ConsoleUser(UUID id, String name, Role role, Session session) {
@@ -299,12 +308,100 @@ public class ConsoleAuth {
             throw new RequestException(ConsoleErrors.UNAUTHENTICATED, "Your login expired. Enter your password again");
         }
         challenges.remove(challenge.id);
+        return startSession(account, userAgent, null);
+    }
+
+    private LoginResult startSession(Account account, String userAgent, String method) {
         String token = sessions.create(account.id(), userAgent);
         accounts.recordLogin(account.id());
         throttle.succeeded(account.name());
-        audit.record(account.id(), "console_login", account.id(), null);
+        JsonObject details = null;
+        if (method != null) {
+            details = new JsonObject();
+            details.addProperty("with", method);
+        }
+        audit.record(account.id(), "console_login", account.id(), details);
         Session session = sessions.find(token).orElseThrow();
         return new LoginResult(token, new ConsoleUser(account.id(), account.name(), account.role(), session));
+    }
+
+    // Passkeys
+
+    /** For the login with a passkey: the device offers the passkeys it has for this site. */
+    public Map<String, Object> passkeyLoginOptions(String address) {
+        requireAddressNotThrottled(address, Instant.now());
+        return passkeys.assertionOptions(null);
+    }
+
+    /**
+     * Logs in with a passkey: it replaces password and code, since the device checked the user's fingerprint, face
+     * or PIN. Locked accounts, missing roles and unconfirmed roles stop it as they stop the password.
+     */
+    @Transactional
+    public LoginResult loginWithPasskey(String challengeId, Passkeys.Assertion assertion, String address,
+            String userAgent) {
+        Instant now = Instant.now();
+        requireAddressNotThrottled(address, now);
+        UUID staffId;
+        try {
+            staffId = passkeys.verifyLogin(challengeId, assertion);
+        } catch (RequestException e) {
+            throttle.failedForAddress(address, now);
+            throw e;
+        }
+        return startSession(accountForLogin(staffId), userAgent, "passkey");
+    }
+
+    /** For confirming with a passkey: only the account's own passkeys. */
+    public Map<String, Object> passkeyConfirmOptions(ConsoleUser user) {
+        if (!passkeys.any(user.id())) {
+            throw new RequestException(ErrorCodes.INVALID_REQUEST, "You have no passkey yet");
+        }
+        return passkeys.assertionOptions(user.id());
+    }
+
+    /** A passkey instead of a code unlocks sensitive actions for a few minutes. */
+    @Transactional
+    public void stepUpWithPasskey(ConsoleUser user, String challengeId, Passkeys.Assertion assertion, String address) {
+        Instant now = Instant.now();
+        requireNotThrottled(user.name(), address, now);
+        usableAccount(user.id());
+        try {
+            passkeys.verifyFor(user.id(), challengeId, assertion);
+        } catch (RequestException e) {
+            throttle.failed(user.name(), address, now);
+            throw e;
+        }
+        sessions.stepUp(user.session().tokenHash());
+        JsonObject details = new JsonObject();
+        details.addProperty("with", "passkey");
+        audit.record(user.id(), "console_step_up", user.id(), details);
+    }
+
+    public Map<String, Object> passkeyRegistrationOptions(ConsoleUser user) {
+        return passkeys.registrationOptions(user.id(), user.name());
+    }
+
+    @Transactional
+    public void addPasskey(ConsoleUser user, String challengeId, String name, Passkeys.Attestation attestation) {
+        usableAccount(user.id());
+        long id = passkeys.register(user.id(), challengeId, name, attestation);
+        JsonObject details = new JsonObject();
+        details.addProperty("passkey", id);
+        audit.record(user.id(), "console_passkey_added", user.id(), details);
+    }
+
+    public List<Passkeys.Stored> passkeys(ConsoleUser user) {
+        return passkeys.list(user.id());
+    }
+
+    @Transactional
+    public void removePasskey(ConsoleUser user, long id) {
+        String name = passkeys.delete(user.id(), id).orElseThrow(() -> new RequestException(ErrorCodes.NOT_FOUND,
+                "There is no such passkey"));
+        JsonObject details = new JsonObject();
+        details.addProperty("name", name);
+        audit.record(user.id(), "console_passkey_removed", user.id(), details);
     }
 
     private Challenge challenge(String id) {
@@ -365,6 +462,11 @@ public class ConsoleAuth {
         Instant now = Instant.now();
         requireNotThrottled(user.name(), address, now);
         Account account = usableAccount(user.id());
+        if (code.startsWith(PASSKEY_PREFIX)) {
+            confirmWithPasskey(user, code.substring(PASSKEY_PREFIX.length()), address, now);
+            sessions.stepUp(user.session().tokenHash());
+            return;
+        }
         if (!secondFactor(account, code, now)) {
             throttle.failed(user.name(), address, now);
             throw new RequestException(ConsoleErrors.INVALID_CODE,
@@ -372,6 +474,32 @@ public class ConsoleAuth {
         }
         // A code just entered counts as a fresh one for the other sensitive actions too.
         sessions.stepUp(user.session().tokenHash());
+    }
+
+    /**
+     * A passkey sent as the code of an action: {@code passkey:} and the Base64URL of
+     * {@code {"challengeId": ..., "credential": {...}}}.
+     */
+    private void confirmWithPasskey(ConsoleUser user, String encoded, String address, Instant now) {
+        try {
+            JsonObject json = JsonParser.parseString(new String(Base64.getUrlDecoder().decode(encoded),
+                    StandardCharsets.UTF_8)).getAsJsonObject();
+            JsonObject credential = json.getAsJsonObject("credential");
+            passkeys.verifyFor(user.id(), json.get("challengeId").getAsString(), new Passkeys.Assertion(
+                    string(credential, "id"), string(credential, "authenticatorData"),
+                    string(credential, "clientDataJSON"), string(credential, "signature"),
+                    string(credential, "userHandle")));
+        } catch (RequestException e) {
+            throttle.failed(user.name(), address, now);
+            throw new RequestException(ConsoleErrors.INVALID_CODE, e.getMessage());
+        } catch (RuntimeException e) {
+            throttle.failed(user.name(), address, now);
+            throw new RequestException(ConsoleErrors.INVALID_CODE, "This passkey could not be confirmed");
+        }
+    }
+
+    private static String string(JsonObject object, String name) {
+        return object.has(name) && !object.get(name).isJsonNull() ? object.get(name).getAsString() : null;
     }
 
     public void logout(ConsoleUser user) {
@@ -603,6 +731,15 @@ public class ConsoleAuth {
         }
         if (account.role() == null) {
             throw new RequestException(ErrorCodes.NO_PERMISSION, "You have no staff role in Argos any more");
+        }
+    }
+
+    private void requireAddressNotThrottled(String address, Instant now) {
+        Duration wait = throttle.waitForAddress(address, now);
+        if (!wait.isZero()) {
+            long minutes = Math.max(1, (wait.toSeconds() + 59) / 60);
+            throw new RequestException(ConsoleErrors.THROTTLED, "Too many failed attempts. Try again in " + minutes
+                    + (minutes == 1 ? " minute" : " minutes"));
         }
     }
 

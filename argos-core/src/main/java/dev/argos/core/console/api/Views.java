@@ -38,7 +38,7 @@ public final class Views {
     /** A staff role with what it allows; {@code owner} is Manager, which always has every permission. */
     /** @param node the part of its permission node after argos.role.; none for Manager */
     public record RoleView(long id, String name, int rank, boolean owner, List<String> permissions, int members,
-            String node) {
+            String node, boolean secondApproval) {
     }
 
     public record PermissionView(String key, String group, String description, boolean assignable) {
@@ -68,7 +68,21 @@ public final class Views {
     public record CaseRow(long id, PlayerRef player, CaseStatus status, CaseOrigin origin, Priority priority,
             int score, int risk, int urgency, PlayerRef assignee, int reports, int flags, boolean securityBan,
             boolean online, Instant openedAt, Instant decidedAt, Resolution resolution, String waitingFor,
-            Instant waitingUntil) {
+            Instant waitingUntil, boolean awaitingApproval) {
+    }
+
+    /** What a verdict would issue; {@code seconds} is {@code null} for a permanent punishment and 0 for a warning. */
+    public record PreviewItem(String kind, Long seconds, List<String> reasons, List<Integer> offences) {
+    }
+
+    /**
+     * A verdict that bans for good and waits for a second person.
+     *
+     * @param mayApprove whether the viewer may approve or decline it
+     * @param mine whether the viewer gave it and may withdraw it
+     */
+    public record Approval(PlayerRef requestedBy, Instant requestedAt, List<PreviewItem> punishments, boolean ipBan,
+            String justification, boolean mayApprove, boolean mine) {
     }
 
     public record SearchResult(List<CaseRow> cases, List<PlayerRow> players, List<PunishmentRow> punishments) {
@@ -77,7 +91,7 @@ public final class Views {
     /** @param correctableUntil set while the user may still change the verdict */
     public record CaseDetail(CaseRow summary, String justification, PlayerRef decidedBy,
             Instant correctableUntil, PlayerProfile player, List<Report> reports, List<CheckSummary> flags,
-            List<PunishmentRow> punishments, List<CaseEvent> events, List<Note> notes) {
+            List<PunishmentRow> punishments, List<CaseEvent> events, List<Note> notes, Approval approval) {
     }
 
     public record Report(long id, PlayerRef reporter, String category, String comment, String server,

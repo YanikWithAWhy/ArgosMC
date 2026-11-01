@@ -2,6 +2,8 @@ package dev.argos.core.ingest;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import dev.argos.core.blackbox.BlackboxStore;
+import dev.argos.core.blackbox.ReplayStatus;
 import dev.argos.core.connections.Connection;
 import dev.argos.core.console.auth.ConsoleAuth;
 import dev.argos.core.flags.AnticheatActions;
@@ -50,13 +52,17 @@ public class EventIngestor {
     private final RiskQueue risk;
     private final ConsoleAuth console;
     private final AnticheatActions anticheatActions;
+    private final BlackboxStore blackbox;
+    private final ReplayStatus replayStatus;
     private final RoleSync roleSync;
     private final Panoptes panoptes;
 
     EventIngestor(EventStore store, PlayerDirectory players, SessionRepository sessions, OnlinePlayers online,
             IpHashKey ipHashKey, IpHashRepository ipHashes, IpIntelligence ipIntelligence, FlagIngest flags,
             RiskQueue risk, ConsoleAuth console, AnticheatActions anticheatActions, RoleSync roleSync,
-            Panoptes panoptes) {
+            Panoptes panoptes, BlackboxStore blackbox, ReplayStatus replayStatus) {
+        this.blackbox = blackbox;
+        this.replayStatus = replayStatus;
         this.roleSync = roleSync;
         this.panoptes = panoptes;
         this.store = store;
@@ -82,8 +88,10 @@ public class EventIngestor {
             if (event.playerId() != null) {
                 apply(connection, event, data, time);
             }
-            if (EventTypes.FLAG.equals(event.type()) || EventTypes.PANOPTES.equals(event.type())) {
-                // Flags and Panoptes' hits have their own tables.
+            if (EventTypes.FLAG.equals(event.type()) || EventTypes.PANOPTES.equals(event.type())
+                    || EventTypes.BLACKBOX.equals(event.type())
+                    || EventTypes.BLACKBOX_REPLAY_STATUS.equals(event.type())) {
+                // Flags, Panoptes' hits and blackbox recordings have their own tables; replay progress is not kept.
                 continue;
             }
             stored.add(new Event(event.id(), event.type(), event.timestamp(), event.playerId(), event.playerName(),
@@ -164,6 +172,16 @@ public class EventIngestor {
                 }
             }
             case EventTypes.PANOPTES -> panoptes.hit(event.playerId(), connection.server().id(), time, data);
+            case EventTypes.BLACKBOX -> {
+                if (data != null) {
+                    blackbox.store(event.playerId(), connection.server().id(), time, data);
+                }
+            }
+            case EventTypes.BLACKBOX_REPLAY_STATUS -> {
+                if (data != null) {
+                    replayStatus.reported(event.playerId(), connection.server().name(), data);
+                }
+            }
             case EventTypes.ANTICHEAT_ACTION -> {
                 if (event.playerName() != null) {
                     anticheatActions.record(event.playerName(), connection.server().name(), data);

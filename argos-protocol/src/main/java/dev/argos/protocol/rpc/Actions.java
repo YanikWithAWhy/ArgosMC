@@ -45,6 +45,12 @@ public final class Actions {
      */
     public static final String APPEAL = "appeal";
 
+    /**
+     * {@link PunishmentSnapshotRequest} → {@link PunishmentSnapshot}. Every ban and mute in force, for a server whose
+     * copy no longer matches the {@link PunishmentDigest}.
+     */
+    public static final String PUNISHMENT_SNAPSHOT = "punishment_snapshot";
+
     private Actions() {
     }
 }

@@ -27,7 +27,7 @@ export function AssignDialog({ detail, open, onClose }: { detail: CaseDetail; op
 
   return (
     <Dialog open={open} onClose={onClose} title={`Assign case #${id}`}
-      description="Cases go to staff who work on cases, of your rank or below. Only whoever has the case decides it.">
+      description="You can assign cases to staff of your rank or below. Only the assignee can decide a case.">
       {assignees.isPending ? <Loading label="Loading staff…" />
         : assignees.isError ? <ErrorNote error={assignees.error} />
         : (

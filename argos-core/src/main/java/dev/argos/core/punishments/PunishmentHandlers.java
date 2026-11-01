@@ -12,6 +12,8 @@ import dev.argos.protocol.rpc.KickRequest;
 import dev.argos.protocol.rpc.PunishRequest;
 import dev.argos.protocol.rpc.PunishResult;
 import dev.argos.protocol.rpc.PunishmentInfo;
+import dev.argos.protocol.rpc.PunishmentSnapshot;
+import dev.argos.protocol.rpc.PunishmentSnapshotRequest;
 import dev.argos.protocol.rpc.QuickMuteRequest;
 import dev.argos.protocol.rpc.RevokeRequest;
 import dev.argos.protocol.rpc.SecurityBanRequest;
@@ -32,6 +34,13 @@ class PunishmentHandlers {
         this.service = service;
         this.publisher = publisher;
         this.players = players;
+    }
+
+    /** A server whose copy of the bans and mutes did not match the Core's digest fetches them all again. */
+    @Bean
+    RequestHandler punishmentSnapshotHandler(PunishmentRepository punishments) {
+        return RequestHandler.of(Actions.PUNISHMENT_SNAPSHOT, PunishmentSnapshotRequest.class,
+                (connection, request) -> new PunishmentSnapshot(punishments.enforceable()));
     }
 
     @Bean

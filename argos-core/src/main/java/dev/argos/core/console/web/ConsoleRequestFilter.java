@@ -25,6 +25,7 @@ public class ConsoleRequestFilter extends OncePerRequestFilter {
     public static final String HEADER = "X-Argos-Console";
     static final String USER_ATTRIBUTE = ConsoleUser.class.getName();
     private static final Set<String> PUBLIC = Set.of("/api/auth/login", "/api/auth/code", "/api/auth/in-game",
+            "/api/auth/passkey/options", "/api/auth/passkey",
             "/api/auth/in-game/status", "/api/setup/start", "/api/setup/complete", "/api/appeal",
             "/api/appeal/submit", "/api/appeal/lookup");
 

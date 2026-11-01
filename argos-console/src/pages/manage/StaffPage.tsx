@@ -38,9 +38,9 @@ export default function StaffPage() {
       <div className="flex max-w-[64ch] flex-col gap-1">
         <h2 className="text-[1.25rem]">Staff and access</h2>
         <p className="text-ink-2">
-          {nodes ? "Roles come from permission nodes on the proxy; only Manager is given out here. A higher role from "
+          {nodes ? "Roles come from permission nodes on the proxy. Only Manager is given out here. A higher role from "
             + "a node waits for your confirmation below."
-            : "Roles are given out here; permission plugins grant nothing."} Changes reach the servers within a minute.
+            : "Roles are given out here. Permission plugins do not grant any."} Changes reach the servers within a minute.
         </p>
       </div>
       {act.isError && !isStepUpCancelled(act.error) ? <ErrorNote error={act.error} /> : null}

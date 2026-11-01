@@ -26,7 +26,7 @@ export default function ChecksPage() {
   const checks = useQuery({ queryKey: ["checks"], queryFn: () => get<CheckStats[]>("/checks"), enabled: can("cases.view") });
 
   if (!can("cases.view")) {
-    return <p className="text-ink-2">Your role does not see cases, so it does not see how checks do either.</p>;
+    return <p className="text-ink-2">Your role cannot see cases, so it cannot see how the checks do either.</p>;
   }
   const rules = checks.data?.[0];
   return (
@@ -34,14 +34,13 @@ export default function ChecksPage() {
       <div className="flex max-w-[68ch] flex-col gap-1">
         <h2 className="text-[1.25rem]">Anticheat checks</h2>
         <p className="text-ink-2">
-          Flags of the last 30 days, and the verdicts of the last 180 days on players each check flagged in the week
-          before their case opened. A case found unjustified counts as a false alarm. A justified one confirms the
-          check only when it punished for a reason the catalogue marks as cheating; a verdict for insults says nothing
-          about Reach.
+          Flags from the last 30 days, and verdicts from the last 180 days on players a check flagged in the week before
+          their case opened. An unjustified case counts as a false alarm. A justified case only confirms a check if the
+          punishment was for a reason the catalogue marks as cheating. A verdict for insults says nothing about Reach.
         </p>
         <p className="text-ink-2">
-          A check that seldom meets a case can be judged on purpose: open its players without a case and open a
-          review case for them.
+          If a check rarely leads to a case, review it on purpose: look at its players without a case and open a review
+          case for them.
         </p>
         <p className="text-ink-2">
           Own checks of Argos start <SilentTag />: their flags are shown, but count for nothing. Switch a check on
@@ -99,7 +98,7 @@ function CheckRow({ check }: { check: CheckStats }) {
           {check.justified}
           {check.otherReasons > 0 ? (
             <span className="block text-[0.8125rem] text-ink-3"
-              title="Justified for other reasons than cheating; they count for no check">
+              title="Justified for reasons other than cheating. These do not count for any check.">
               {check.otherReasons} other reasons
             </span>
           ) : null}

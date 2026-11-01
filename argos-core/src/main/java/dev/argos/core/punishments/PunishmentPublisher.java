@@ -10,16 +10,20 @@ import dev.argos.protocol.Push;
 import dev.argos.protocol.PunishmentType;
 import dev.argos.protocol.rpc.KickPlayer;
 import dev.argos.protocol.rpc.Payloads;
+import dev.argos.protocol.rpc.PunishmentDigest;
 import dev.argos.protocol.rpc.PunishmentInfo;
 import dev.argos.protocol.rpc.PunishmentRevoked;
 import dev.argos.protocol.rpc.PunishmentSnapshot;
 import dev.argos.protocol.rpc.Topics;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
  * Tells the servers about punishments, so they enforce them on their own: Gateways turn banned players away at
- * login, Agents block the chat of muted ones. Inside a transaction, nothing is sent before it commits.
+ * login, Agents block the chat of muted ones. Inside a transaction, nothing is sent before it commits. Every few
+ * minutes a digest of the list follows, so a server that missed a push catches up by itself.
  */
 @Component
 public class PunishmentPublisher implements ConnectionListener {
@@ -38,6 +42,13 @@ public class PunishmentPublisher implements ConnectionListener {
     public void onConnected(Connection connection) {
         connection.send(new Push(Topics.PUNISHMENT_SNAPSHOT,
                 Payloads.toJson(new PunishmentSnapshot(punishments.enforceable()))));
+    }
+
+    /** A fingerprint of the bans and mutes in force; servers whose copy differs fetch the list again. */
+    @Scheduled(initialDelay = 5, fixedDelay = 5, timeUnit = TimeUnit.MINUTES)
+    public void sendDigest() {
+        connections.push(Topics.PUNISHMENT_DIGEST,
+                PunishmentDigest.of(punishments.enforceable(), System.currentTimeMillis()));
     }
 
     public void issued(String actorName, List<PunishmentInfo> issued) {

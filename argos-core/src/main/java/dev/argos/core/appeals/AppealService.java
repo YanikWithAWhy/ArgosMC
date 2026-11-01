@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import dev.argos.core.CoreProperties;
 import dev.argos.core.audit.AuditLog;
 import dev.argos.core.connections.RequestException;
+import dev.argos.core.notify.Notifications;
 import dev.argos.core.punishments.PunishmentPublisher;
 import dev.argos.core.punishments.PunishmentRepository;
 import dev.argos.core.punishments.PunishmentService;
@@ -80,10 +81,12 @@ public class AppealService {
     private final StaffAlerts alerts;
     private final AuditLog audit;
     private final CoreProperties properties;
+    private final Notifications notifications;
     private final Map<String, Deque<Instant>> requests = new ConcurrentHashMap<>();
 
     AppealService(JdbcClient jdbc, PunishmentService punishments, PunishmentRepository stored,
-            PunishmentPublisher publisher, StaffAlerts alerts, AuditLog audit, CoreProperties properties) {
+            PunishmentPublisher publisher, StaffAlerts alerts, AuditLog audit, CoreProperties properties,
+            Notifications notifications) {
         this.jdbc = jdbc;
         this.punishments = punishments;
         this.stored = stored;
@@ -91,6 +94,7 @@ public class AppealService {
         this.alerts = alerts;
         this.audit = audit;
         this.properties = properties;
+        this.notifications = notifications;
     }
 
     public boolean enabled() {
@@ -240,9 +244,10 @@ public class AppealService {
         if (id.isEmpty()) {
             throw new RequestException(ErrorCodes.INVALID_REQUEST, "This punishment was appealed already");
         }
-        alerts.send(Permission.APPEALS_DECIDE, "alert.appeal", List.of(punishment.name(),
-                punishment.type().name().toLowerCase(Locale.ROOT).replace('_', ' '), String.valueOf(punishment.id())),
-                null);
+        String type = punishment.type().name().toLowerCase(Locale.ROOT).replace('_', ' ');
+        alerts.send(Permission.APPEALS_DECIDE, "alert.appeal", List.of(punishment.name(), type,
+                String.valueOf(punishment.id())), null);
+        notifications.appeal(punishment.name(), type, punishment.id(), "INGAME".equals(source), written);
         return id.get();
     }
 
@@ -277,7 +282,7 @@ public class AppealService {
                 times.removeFirst();
             }
             if (times.size() >= MAX_PUBLIC_REQUESTS) {
-                throw new RequestException(ErrorCodes.COOLDOWN, "Too many tries; wait a few minutes");
+                throw new RequestException(ErrorCodes.COOLDOWN, "Too many tries. Wait a few minutes.");
             }
             times.addLast(now);
         }

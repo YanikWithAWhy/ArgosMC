@@ -14,7 +14,12 @@ record AgentConfig(CoreConnectionConfig connection, boolean standalone, boolean 
         Set<String> mutedCommands, String appeal, Recording recording) {
 
     /** Which game events are sent to the Core for the timeline. Chat and commands are always sent. */
-    record Recording(boolean deaths, boolean gameModes, boolean teleports, boolean drops) {
+    /**
+     * @param blackbox keep the last minute of each player in memory and send it when they are flagged or reported
+     * @param blackboxEntities keep the mobs, projectiles and vehicles near players too, for the replay
+     */
+    record Recording(boolean deaths, boolean gameModes, boolean teleports, boolean drops, boolean blackbox,
+            boolean blackboxEntities) {
     }
 
     /** @throws IllegalArgumentException if the connection settings are missing or invalid */
@@ -31,7 +36,8 @@ record AgentConfig(CoreConnectionConfig connection, boolean standalone, boolean 
                 lowerCase(config.getStringList("muted-commands")),
                 config.getString("appeal", ""),
                 new Recording(config.getBoolean("record.deaths", true), config.getBoolean("record.game-modes", true),
-                        config.getBoolean("record.teleports", true), config.getBoolean("record.item-drops", true)));
+                        config.getBoolean("record.teleports", true), config.getBoolean("record.item-drops", true),
+                        config.getBoolean("record.blackbox", true), config.getBoolean("record.blackbox-entities", true)));
     }
 
     private static Set<String> lowerCase(List<String> values) {

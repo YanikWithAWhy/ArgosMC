@@ -37,8 +37,8 @@ export default function ServersPage() {
       <div className="flex max-w-[64ch] flex-col gap-1">
         <h2 className="text-[1.25rem]">Servers</h2>
         <p className="text-ink-2">
-          Every proxy and game server connects with its own token. Put the token into the server’s Argos config;
-          it is shown only once.
+          Every proxy and game server connects with its own token. Put the token into the server’s Argos config. It is
+          shown only once.
         </p>
       </div>
       <AddServer onCreated={setToken} />
@@ -141,7 +141,7 @@ function TokenDialog({ token, onClose }: { token: { name: string; token: string 
       setCopied(false);
       onClose();
     }} title={`Token for ${token?.name ?? ""}`}
-      description="Put it into the server’s Argos config now. It is not shown again; a lost token can only be replaced.">
+      description="Put it into the server’s Argos config now. It will not be shown again. A lost token can only be replaced.">
       <p className="select-all break-all rounded-md bg-surface-2 p-3 font-semibold">{token?.token}</p>
       <DialogActions>
         <span role="status" className="mr-auto self-center text-[0.8125rem] text-ink-2">{copied ? "Copied" : ""}</span>

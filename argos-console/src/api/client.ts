@@ -19,17 +19,26 @@ type Method = "GET" | "POST" | "PUT" | "DELETE";
  * @param code a code from the authenticator app, for actions the Core confirms with a code every time
  */
 export async function api<T>(method: Method, path: string, body?: unknown, code?: string): Promise<T> {
+  return send<T>(path, {
+    method,
+    headers: {
+      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      ...(code === undefined ? {} : { "X-Argos-Code": code }),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+/** Sends a file, such as a screenshot, as form data; the browser sets the content type with its boundary. */
+export const upload = <T>(path: string, form: FormData) => send<T>(path, { method: "POST", body: form });
+
+async function send<T>(path: string, init: RequestInit): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`/api${path}`, {
-      method,
+      ...init,
       credentials: "same-origin",
-      headers: {
-        "X-Argos-Console": "1",
-        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
-        ...(code === undefined ? {} : { "X-Argos-Code": code }),
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: { "X-Argos-Console": "1", ...(init.headers as Record<string, string> | undefined) },
     });
   } catch {
     throw new ApiError(0, "unavailable", "The Argos Core cannot be reached. Check your connection.");

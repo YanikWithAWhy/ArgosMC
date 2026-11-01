@@ -13,6 +13,7 @@ import dev.argos.core.punishments.PunishmentService;
 import dev.argos.core.risk.RiskQueue;
 import dev.argos.core.staff.Permission;
 import dev.argos.core.staff.Role;
+import dev.argos.core.staff.StaffAlerts;
 import dev.argos.core.staff.StaffDirectory;
 import dev.argos.protocol.rpc.ErrorCodes;
 import dev.argos.protocol.rpc.PunishmentInfo;
@@ -30,7 +31,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The case workflow: staff take a case, work on it, and close it with a verdict. A justified verdict issues the
  * punishments; any verdict ends a security ban, which a justified one replaces. Whoever decided may change their
- * mind within five minutes: reopening takes the verdict's punishments back and restores the security ban.
+ * mind within five minutes: reopening takes the verdict's punishments back and restores the security ban. When the
+ * decider's role asks for it, a verdict that bans for good waits until someone else approves it.
  */
 @Service
 public class CaseService {
@@ -49,10 +51,12 @@ public class CaseService {
     private final StaffDirectory staff;
     private final AuditLog audit;
     private final RiskQueue risk;
+    private final VerdictApprovals approvals;
+    private final StaffAlerts alerts;
 
     CaseService(CaseRepository cases, CaseEvents events, PunishmentService punishmentService,
             PunishmentRepository punishments, PunishmentPublisher publisher, PlayerDirectory players,
-            StaffDirectory staff, AuditLog audit, RiskQueue risk) {
+            StaffDirectory staff, AuditLog audit, RiskQueue risk, VerdictApprovals approvals, StaffAlerts alerts) {
         this.cases = cases;
         this.events = events;
         this.punishmentService = punishmentService;
@@ -62,9 +66,13 @@ public class CaseService {
         this.staff = staff;
         this.audit = audit;
         this.risk = risk;
+        this.approvals = approvals;
+        this.alerts = alerts;
     }
 
-    public record Verdict(long caseId, Resolution resolution, List<PunishmentInfo> issued, List<PunishmentInfo> lifted) {
+    /** @param awaitingApproval the verdict waits for a second person and nothing was issued yet */
+    public record Verdict(long caseId, Resolution resolution, List<PunishmentInfo> issued, List<PunishmentInfo> lifted,
+            boolean awaitingApproval) {
     }
 
     public record Correction(long caseId, List<PunishmentInfo> revoked, List<PunishmentInfo> restored) {
@@ -109,6 +117,12 @@ public class CaseService {
             if (theirs.outranks(role)) {
                 throw new RequestException(ErrorCodes.NO_PERMISSION, "Cases go to staff of your rank or below");
             }
+        }
+        boolean sameAssignee = assignee == null ? stored.assignee() == null : assignee.equals(stored.assignee());
+        if (!sameAssignee && approvals.delete(caseId)) {
+            JsonObject withdrawn = new JsonObject();
+            withdrawn.addProperty("why", "The case changed hands");
+            events.add(caseId, actor, CaseEvents.APPROVAL_WITHDRAWN, withdrawn);
         }
         cases.assign(caseId, assignee);
         JsonObject details = new JsonObject();
@@ -189,6 +203,10 @@ public class CaseService {
             throw new RequestException(ErrorCodes.NO_PERMISSION,
                     "Take the case first: only whoever works on a case decides it");
         }
+        if (approvals.find(caseId).isPresent()) {
+            throw new RequestException(ErrorCodes.INVALID_REQUEST,
+                    "A verdict waits for a second approval; withdraw it to give another one");
+        }
         if (resolution == null) {
             throw new RequestException(ErrorCodes.INVALID_REQUEST, "Choose a verdict");
         }
@@ -210,6 +228,113 @@ public class CaseService {
 
         KnownPlayer target = players.find(stored.target()).orElseThrow();
         String text = justification.strip();
+        if (resolution == Resolution.JUSTIFIED && role.secondApproval()
+                && punishmentService.bansPermanently(target.id(), codes)) {
+            return requestApproval(caseId, actor, role, target, codes, ipBan, text);
+        }
+        return carryOut(caseId, actor, role, target, resolution, codes, ipBan, text, securityBans);
+    }
+
+    /** Keeps a verdict that bans for good until someone else approves it, and tells those who may. */
+    private Verdict requestApproval(long caseId, UUID actor, Role role, KnownPlayer target, List<String> codes,
+            boolean ipBan, String text) {
+        if (!role.has(Permission.PUNISH_PERMANENT)) {
+            throw new RequestException(ErrorCodes.NO_PERMISSION, "Your role " + role.name()
+                    + " does not allow this: " + Permission.PUNISH_PERMANENT.description().toLowerCase(Locale.ROOT));
+        }
+        approvals.insert(caseId, actor, role.effectiveRank(), codes, ipBan, text);
+        JsonObject details = new JsonObject();
+        JsonArray reasons = new JsonArray();
+        codes.forEach(reasons::add);
+        details.add("reasons", reasons);
+        details.addProperty("ipBan", ipBan);
+        events.add(caseId, actor, CaseEvents.APPROVAL_REQUESTED, details);
+        record(actor, "verdict_approval_requested", target.id(), caseId, details);
+        alerts.send(Permission.PUNISH_PERMANENT, "alert.approval", List.of(nameOf(actor), target.name(),
+                String.valueOf(caseId)), null);
+        return new Verdict(caseId, Resolution.JUSTIFIED, List.of(), List.of(), true);
+    }
+
+    /**
+     * Carries out a verdict waiting for approval, as its decider gave it. The approver may ban permanently, has at
+     * least the decider's rank and is someone else.
+     */
+    @Transactional
+    public Verdict approve(long caseId, UUID approver) {
+        Role approverRole = staff.require(approver, Permission.PUNISH_PERMANENT);
+        StoredCase stored = cases.lock(caseId).orElseThrow(() -> notFound(caseId));
+        VerdictApprovals.Pending pending = waiting(stored);
+        if (approver.equals(pending.requestedBy())) {
+            throw new RequestException(ErrorCodes.NO_PERMISSION, "Someone else has to approve your own verdict");
+        }
+        if (approverRole.effectiveRank() < pending.minRank()) {
+            throw new RequestException(ErrorCodes.NO_PERMISSION,
+                    "Approving needs at least the rank of " + pending.requestedByName());
+        }
+        Role deciderRole = staff.roleOf(pending.requestedBy()).orElseThrow(() -> new RequestException(
+                ErrorCodes.INVALID_REQUEST, pending.requestedByName() + " has no staff role any more; decline the "
+                        + "verdict so the case can be decided again"));
+        KnownPlayer target = players.find(stored.target()).orElseThrow();
+        approvals.delete(caseId);
+        Verdict verdict = carryOut(caseId, pending.requestedBy(), deciderRole, target, Resolution.JUSTIFIED,
+                pending.reasons(), pending.ipBan(), pending.justification(),
+                punishments.activeSecurityBans(stored.target()));
+        JsonObject details = new JsonObject();
+        details.addProperty("decidedBy", pending.requestedByName());
+        events.add(caseId, approver, CaseEvents.APPROVED, details);
+        record(approver, "verdict_approved", target.id(), caseId, details);
+        return verdict;
+    }
+
+    /** Turns a waiting verdict down; the case stays open with its decider, who can give another one. */
+    @Transactional
+    public void decline(long caseId, UUID approver, String reason) {
+        Role approverRole = staff.require(approver, Permission.PUNISH_PERMANENT);
+        StoredCase stored = cases.lock(caseId).orElseThrow(() -> notFound(caseId));
+        VerdictApprovals.Pending pending = waiting(stored);
+        if (approver.equals(pending.requestedBy())) {
+            throw new RequestException(ErrorCodes.INVALID_REQUEST, "Withdraw your own verdict instead");
+        }
+        if (approverRole.effectiveRank() < pending.minRank()) {
+            throw new RequestException(ErrorCodes.NO_PERMISSION,
+                    "Declining needs at least the rank of " + pending.requestedByName());
+        }
+        if (reason == null || reason.isBlank()) {
+            throw new RequestException(ErrorCodes.INVALID_REQUEST, "Say why, so " + pending.requestedByName()
+                    + " knows what to change");
+        }
+        approvals.delete(caseId);
+        JsonObject details = new JsonObject();
+        details.addProperty("reason", reason.strip());
+        events.add(caseId, approver, CaseEvents.APPROVAL_DECLINED, details);
+        record(approver, "verdict_approval_declined", stored.target(), caseId, details);
+    }
+
+    /** The decider takes their waiting verdict back. */
+    @Transactional
+    public void withdraw(long caseId, UUID actor) {
+        staff.require(actor, Permission.CASES_WORK);
+        StoredCase stored = cases.lock(caseId).orElseThrow(() -> notFound(caseId));
+        VerdictApprovals.Pending pending = waiting(stored);
+        if (!actor.equals(pending.requestedBy())) {
+            throw new RequestException(ErrorCodes.NO_PERMISSION, "Only " + pending.requestedByName()
+                    + " can withdraw their verdict; decline it instead");
+        }
+        approvals.delete(caseId);
+        events.add(caseId, actor, CaseEvents.APPROVAL_WITHDRAWN, null);
+        record(actor, "verdict_approval_withdrawn", stored.target(), caseId, null);
+    }
+
+    private VerdictApprovals.Pending waiting(StoredCase stored) {
+        if (!stored.open()) {
+            throw new RequestException(ErrorCodes.INVALID_REQUEST, "Case #" + stored.id() + " is closed already");
+        }
+        return approvals.find(stored.id()).orElseThrow(() -> new RequestException(ErrorCodes.INVALID_REQUEST,
+                "No verdict waits for approval in case #" + stored.id()));
+    }
+
+    private Verdict carryOut(long caseId, UUID actor, Role role, KnownPlayer target, Resolution resolution,
+            List<String> codes, boolean ipBan, String text, List<Long> securityBans) {
         // Punish before deciding: the reason checks may still refuse, and then the case stays open.
         List<PunishmentInfo> issued = resolution == Resolution.JUSTIFIED
                 ? punishmentService.punishForVerdict(actor, role, target, codes, ipBan, text, caseId)
@@ -242,7 +367,7 @@ public class CaseService {
         }
         lifted.forEach(punishment -> publisher.revoked(actorName, punishment));
         risk.mark(target.id());
-        return new Verdict(caseId, resolution, issued, lifted);
+        return new Verdict(caseId, resolution, issued, lifted, false);
     }
 
     /**

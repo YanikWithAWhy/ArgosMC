@@ -22,7 +22,7 @@ export function PlayersPage() {
             className="field pl-9" />
         </div>
         <p className="text-[0.8125rem] text-ink-3">
-          {q ? "Matching names start with what you typed." : "Players seen most recently."}
+          {q ? "Shows names that start with what you typed." : "Players seen most recently."}
         </p>
       </div>
       {results.isPending ? <Loading /> : results.isError ? <ErrorNote error={results.error} /> : results.data.length === 0 ? (

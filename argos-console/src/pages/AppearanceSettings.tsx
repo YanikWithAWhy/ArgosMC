@@ -40,7 +40,7 @@ export function AppearanceSettings() {
 
   return (
     <Section title="Appearance" id="appearance">
-      <p className="text-ink-2">Applies at once and follows you to every browser you log in with.</p>
+      <p className="text-ink-2">Applies right away, in every browser you log in with.</p>
       {!current ? <Loading /> : (
         <div className="flex flex-col gap-7">
           <fieldset className="m-0 flex flex-col border-0 p-0">
@@ -73,8 +73,8 @@ export function AppearanceSettings() {
               ))}
             </div>
             <p className="mt-3 text-[0.8125rem] text-ink-3">
-              Buttons, links and focus rings take it. Priorities, punishments and warnings keep their own colours, so
-              they mean the same for the whole team.
+              Used for buttons, links and focus rings. Priorities, punishments and warnings keep their own colours so
+              they look the same for the whole team.
             </p>
           </fieldset>
 
@@ -82,9 +82,9 @@ export function AppearanceSettings() {
             <legend className="mb-2 font-medium">Options</legend>
             <Toggle label="High contrast" hint="Stronger text and lines on any theme."
               on={current.highContrast} onChange={(on) => change({ highContrast: on })} />
-            <Toggle label="Compact" hint="Less room between things, so more fits on the screen."
+            <Toggle label="Compact" hint="Tighter spacing, so more fits on the screen."
               on={current.compact} onChange={(on) => change({ compact: on })} />
-            <Toggle label="Reduce animations" hint="No animations, also where your system allows them."
+            <Toggle label="Reduce animations" hint="Turns off animations, even if your system allows them."
               on={current.reduceMotion} onChange={(on) => change({ reduceMotion: on })} />
           </fieldset>
           {save.isError ? <ErrorNote error={save.error} /> : null}

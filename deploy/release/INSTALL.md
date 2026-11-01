@@ -64,6 +64,12 @@ Set `ARGOS_APPEALS=true` in `.env` and run `docker compose up -d` again. Banned 
 `https://your-domain/appeal` with their name and the ban ID from the ban screen, and muted players with `/appeal`
 in game. The ban screen points to the appeal page by itself, unless the proxy's config names another place.
 
+## Monitoring
+
+Health and Prometheus metrics are on port 8081 inside the Core's container. To scrape the metrics from Prometheus
+in another container, set `ARGOS_MANAGEMENT_ADDRESS=0.0.0.0` and `ARGOS_MANAGEMENT_TOKEN` (from
+`openssl rand -hex 32`) in `.env`, and give Prometheus the token as a bearer token. Never publish port 8081.
+
 ## Updating
 
 Replace `core/argos-core.jar` and the plugin jars with those of the new release, then:

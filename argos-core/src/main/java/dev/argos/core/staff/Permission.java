@@ -40,6 +40,8 @@ public enum Permission {
     SERVERS_MANAGE("servers.manage", "Administration", "Add servers and replace or revoke their tokens", true),
     STATUS_VIEW("status.view", "Administration", "See the status page: servers, load and problems", true),
     PANOPTES_MANAGE("panoptes.manage", "Administration", "Set up Panoptes: its rules and the word lists", true),
+    NOTIFICATIONS_MANAGE("notifications.manage", "Administration",
+            "Set up Discord notifications for critical cases, appeals and Panoptes", true),
     /** Running console commands on the game servers is as good as being an operator there. */
     PANOPTES_COMMANDS("panoptes.commands", "Administration",
             "Let Panoptes' rules run console commands on the game servers", true),

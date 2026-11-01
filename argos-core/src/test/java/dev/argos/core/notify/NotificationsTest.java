@@ -1,0 +1,147 @@
+package dev.argos.core.notify;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.google.gson.JsonObject;
+import dev.argos.core.CoreIntegrationTest;
+import dev.argos.core.cases.CaseRepository;
+import dev.argos.core.console.auth.TestAccounts;
+import dev.argos.core.staff.TestRoles;
+import java.net.CookieManager;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.util.List;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+
+/** Discord webhooks: only Discord's addresses, the secret never shown again, and messages that ping nobody. */
+class NotificationsTest extends CoreIntegrationTest {
+
+    private static final String URL = "https://discord.com/api/webhooks/123456789012345678/"
+            + "abcdefghijklmnopqrstuvwxyzABCDEF0123456789_-";
+
+    @Autowired
+    RecordingSender sender;
+
+    @Autowired
+    Notifications notifications;
+
+    @Autowired
+    CaseRepository cases;
+
+    @Autowired
+    TestAccounts accounts;
+
+    @AfterEach
+    void removeWebhooks() {
+        jdbc.sql("DELETE FROM notification_webhooks").update();
+        sender.nextError = null;
+    }
+
+    @Test
+    void onlyDiscordWebhooksAreTakenAndTheSecretStaysHidden() throws Exception {
+        Browser manager = loggedIn();
+
+        for (String wrong : List.of("http://localhost:8080/api/webhooks/1/abc", "https://evil.example/api/webhooks/"
+                + "123456789012345678/abcdefghijklmnopqrstuvwxyz", "https://discord.com.evil.example/api/webhooks/"
+                + "123456789012345678/abcdefghijklmnopqrstuvwxyz")) {
+            HttpResponse<String> refused = manager.send("POST", "/api/notifications",
+                    "{\"name\":\"staff\",\"url\":\"" + wrong + "\",\"events\":[\"appeal\"]}");
+            assertEquals(400, refused.statusCode(), wrong + " " + refused.body());
+        }
+        HttpResponse<String> created = manager.send("POST", "/api/notifications",
+                "{\"name\":\"#staff\",\"url\":\"" + URL + "\",\"events\":[\"appeal\",\"critical_case\"]}");
+        assertEquals(200, created.statusCode(), created.body());
+        assertTrue(created.body().contains("Discord webhook 123456789012345678"), created.body());
+        assertFalse(created.body().contains("abcdefghijklmnop"), "the token never comes back");
+        assertFalse(jdbc.sql("SELECT url FROM notification_webhooks").query(String.class).single().contains("abcdef"),
+                "the address is stored encrypted");
+        assertEquals(0, jdbc.sql("SELECT count(*) FROM audit_log WHERE details::text LIKE '%abcdefghij%'")
+                .query(Integer.class).single(), "nor is it in the audit log");
+        assertEquals(403, loggedIn(TestRoles.ADMIN).send("GET", "/api/notifications", null).statusCode(),
+                "only roles with notifications.manage see them");
+    }
+
+    @Test
+    void eventsReachTheWebhooksThatChoseThemAndPingNobody() throws Exception {
+        notifications.create(staffMember(TestRoles.MANAGER).id(), "staff", URL, List.of("appeal", "critical_case"));
+        sender.sent.clear();
+
+        notifications.panoptes("Spammer", "Links", "buy cheap coins", null);
+        notifications.appeal("Banned_Bob", "ban", 42, false, "@everyone I did *nothing* wrong");
+        awaitUntil(() -> !sender.sent.isEmpty());
+        TestPlayer target = player("Crit");
+        long caseId = cases.openOrCreate(target.id());
+        assertTrue(cases.markCritical(caseId));
+        assertFalse(cases.markCritical(caseId), "a case is announced as critical once");
+        notifications.criticalCase(caseId, target.name(), 91);
+        awaitUntil(() -> sender.sent.size() >= 2);
+
+        JsonObject appeal = embed(sender.sent.get(0).message());
+        assertEquals("New appeal", appeal.get("title").getAsString());
+        assertTrue(appeal.get("description").getAsString().contains("\\@everyone"), "mentions are written out");
+        assertTrue(appeal.get("description").getAsString().contains("\\*nothing\\*"), "formatting is written out");
+        assertEquals(0, sender.sent.get(0).message().getAsJsonObject("allowed_mentions").getAsJsonArray("parse").size());
+        JsonObject critical = embed(sender.sent.get(1).message());
+        assertEquals("Critical case #" + caseId, critical.get("title").getAsString());
+        assertTrue(critical.get("url").getAsString().endsWith("/cases/" + caseId));
+        assertEquals(2, sender.sent.size(), "Panoptes was not chosen for this webhook");
+        assertEquals(URL, sender.sent.get(0).url());
+    }
+
+    @Test
+    void aFailedTestShowsAtTheWebhook() throws Exception {
+        Browser manager = loggedIn();
+        long id = notifications.create(staffMember(TestRoles.MANAGER).id(), "staff", URL, List.of("panoptes"));
+        sender.nextError = "Discord does not know this webhook any more (HTTP 404)";
+
+        HttpResponse<String> test = manager.send("POST", "/api/notifications/" + id + "/test", "{}");
+
+        assertTrue(test.body().contains("\"sent\":false"), test.body());
+        assertTrue(manager.send("GET", "/api/notifications", null).body().contains("does not know this webhook"));
+    }
+
+    private static JsonObject embed(JsonObject message) {
+        return message.getAsJsonArray("embeds").get(0).getAsJsonObject();
+    }
+
+    private Browser loggedIn() throws Exception {
+        return loggedIn(TestRoles.MANAGER);
+    }
+
+    private Browser loggedIn(dev.argos.core.staff.Role role) throws Exception {
+        TestPlayer member = staffMember(role);
+        byte[] secret = accounts.createActive(member.id());
+        Browser browser = new Browser();
+        HttpResponse<String> started = browser.send("POST", "/api/auth/login",
+                "{\"name\":\"" + member.name() + "\",\"password\":\"" + TestAccounts.PASSWORD + "\"}");
+        String challenge = com.google.gson.JsonParser.parseString(started.body()).getAsJsonObject().get("challenge")
+                .getAsString();
+        browser.send("POST", "/api/auth/code", "{\"challenge\":\"" + challenge + "\",\"code\":\""
+                + TestAccounts.code(secret, 0) + "\"}");
+        return browser;
+    }
+
+    /** A logged-in Console: keeps the cookie and sends the Console's header. */
+    private final class Browser {
+
+        private final HttpClient http = HttpClient.newBuilder().cookieHandler(new CookieManager()).build();
+
+        HttpResponse<String> send(String method, String path, String json) throws Exception {
+            HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+                    .header("X-Argos-Console", "1");
+            if (json == null) {
+                request.method(method, HttpRequest.BodyPublishers.noBody());
+            } else {
+                request.header("Content-Type", "application/json")
+                        .method(method, HttpRequest.BodyPublishers.ofString(json));
+            }
+            return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        }
+    }
+}

@@ -42,7 +42,7 @@ public class RoleService {
 
     /** New roles start below all others, so they never outrank anyone until moved up. */
     @Transactional
-    public Role create(UUID actor, String name, Collection<String> permissionKeys, String node) {
+    public Role create(UUID actor, String name, Collection<String> permissionKeys, String node, Boolean secondApproval) {
         staff.require(actor, Permission.STAFF_MANAGE);
         String cleanName = name(name, null);
         Set<Permission> permissions = permissions(permissionKeys);
@@ -50,16 +50,23 @@ public class RoleService {
         int rank = roles.all().stream().filter(role -> !role.owner()).mapToInt(Role::rank).min()
                 .orElse(RANK_STEP * 2) - RANK_STEP;
         long id = roles.create(cleanName, rank, permissions, cleanNode);
+        boolean approval = Boolean.TRUE.equals(secondApproval);
+        roles.secondApproval(id, approval);
         JsonObject details = details(cleanName);
         details.addProperty("node", RoleNodes.PREFIX + cleanNode);
         details.add("permissions", keys(permissions));
+        details.addProperty("secondApproval", approval);
         audit.record(actor, "role_created", null, details);
         return roles.find(id).orElseThrow();
     }
 
     @Transactional
-    /** @param node the part after {@code argos.role.}; {@code null} keeps the current one */
-    public Role update(UUID actor, long id, String name, Collection<String> permissionKeys, String node) {
+    /**
+     * @param node the part after {@code argos.role.}; {@code null} keeps the current one
+     * @param secondApproval whether permanent bans by the role need a second person; {@code null} keeps it
+     */
+    public Role update(UUID actor, long id, String name, Collection<String> permissionKeys, String node,
+            Boolean secondApproval) {
         staff.require(actor, Permission.STAFF_MANAGE);
         Role role = editable(id);
         String cleanName = name(name, id);
@@ -67,7 +74,13 @@ public class RoleService {
         String previousNode = roles.node(id).orElse(null);
         String cleanNode = node == null && previousNode != null ? previousNode : node(node, cleanName, id);
         roles.update(id, cleanName, permissions, cleanNode);
+        if (secondApproval != null) {
+            roles.secondApproval(id, secondApproval);
+        }
         JsonObject details = details(cleanName);
+        if (secondApproval != null && secondApproval != role.secondApproval()) {
+            details.addProperty("secondApproval", secondApproval);
+        }
         if (!cleanName.equals(role.name())) {
             details.addProperty("from", role.name());
         }
@@ -96,7 +109,7 @@ public class RoleService {
         List<Role> current = roles.all().stream().filter(role -> !role.owner()).toList();
         Map<Long, Role> byId = current.stream().collect(Collectors.toMap(Role::id, role -> role));
         if (ids == null || ids.size() != current.size() || !byId.keySet().equals(Set.copyOf(ids))) {
-            throw new RequestException(ErrorCodes.INVALID_REQUEST, "The roles changed meanwhile; reload the page");
+            throw new RequestException(ErrorCodes.INVALID_REQUEST, "Someone changed the roles in the meantime. Reload the page.");
         }
         boolean changed = false;
         for (int index = 0; index < ids.size(); index++) {

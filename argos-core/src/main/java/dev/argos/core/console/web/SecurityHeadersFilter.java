@@ -18,9 +18,12 @@ public class SecurityHeadersFilter extends OncePerRequestFilter {
             "default-src 'self'",
             "script-src 'self'",
             "style-src 'self'",
-            "img-src 'self' data:",
+            // Evidence pictures are fetched with the Console's header and shown from blob: addresses.
+            "img-src 'self' data: blob:",
             "font-src 'self'",
             "connect-src 'self'",
+            // Clips at a case play from these sites, and only after a click.
+            "frame-src https://www.youtube-nocookie.com https://streamable.com https://clips.twitch.tv",
             "object-src 'none'",
             "base-uri 'none'",
             "form-action 'self'",
