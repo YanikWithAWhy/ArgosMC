@@ -26,7 +26,7 @@ jobs:
           cache: npm
           cache-dependency-path: argos-console/package-lock.json
 
-      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
 
       - name: Check npm packages for known vulnerabilities
         run: npm audit --audit-level=high
