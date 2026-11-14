@@ -304,10 +304,14 @@ function TimelineItem({ entry, onMoment, seconds = false }: {
 function FlagMeta({ data }: { data: Record<string, unknown> }) {
   return (
     <>
-      <span>level {Math.round(Number(data.violations ?? 0) * 10) / 10}</span>
-      {data.ping !== null && data.ping !== undefined ? <span>{String(data.ping)} ms ping</span> : null}
-      {data.experimental ? <span>experimental check</span> : null}
-      {data.silent ? <span title="This check is still in silent mode; its flags count for nothing yet">silent check</span> : null}
+      <span title="How suspicious the anticheat found it, on its own scale for this kind of cheat">
+        severity {Math.round(Number(data.violations ?? 0) * 10) / 10}
+      </span>
+      {data.ping !== null && data.ping !== undefined ? (
+        <span title="The player’s connection delay at that moment">ping {String(data.ping)} ms</span>
+      ) : null}
+      {data.experimental ? <span title="A new check that can still be wrong">test check</span> : null}
+      {data.silent ? <span title="This check is still on trial (silent mode): its flags are shown, but do not count yet">not counted</span> : null}
     </>
   );
 }

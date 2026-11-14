@@ -3,12 +3,13 @@
   "configurations": [
     {
       "name": "argos-core-dev",
-      "runtimeExecutable": "E:/MCPlugin/gradlew.bat",
+      "runtimeExecutable": "C:/Users/YHofmann/ArgosMC/gradlew.bat",
       "runtimeArgs": [
         ":argos-core:bootTestRun",
-        "--console=plain"
+        "--console=plain",
+        "--args=--server.port=8095"
       ],
-      "port": 8080,
+      "port": 8095,
       "autoPort": false
     }
   ]

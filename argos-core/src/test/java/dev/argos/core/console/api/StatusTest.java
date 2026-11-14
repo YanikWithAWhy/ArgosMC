@@ -1,6 +1,7 @@
 package dev.argos.core.console.api;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonElement;
@@ -40,6 +41,9 @@ class StatusTest extends CoreIntegrationTest {
         JsonObject status = response.json();
 
         assertTrue(status.getAsJsonObject("database").get("reachable").getAsBoolean());
+        JsonObject geoIp = status.getAsJsonObject("core").getAsJsonObject("geoIp");
+        assertFalse(geoIp.get("downloads").getAsBoolean(), "no MaxMind key in the tests");
+        assertTrue(geoIp.get("databases").isJsonArray());
         JsonObject lobby = StreamSupport.stream(status.getAsJsonArray("servers").spliterator(), false)
                 .map(JsonElement::getAsJsonObject)
                 .filter(server -> server.get("name").getAsString().equals("test-lobby"))

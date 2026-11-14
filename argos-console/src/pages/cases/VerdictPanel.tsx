@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleHelp, Gavel, ShieldCheck } from "lucide-react";
+import { CircleHelp, Clock, Gavel, ShieldCheck } from "lucide-react";
 import { useEffect, useState, type ComponentType, type FormEvent } from "react";
 import { post } from "../../api/client";
 import { keys, useCatalog } from "../../api/queries";
@@ -7,9 +7,9 @@ import type { CaseDetail, CatalogReason, Resolution, VerdictPreview } from "../.
 import { formatCatalogLevel, formatDuration, ordinal, RESOLUTION_NAMES } from "../../lib/format";
 import { useUnsavedChanges } from "../../lib/useUnsavedChanges";
 import { useSession } from "../../session/session";
-import { ErrorNote, Section, When } from "../../ui/bits";
+import { ErrorNote, Meta, Notice, Section, Well, When } from "../../ui/bits";
 import { Button } from "../../ui/Button";
-import { Dialog } from "../../ui/Dialog";
+import { Dialog, DialogActions } from "../../ui/Dialog";
 import { Field, TextArea } from "../../ui/Field";
 import { ReasonIcon } from "../../ui/ReasonIcon";
 
@@ -24,11 +24,14 @@ interface Outcome {
 const OUTCOMES: Outcome[] = [
   { value: "JUSTIFIED", label: "Justified", hint: "The player broke the rules. Next, pick what they did.",
     icon: Gavel, tone: "hover:border-p1 data-[active=true]:border-p1 data-[active=true]:bg-p1-soft" },
-  { value: "UNJUSTIFIED", label: "Unjustified", hint: "The player did nothing wrong. A security ban ends.",
+  { value: "UNJUSTIFIED", label: "Unjustified", hint: "The player did nothing wrong. A security ban is lifted.",
     icon: ShieldCheck, tone: "hover:border-good data-[active=true]:border-good data-[active=true]:bg-good-soft" },
-  { value: "UNCLEAR", label: "Unclear", hint: "Not enough evidence either way. A security ban ends.",
+  { value: "UNCLEAR", label: "Unclear", hint: "Not enough evidence either way. A security ban is lifted.",
     icon: CircleHelp, tone: "hover:border-ink-3 data-[active=true]:border-ink-3 data-[active=true]:bg-surface-2" },
 ];
+
+/** The heading of a group of choices in the verdict, styled like the label of a form field. */
+const LEGEND = "mb-2 text-[0.8125rem] font-medium";
 
 /**
  * The verdict of a case, decided in its own window: first whether the case was justified, then what the player
@@ -80,15 +83,15 @@ export function VerdictDialog({ detail, open, onClose }: { detail: CaseDetail; o
 
   return (
     <Dialog open={open} onClose={onClose} size="wide" title={`Verdict on case #${id}`}
-      description={`${detail.player.name}. You can change the verdict for five minutes after closing.`}>
+      description={`${detail.player.name}. After closing, you have five minutes to change the verdict.`}>
       <form onSubmit={submit} className="flex flex-col gap-6">
         <fieldset className="m-0 grid gap-2 border-0 p-0 sm:grid-cols-3">
-          <legend className="mb-2 text-[0.8125rem] font-medium">Was the case justified?</legend>
+          <legend className={LEGEND}>Was the case justified?</legend>
           {OUTCOMES.map((outcome) => {
             const Icon = outcome.icon;
             return (
               <label key={outcome.value} data-active={resolution === outcome.value}
-                className={`flex cursor-pointer flex-col gap-2 rounded-xl border-2 border-line bg-surface p-4
+                className={`flex cursor-pointer flex-col gap-2 rounded-lg border-2 border-line bg-surface p-4
                   transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2
                   has-[:focus-visible]:outline-[var(--focus)] ${outcome.tone}`}>
                 <input type="radio" name="resolution" value={outcome.value} checked={resolution === outcome.value}
@@ -109,9 +112,11 @@ export function VerdictDialog({ detail, open, onClose }: { detail: CaseDetail; o
               <label className="flex items-start gap-2.5">
                 <input type="checkbox" checked={ipBan} onChange={(event) => setIpBan(event.target.checked)}
                   className="mt-1 accent-[var(--teal)]" />
-                <span>
-                  Ban the address too
-                  <span className="block text-[0.8125rem] text-ink-2">Every account on the player’s last address is turned away.</span>
+                <span className="flex flex-col">
+                  Also ban their internet connection (IP ban)
+                  <span className="text-[0.8125rem] text-ink-2">
+                    Every account that last played from the same connection is turned away too.
+                  </span>
                 </span>
               </label>
             ) : null}
@@ -125,13 +130,13 @@ export function VerdictDialog({ detail, open, onClose }: { detail: CaseDetail; o
         ) : null}
 
         {decide.isError ? <ErrorNote error={decide.error} /> : null}
-        <div className="flex flex-wrap justify-end gap-2">
+        <DialogActions>
           <Button variant="quiet" onClick={onClose}>Cancel</Button>
           <Button type="submit" variant={resolution === "JUSTIFIED" ? "danger" : "primary"} disabled={!ready}
             pending={decide.isPending}>
             {resolution ? `Close as ${RESOLUTION_NAMES[resolution].toLowerCase()}` : "Choose a verdict"}
           </Button>
-        </div>
+        </DialogActions>
       </form>
     </Dialog>
   );
@@ -147,7 +152,7 @@ function ReasonPicker({ reasons, chosen, onChange }: {
   }
   return (
     <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
-      <legend className="mb-2 text-[0.8125rem] font-medium">What did the player do?</legend>
+      <legend className={LEGEND}>What did the player do?</legend>
       <div className="grid gap-2 sm:grid-cols-2">
         {reasons.map((reason) => {
           const on = chosen.includes(reason.code);
@@ -162,7 +167,7 @@ function ReasonPicker({ reasons, chosen, onChange }: {
               </span>
               <span className="flex min-w-0 flex-col gap-0.5">
                 <span className="font-medium">{reason.name}</span>
-                <span className="dense text-xs text-ink-3">{reason.levels.map(formatCatalogLevel).join(", then ")}</span>
+                <span className="text-[0.8125rem] text-ink-3">{reason.levels.map(formatCatalogLevel).join(", then ")}</span>
               </span>
             </button>
           );
@@ -180,21 +185,22 @@ function PreviewList({ items, pending }: { items: VerdictPreview[]; pending: boo
     return null;
   }
   return (
-    <div aria-live="polite" className={`flex flex-col gap-1.5 rounded-lg bg-surface-2 p-3 ${pending ? "opacity-60" : ""}`}>
-      <p className="text-[0.8125rem] font-medium text-ink-2">The player gets</p>
-      <ul className="m-0 flex list-none flex-col gap-1 p-0">
-        {items.map((item) => (
-          <li key={item.kind}>
-            <span className="font-semibold">
-              {KIND_NAMES[item.kind]}
-              {item.kind === "WARN" ? "" : item.seconds === null ? ", permanent" : `, ${formatDuration(item.seconds)}`}
-            </span>
-            <span className="text-ink-2">
-              {" "}for {item.reasons.map((reason, index) => `${reason} (${ordinal(item.offences[index] ?? 1)} offence)`).join(" and ")}
-            </span>
-          </li>
-        ))}
-      </ul>
+    <div aria-live="polite" className={pending ? "opacity-60" : ""}>
+      <Well title="This verdict gives the player">
+        <ul className="m-0 flex list-none flex-col gap-1 p-0">
+          {items.map((item) => (
+            <li key={item.kind}>
+              <span className="font-semibold">
+                {KIND_NAMES[item.kind]}
+                {item.kind === "WARN" ? "" : item.seconds === null ? ", permanent" : `, ${formatDuration(item.seconds)}`}
+              </span>
+              <span className="text-ink-2">
+                {" "}for {item.reasons.map((reason, index) => `${reason} (${ordinal(item.offences[index] ?? 1)} time)`).join(" and ")}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </Well>
     </div>
   );
 }
@@ -214,29 +220,35 @@ export function DecidedVerdict({ detail }: { detail: CaseDetail }) {
   const resolution = detail.summary.resolution;
   return (
     <Section title="Verdict" id="verdict">
-      <div className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4">
-        <p className="wide text-[1.0625rem] font-semibold">
+      <div className="flex flex-col gap-1">
+        <p className={`font-semibold ${RESOLUTION_TONES[resolution ?? "UNCLEAR"]}`}>
           {resolution ? RESOLUTION_NAMES[resolution] : "Closed"}
         </p>
-        <p className="text-ink-2">
-          Decided by {detail.decidedBy?.name ?? "someone"}
-          {detail.summary.decidedAt ? <>, <When at={detail.summary.decidedAt} /></> : null}.
-        </p>
         {detail.justification ? <p className="whitespace-pre-line break-words">{detail.justification}</p> : null}
-        {secondsLeft > 0 ? (
-          <div className="flex flex-col gap-2 border-t border-line pt-3">
-            <p className="text-ink-2">
-              You can still change this verdict for {Math.floor(secondsLeft / 60)}:
-              {String(secondsLeft % 60).padStart(2, "0")} min. Reopening takes its punishments back.
-            </p>
-            {reopen.isError ? <ErrorNote error={reopen.error} /> : null}
-            <Button pending={reopen.isPending} onClick={() => reopen.mutate()}>Change verdict</Button>
-          </div>
-        ) : null}
+        <Meta>
+          Decided by {detail.decidedBy?.name ?? "someone"}
+          {detail.summary.decidedAt ? <>, <When at={detail.summary.decidedAt} /></> : null}
+        </Meta>
       </div>
+      {secondsLeft > 0 ? (
+        <Notice icon={<Clock aria-hidden className="text-ink-2" />}>
+          <p>
+            You can change this verdict for another {Math.floor(secondsLeft / 60)}:
+            {String(secondsLeft % 60).padStart(2, "0")} min. Changing it takes back the punishments it gave.
+          </p>
+          {reopen.isError ? <ErrorNote error={reopen.error} /> : null}
+          <Button size="sm" pending={reopen.isPending} onClick={() => reopen.mutate()}>Change verdict</Button>
+        </Notice>
+      ) : null}
     </Section>
   );
 }
+
+const RESOLUTION_TONES: Record<Resolution, string> = {
+  JUSTIFIED: "text-p1",
+  UNJUSTIFIED: "text-good",
+  UNCLEAR: "text-ink-2",
+};
 
 /** Counts down once a second until the given time. */
 function useSecondsUntil(iso: string | null): number {

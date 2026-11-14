@@ -5,7 +5,7 @@ import { post } from "../../api/client";
 import { keys } from "../../api/queries";
 import type { Note } from "../../api/types";
 import { useSession } from "../../session/session";
-import { ErrorNote, Section, When } from "../../ui/bits";
+import { EmptyLine, ErrorNote, Item, ItemList, Meta, Section, When } from "../../ui/bits";
 import { Button } from "../../ui/Button";
 import { Field, TextArea } from "../../ui/Field";
 
@@ -35,23 +35,23 @@ export function Notes({ playerId, caseId, notes, closed }: {
   }
 
   return (
-    <Section title="Notes" id={caseId ? "case-notes" : "player-notes"}>
-      {notes.length === 0 ? <p className="text-ink-2">No notes yet.</p> : (
-        <ul className="m-0 flex list-none flex-col gap-3 p-0">
+    <Section title="Notes" count={notes.length} id={caseId ? "case-notes" : "player-notes"}>
+      {notes.length === 0 ? <EmptyLine>No notes yet.</EmptyLine> : (
+        <ItemList>
           {notes.map((note) => (
-            <li key={note.id} className="flex flex-col gap-0.5">
+            <Item key={note.id}>
               <p className="whitespace-pre-line break-words">{note.body}</p>
-              <p className="text-[0.8125rem] text-ink-3">
+              <Meta>
                 {note.author.name}, <When at={note.createdAt} />
                 {!caseId && note.caseId ? <> in <Link to={`/cases/${note.caseId}`} className="link">case #{note.caseId}</Link></> : null}
-              </p>
-            </li>
+              </Meta>
+            </Item>
           ))}
-        </ul>
+        </ItemList>
       )}
       {can("cases.work") && !closed ? (
         <form onSubmit={submit} className="flex flex-col gap-2">
-          <Field label="Add a note" hint="Only staff see notes.">
+          <Field label="Add a note" hint="Only staff see notes, never the player.">
             <TextArea value={body} onChange={(event) => setBody(event.target.value)} rows={2} maxLength={4000} />
           </Field>
           {add.isError ? <ErrorNote error={add.error} /> : null}

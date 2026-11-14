@@ -20,7 +20,8 @@ public record CoreProperties(
         @DefaultValue Cases cases,
         @DefaultValue Console console,
         @DefaultValue Retention retention,
-        @DefaultValue Appeals appeals) {
+        @DefaultValue Appeals appeals,
+        @DefaultValue Geoip geoip) {
 
     public CoreProperties {
         bootstrapServers = bootstrapServers == null ? List.of() : List.copyOf(bootstrapServers);
@@ -75,6 +76,46 @@ public record CoreProperties(
      *     public address) and, when muted, with {@code /appeal} in game
      */
     public record Appeals(@DefaultValue("false") boolean enabled) {
+    }
+
+    /**
+     * Country, provider and VPN use of players' addresses, looked up in MaxMind's databases on this machine. No
+     * address is sent anywhere for it.
+     *
+     * @param directory where the databases ({@code .mmdb}) are kept; files put there by hand are used as well
+     * @param accountId MaxMind account ID; together with {@code licenseKey}, the Core downloads the databases itself
+     * @param licenseKey MaxMind license key, made on the account page at maxmind.com
+     * @param editions the databases to download; {@code GeoIP2-Anonymous-IP} needs a paid subscription
+     * @param updateInterval a downloaded database older than this is replaced by the current one
+     * @param hostingAsns networks (AS numbers) that count as VPN or hosting, on top of the built-in ones
+     */
+    public record Geoip(
+            @DefaultValue("data/geoip") Path directory,
+            String accountId,
+            String licenseKey,
+            @DefaultValue({"GeoLite2-Country", "GeoLite2-ASN"}) List<String> editions,
+            @DefaultValue("3d") Duration updateInterval,
+            List<Long> hostingAsns) {
+
+        public Geoip {
+            accountId = accountId == null || accountId.isBlank() ? null : accountId.strip();
+            licenseKey = licenseKey == null || licenseKey.isBlank() ? null : licenseKey.strip();
+            editions = List.copyOf(editions);
+            hostingAsns = hostingAsns == null ? List.of() : List.copyOf(hostingAsns);
+        }
+
+        /** Whether the Core downloads and updates the databases itself. */
+        public boolean downloads() {
+            return accountId != null && licenseKey != null;
+        }
+
+        /** Without the license key, which must not end up in a log. */
+        @Override
+        public String toString() {
+            return "Geoip[directory=" + directory + ", accountId=" + accountId + ", licenseKey="
+                    + (licenseKey == null ? null : "***") + ", editions=" + editions + ", updateInterval="
+                    + updateInterval + ", hostingAsns=" + hostingAsns + "]";
+        }
     }
 
     /** How long data is kept. Punishments, reports and cases follow their own rules. */

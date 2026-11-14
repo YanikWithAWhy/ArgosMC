@@ -28,3 +28,13 @@ argos:
       # Address your staff open the Console at, e.g. https://argos.example.com. Setup links point here, and
       # login cookies are marked secure when it starts with https.
       public-url: ${ARGOS_PUBLIC_URL:http://localhost:8080}
+    geoip:
+      # MaxMind account ID and license key, free at maxmind.com. With both, the Core downloads the GeoLite2
+      # databases into data/geoip and keeps them current, for country, provider and VPN use of players' addresses.
+      # Lookups happen on this machine; no address is sent anywhere.
+      account-id: ${ARGOS_MAXMIND_ACCOUNT_ID:}
+      license-key: ${ARGOS_MAXMIND_LICENSE_KEY:}
+      # Add GeoIP2-Anonymous-IP if your MaxMind account has it (paid): it recognises VPNs beyond the hosting networks.
+      editions: ${ARGOS_GEOIP_EDITIONS:GeoLite2-Country,GeoLite2-ASN}
+      # More networks (AS numbers, separated by commas) whose players count as using a VPN or hosting provider.
+      hosting-asns: ${ARGOS_GEOIP_HOSTING_ASNS:}

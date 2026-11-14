@@ -408,9 +408,27 @@ docker compose up -d --build
 
 Without Docker, run `java -jar argos-core.jar` and point it at your database with `ARGOS_DB_URL`, `ARGOS_DB_USER`
 and `ARGOS_DB_PASSWORD`. The Core does not start without a database password, or with the placeholder from
-`.env.example`. Country, provider and VPN status of players stay empty until GeoIP is set up.
+`.env.example`. Country, provider and VPN use of players stay unknown until GeoIP is set up (below).
 
 Docker Compose publishes the Core on `127.0.0.1:8080` only, for the reverse proxy on the same machine.
+
+### GeoIP
+
+With a free MaxMind account, the Console shows country, provider and VPN use of a player's connections, and a VPN
+adds to the player's risk. Create a license key on [maxmind.com](https://www.maxmind.com/en/geolite2/signup) and set
+`ARGOS_MAXMIND_ACCOUNT_ID` and `ARGOS_MAXMIND_LICENSE_KEY` (with Docker in `.env`). The Core then downloads the
+GeoLite2 Country and ASN databases into `data/geoip`, checks them against MaxMind's SHA-256 sums and replaces them
+every three days. Addresses are looked up on this machine; none is sent to MaxMind. Instead of the key, you can put
+`.mmdb` files into `data/geoip` yourself, e.g. with MaxMind's `geoipupdate`; the status page warns once one is more
+than 30 days old.
+
+The free databases do not know VPNs. Argos counts a connection as VPN when it comes from the network of a large
+hosting or VPN provider (AWS, Hetzner, OVH, M247, NordVPN and others, see `HostingNetworks`); add more AS numbers
+with `ARGOS_GEOIP_HOSTING_ASNS=12345,67890`. With MaxMind's paid Anonymous IP database, set
+`ARGOS_GEOIP_EDITIONS=GeoLite2-Country,GeoLite2-ASN,GeoIP2-Anonymous-IP`, and VPNs, proxies and Tor are recognised
+on any network.
+
+Country and provider are looked up when a player connects; addresses seen before get them with their next session.
 
 If no Manager can log in any more, e.g. after every Manager's account was locked, unlock or delete an account from
 the command line:

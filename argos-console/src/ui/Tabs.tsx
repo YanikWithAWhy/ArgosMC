@@ -1,5 +1,6 @@
 import { useId, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
+import { Count } from "./bits";
 
 export interface Tab {
   id: string;
@@ -64,10 +65,7 @@ export function Tabs({ tabs, current, onChange, label, children }: {
               className={`-mb-px flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 font-medium
                 transition-colors ${selected ? "border-teal text-ink" : "border-transparent text-ink-2 hover:text-ink"}`}>
               {tab.label}
-              {tab.count ? (
-                <span className={`rounded-full px-1.5 text-xs font-semibold ${selected
-                  ? "bg-teal-soft text-teal" : "bg-surface-2 text-ink-2"}`}>{tab.count}</span>
-              ) : null}
+              <Count value={tab.count} active={selected} />
             </button>
           );
         })}

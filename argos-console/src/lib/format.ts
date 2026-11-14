@@ -120,13 +120,13 @@ export const REPORT_CATEGORIES: Record<string, string> = {
   other: "Other",
 };
 
-/** Ends of punishments: "permanent", "until reviewed", or a date. */
+/** Ends of punishments: "permanent", "when its case is decided", or a date. */
 export function formatEnd(type: PunishmentType, endsAt: string | null): string {
   if (type === "KICK" || type === "WARN") {
     return "one-off";
   }
   if (endsAt === null) {
-    return type === "SECURITY_BAN" ? "until reviewed" : "permanent";
+    return type === "SECURITY_BAN" ? "when its case is decided" : "permanent";
   }
   return formatDateTime(endsAt);
 }

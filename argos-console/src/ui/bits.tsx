@@ -1,8 +1,17 @@
 import { TriangleAlert } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { isApiError } from "../api/client";
 import type { CaseStatus, PunishmentType, Resolution } from "../api/types";
 import { formatDateTime, formatRelative, PUNISHMENT_NAMES, RESOLUTION_NAMES, STATUS_NAMES } from "../lib/format";
+import { Chip, type Tone } from "./Chip";
+
+/*
+ * The small parts pages are built from. A page is made of sections; a section has a heading, maybe a count, a
+ * sentence on what it shows and actions on the right. Inside, like things (reports, notes, punishments) are items
+ * of an ItemList: the main line, the text, a Meta line with who, when and where, and ItemActions. Recorded data
+ * sits in a Well, a state worth knowing about in a Notice. Text has three sizes: body, meta (who, when, small
+ * actions) and chips.
+ */
 
 /** A point in time, relative, with the exact date on hover and for screen readers. */
 export function When({ at }: { at: string }) {
@@ -13,21 +22,17 @@ export function When({ at }: { at: string }) {
   );
 }
 
-const PUNISHMENT_STYLES: Record<PunishmentType, string> = {
-  WARN: "bg-p3-soft text-p3",
-  KICK: "bg-surface-2 text-ink-2",
-  MUTE: "bg-p2-soft text-p2",
-  BAN: "bg-p1-soft text-p1",
-  IP_BAN: "bg-p1-soft text-p1",
-  SECURITY_BAN: "bg-bronze-soft text-bronze",
+const PUNISHMENT_TONES: Record<PunishmentType, Tone> = {
+  WARN: "p3",
+  KICK: "neutral",
+  MUTE: "p2",
+  BAN: "p1",
+  IP_BAN: "p1",
+  SECURITY_BAN: "bronze",
 };
 
 export function PunishmentTag({ type }: { type: PunishmentType }) {
-  return (
-    <span className={`inline-flex whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-semibold ${PUNISHMENT_STYLES[type]}`}>
-      {PUNISHMENT_NAMES[type]}
-    </span>
-  );
+  return <Chip tone={PUNISHMENT_TONES[type]}>{PUNISHMENT_NAMES[type]}</Chip>;
 }
 
 export function StatusTag({ status, resolution }: { status: CaseStatus; resolution?: Resolution | null }) {
@@ -42,10 +47,7 @@ export function StatusTag({ status, resolution }: { status: CaseStatus; resoluti
 /** Marks flags of an own check that is still in silent mode. */
 export function SilentTag() {
   return (
-    <span title="This check is still in silent mode; its flags count for nothing yet"
-      className="inline-flex whitespace-nowrap rounded bg-surface-2 px-1.5 py-0.5 text-xs font-semibold text-ink-2">
-      silent
-    </span>
+    <Chip title="This check is still on trial (silent mode): its flags are shown, but do not count yet.">silent</Chip>
   );
 }
 
@@ -58,14 +60,34 @@ export function OnlineDot({ online }: { online: boolean }) {
   ) : null;
 }
 
+const NOTICE_TONES = {
+  neutral: "border-line bg-surface-2",
+  hold: "border-p3/40 bg-p3-soft",
+  danger: "border-danger/40 bg-danger-soft",
+} as const;
+
+/** A state worth knowing about before going on: a case on hold, a verdict that can still change. */
+export function Notice({ tone = "neutral", icon, role, children }: {
+  tone?: keyof typeof NOTICE_TONES;
+  icon?: ReactNode;
+  role?: "alert" | "status";
+  children: ReactNode;
+}) {
+  return (
+    <div role={role} className={`flex items-start gap-2 rounded-md border px-3 py-2.5 text-ink ${NOTICE_TONES[tone]}`}>
+      {icon ? <span className="mt-0.5 shrink-0 [&>svg]:size-4">{icon}</span> : null}
+      <div className="flex min-w-0 flex-1 flex-col items-start gap-2">{children}</div>
+    </div>
+  );
+}
+
 /** A failed request, said plainly, with what to do. */
 export function ErrorNote({ error, children }: { error?: unknown; children?: ReactNode }) {
   const message = children ?? (isApiError(error) ? error.message : "Something went wrong while loading this.");
   return (
-    <div role="alert" className="flex items-start gap-2 rounded-md border border-danger/40 bg-danger-soft px-3 py-2.5 text-ink">
-      <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-danger" />
+    <Notice tone="danger" role="alert" icon={<TriangleAlert aria-hidden className="text-danger" />}>
       <p>{message}</p>
-    </div>
+    </Notice>
   );
 }
 
@@ -76,6 +98,11 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
       {children ? <p className="text-ink-2">{children}</p> : null}
     </div>
   );
+}
+
+/** A section with nothing in it yet, in one plain line. */
+export function EmptyLine({ children }: { children: ReactNode }) {
+  return <p className="text-ink-2">{children}</p>;
 }
 
 export function Loading({ label = "Loading…" }: { label?: string }) {
@@ -89,18 +116,35 @@ export function Loading({ label = "Loading…" }: { label?: string }) {
   );
 }
 
-/** A heading for a part of a page, with optional actions on the right. */
-export function Section({ title, actions, children, id }: {
+/** How many there are, next to a heading or tab. Nothing for 0 or null. */
+export function Count({ value, active = false }: { value: number | null | undefined; active?: boolean }) {
+  return value ? (
+    <span className={`rounded-full px-1.5 text-xs font-semibold ${active ? "bg-teal-soft text-teal" : "bg-surface-2 text-ink-2"}`}>
+      {value}
+    </span>
+  ) : null;
+}
+
+/** A heading for a part of a page, with an optional count, a sentence on what it shows, and actions on the right. */
+export function Section({ title, count, description, actions, children, id }: {
   title: ReactNode;
+  count?: number | null;
+  description?: ReactNode;
   actions?: ReactNode;
   children: ReactNode;
   id?: string;
 }) {
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id={id}>{title}</h2>
-        {actions}
+    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-3">
+      <div className="flex flex-col gap-1">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <div className="flex items-center gap-2">
+            <h2 id={id}>{title}</h2>
+            <Count value={count} />
+          </div>
+          {actions}
+        </div>
+        {description ? <p className="text-ink-2">{description}</p> : null}
       </div>
       {children}
     </section>
@@ -110,7 +154,7 @@ export function Section({ title, actions, children, id }: {
 /** Label and value pairs, e.g. facts about a player. */
 export function Facts({ items }: { items: [ReactNode, ReactNode][] }) {
   return (
-    <dl className="grid grid-cols-[max-content_1fr] gap-x-5 gap-y-1.5">
+    <dl className="m-0 grid grid-cols-[max-content_1fr] gap-x-5 gap-y-1.5">
       {items.map(([label, value], index) => (
         <div key={index} className="contents">
           <dt className="text-ink-3">{label}</dt>
@@ -118,5 +162,45 @@ export function Facts({ items }: { items: [ReactNode, ReactNode][] }) {
         </div>
       ))}
     </dl>
+  );
+}
+
+/** Like things one below the other, a line between them: reports, notes, punishments. */
+export function ItemList({ label, children }: { label?: string; children: ReactNode }) {
+  return <ul aria-label={label} className="m-0 flex list-none flex-col divide-y divide-line p-0">{children}</ul>;
+}
+
+/** One entry of an ItemList. Muted for things that no longer apply, like a revoked punishment. */
+export function Item({ muted = false, children }: { muted?: boolean; children: ReactNode }) {
+  return (
+    <li className={`flex min-w-0 flex-col gap-1 py-3 first:pt-0 last:pb-0 ${muted ? "opacity-70" : ""}`}>{children}</li>
+  );
+}
+
+/** Who, when and where: the small line under an item or a control. */
+export function Meta({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return <p className={`text-[0.8125rem] text-ink-3 ${className}`}>{children}</p>;
+}
+
+/** The look of a small text action; also for links, e.g. to the player file. */
+export const TEXT_ACTION = "link inline-flex items-center gap-1 text-[0.8125rem] font-medium";
+
+/** A small action in text form, for things done to one item rather than the whole page. */
+export function TextButton({ className = "", children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
+  return <button type="button" className={`${TEXT_ACTION} ${className}`} {...rest}>{children}</button>;
+}
+
+/** The row of text actions under an item. */
+export function ItemActions({ children }: { children: ReactNode }) {
+  return <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-0.5">{children}</div>;
+}
+
+/** Recorded data, set apart from the text around it: what the server logged, what a verdict will issue. */
+export function Well({ title, children }: { title?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-2 rounded-md bg-surface-2 p-3">
+      {title ? <p className="text-[0.8125rem] font-medium text-ink-2">{title}</p> : null}
+      {children}
+    </div>
   );
 }

@@ -6,6 +6,8 @@ import dev.argos.core.CoreProperties;
 import dev.argos.core.connections.Connection;
 import dev.argos.core.connections.ConnectionRegistry;
 import dev.argos.core.console.auth.ConsoleAuth.ConsoleUser;
+import dev.argos.core.ip.GeoIp;
+import dev.argos.core.ip.GeoIpUpdater;
 import dev.argos.core.panoptes.PanoptesStore;
 import dev.argos.core.servers.ServerRegistry;
 import dev.argos.core.staff.Permission;
@@ -37,6 +39,8 @@ import org.springframework.web.bind.annotation.RestController;
 class StatusController {
 
     private static final Instant STARTED = Instant.ofEpochMilli(ManagementFactory.getRuntimeMXBean().getStartTime());
+    /** GeoLite2's licence asks to replace a database within 30 days of a newer one. */
+    private static final Duration STALE_GEOIP = Duration.ofDays(30);
 
     private final JdbcClient jdbc;
     private final DataSource dataSource;
@@ -45,13 +49,16 @@ class StatusController {
     private final EventStats stats;
     private final RecentProblems problems;
     private final PanoptesStore panoptes;
+    private final GeoIp geoIp;
+    private final GeoIpUpdater geoIpUpdater;
     private final CoreProperties properties;
     private final Access access;
     private final String version;
 
     StatusController(JdbcClient jdbc, DataSource dataSource, ServerRegistry servers, ConnectionRegistry connections,
-            EventStats stats, RecentProblems problems, PanoptesStore panoptes, CoreProperties properties,
-            Access access, ObjectProvider<BuildProperties> build) {
+            EventStats stats, RecentProblems problems, PanoptesStore panoptes, GeoIp geoIp,
+            GeoIpUpdater geoIpUpdater, CoreProperties properties, Access access,
+            ObjectProvider<BuildProperties> build) {
         this.jdbc = jdbc;
         this.dataSource = dataSource;
         this.servers = servers;
@@ -59,6 +66,8 @@ class StatusController {
         this.stats = stats;
         this.problems = problems;
         this.panoptes = panoptes;
+        this.geoIp = geoIp;
+        this.geoIpUpdater = geoIpUpdater;
         this.properties = properties;
         this.access = access;
         this.version = build.stream().map(BuildProperties::getVersion).findFirst().orElse("dev");
@@ -69,7 +78,14 @@ class StatusController {
      * @param memoryUsed bytes of the Java heap in use, of {@code memoryMax}
      */
     record Core(String version, Instant startedAt, String java, long memoryUsed, long memoryMax, Double cpuLoad,
-            int processors, int threads, boolean appeals, String publicUrl) {
+            int processors, int threads, boolean appeals, String publicUrl, GeoIpStatus geoIp) {
+    }
+
+    /**
+     * @param downloads whether the Core downloads the databases itself
+     * @param error why the last download failed, {@code null} if it did not
+     */
+    record GeoIpStatus(boolean downloads, List<GeoIp.Database> databases, String error) {
     }
 
     /** @param pool connections of the pool; {@code null} when the pool does not tell */
@@ -116,7 +132,9 @@ class StatusController {
                 .toList();
         int[] total = new int[EventStats.MINUTES];
         list.forEach(server -> Arrays.setAll(total, minute -> total[minute] + server.eventsPerMinute()[minute]));
-        return new Status(now, core(), database, list, total, notices(database, list), problems.recent());
+        Core core = core();
+        return new Status(now, core, database, list, total, notices(database, list, core.geoIp(), now),
+                problems.recent());
     }
 
     private Core core() {
@@ -128,7 +146,8 @@ class StatusController {
         }
         return new Core(version, STARTED, Runtime.version().toString(), runtime.totalMemory() - runtime.freeMemory(),
                 runtime.maxMemory(), load, runtime.availableProcessors(), Thread.activeCount(),
-                properties.appeals().enabled(), properties.console().publicUrl().toString());
+                properties.appeals().enabled(), properties.console().publicUrl().toString(),
+                new GeoIpStatus(geoIpUpdater.downloads(), geoIp.databases(), geoIpUpdater.error()));
     }
 
     private Database database() {
@@ -163,7 +182,7 @@ class StatusController {
         return null;
     }
 
-    private List<Notice> notices(Database database, List<Server> list) {
+    private List<Notice> notices(Database database, List<Server> list, GeoIpStatus geoIp, Instant now) {
         List<Notice> notices = new ArrayList<>();
         if (!database.reachable()) {
             notices.add(new Notice("error", "The database does not answer. Check that PostgreSQL runs and the Core's "
@@ -190,6 +209,16 @@ class StatusController {
         if (broken > 0) {
             notices.add(new Notice("warning", broken + (broken == 1 ? " word list" : " word lists")
                     + " could not be loaded; see Panoptes."));
+        }
+        if (geoIp.error() != null) {
+            notices.add(new Notice("warning", "GeoIP databases could not be downloaded: " + geoIp.error()));
+        }
+        for (GeoIp.Database old : geoIp.databases()) {
+            if (old.builtAt().isBefore(now.minus(STALE_GEOIP))) {
+                notices.add(new Notice("warning", "The GeoIP database " + old.type() + " is more than "
+                        + STALE_GEOIP.toDays() + " days old; MaxMind's licence asks for the current one. Set "
+                        + "ARGOS_MAXMIND_ACCOUNT_ID and ARGOS_MAXMIND_LICENSE_KEY, or replace the file."));
+            }
         }
         return notices;
     }

@@ -275,6 +275,12 @@ function Addresses({ playerId }: { playerId: string }) {
           ))}
         </ul>
       )}
+      {addresses?.some((address) => address.country || address.provider) ? (
+        <p className="text-[0.8125rem] text-ink-3">
+          Country and provider from GeoLite2 data created by MaxMind, available
+          from <a className="link" href="https://www.maxmind.com" target="_blank" rel="noreferrer">maxmind.com</a>.
+        </p>
+      ) : null}
     </div>
   );
 }

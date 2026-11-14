@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { CircleAlert, CircleCheck, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { get } from "../../api/client";
-import { formatDateTime } from "../../lib/format";
+import { formatDate, formatDateTime } from "../../lib/format";
 import { useSession } from "../../session/session";
 import { ErrorNote, Facts, Loading, Section, When } from "../../ui/bits";
 
@@ -19,6 +19,11 @@ interface Status {
     threads: number;
     appeals: boolean;
     publicUrl: string;
+    geoIp: {
+      downloads: boolean;
+      databases: { type: string; builtAt: string }[];
+      error: string | null;
+    };
   };
   database: {
     reachable: boolean;
@@ -56,6 +61,15 @@ function since(at: string): string {
   }
   const hours = Math.floor(minutes / 60);
   return hours < 48 ? `${hours} h ${minutes % 60} min` : `${Math.floor(hours / 24)} days`;
+}
+
+/** "GeoLite2-ASN of 11 Nov 2026, GeoLite2-Country of 11 Nov 2026, updated by the Core" */
+function geoIp(status: Status["core"]["geoIp"]): string {
+  if (status.databases.length === 0) {
+    return status.downloads ? "waiting for the first download" : "not set up";
+  }
+  return status.databases.map((database) => `${database.type} of ${formatDate(database.builtAt)}`).join(", ")
+    + (status.downloads ? ", updated by the Core" : "");
 }
 
 /** Whether the Core, its database and the servers are well, how busy they are, and what went wrong lately. */
@@ -191,6 +205,7 @@ function Overview({ data, connected }: { data: Status; connected: number }) {
               : `${Math.round(data.core.cpuLoad * 100)} % of ${data.core.processors} cores`],
             ["Java", data.core.java],
             ["Appeals", data.core.appeals ? "on" : "off"],
+            ["GeoIP", geoIp(data.core.geoIp)],
           ]} />
         </div>
         <div className="flex flex-col gap-2">

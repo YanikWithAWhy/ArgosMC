@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import { post } from "../../api/client";
 import type { PunishmentRow } from "../../api/types";
 import { formatEnd } from "../../lib/format";
-import { ErrorNote, PunishmentTag, When } from "../../ui/bits";
+import { ErrorNote, Item, ItemActions, ItemList, Meta, PunishmentTag, TextButton, When } from "../../ui/bits";
 import { Button } from "../../ui/Button";
 import { Dialog, DialogActions } from "../../ui/Dialog";
 import { Field, TextArea } from "../../ui/Field";
@@ -13,46 +13,58 @@ const SOURCES: Record<PunishmentRow["source"], string> = {
   CONSOLE: "in the Console",
   INGAME: "in game",
   EMERGENCY: "in game, emergency mode",
-  PANOPTES: "by a chat rule",
+  PANOPTES: "after a chat rule was broken",
 };
 
-/** Punishments with their reasons, who issued them and how; each can be revoked by whoever may. */
-export function PunishmentList({ punishments, showPlayer = false }: { punishments: PunishmentRow[]; showPlayer?: boolean }) {
+/**
+ * Punishments with their reasons, who issued them and how; each can be revoked by whoever may. Inside a case, the
+ * link back to that same case is left out.
+ */
+export function PunishmentList({ punishments, showPlayer = false, caseId }: {
+  punishments: PunishmentRow[];
+  showPlayer?: boolean;
+  /** The case these are shown in */
+  caseId?: number;
+}) {
   const [revoking, setRevoking] = useState<PunishmentRow | null>(null);
   return (
     <>
-      <ul className="m-0 flex list-none flex-col gap-3 p-0">
+      <ItemList>
         {punishments.map((punishment) => (
-          <li key={punishment.id} className={`flex flex-col gap-1 ${punishment.revokedAt ? "opacity-70" : ""}`}>
+          <Item key={punishment.id} muted={Boolean(punishment.revokedAt)}>
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <PunishmentTag type={punishment.type} />
               {showPlayer ? (
                 <Link to={`/players/${punishment.player.id}`} className="font-semibold">{punishment.player.name}</Link>
               ) : null}
-              <span className="font-medium">{punishment.reasons.join(", ") || "No catalogue reason"}</span>
+              <span className="font-medium">{punishment.reasons.join(", ") || "No reason from the list"}</span>
               <span className="text-[0.8125rem] text-ink-3">#{punishment.id}</span>
             </div>
-            <p className="text-[0.875rem] text-ink-2">
+            <p className="text-ink-2">
               {punishment.revokedAt ? (
                 <>Revoked by {punishment.revokedBy?.name ?? "someone"}, <When at={punishment.revokedAt} />: {punishment.revokeReason}</>
               ) : (
                 <>Ends: {formatEnd(punishment.type, punishment.endsAt)}</>
               )}
             </p>
-            <p className="text-[0.8125rem] text-ink-3">
-              {punishment.issuedBy ? `${punishment.issuedBy.name}${punishment.issuerRole ? ` (${punishment.issuerRole})` : ""}` : punishment.source === "PANOPTES" ? "Panoptes" : "Argos"},{" "}
-              {SOURCES[punishment.source] ?? punishment.source}, <When at={punishment.startsAt} />
-              {punishment.caseId ? <>, <Link to={`/cases/${punishment.caseId}`} className="link">case #{punishment.caseId}</Link></> : null}
-            </p>
-            <p className="whitespace-pre-line break-words text-[0.875rem]">{punishment.justification}</p>
-            {punishment.mayRevoke ? (
-              <div>
-                <Button size="sm" variant="quiet" onClick={() => setRevoking(punishment)}>Revoke</Button>
-              </div>
+            {punishment.justification ? (
+              <p className="whitespace-pre-line break-words">{punishment.justification}</p>
             ) : null}
-          </li>
+            <Meta>
+              {punishment.issuedBy ? `${punishment.issuedBy.name}${punishment.issuerRole ? ` (${punishment.issuerRole})` : ""}` : punishment.source === "PANOPTES" ? "Panoptes (chat filter)" : "Argos"},{" "}
+              {SOURCES[punishment.source] ?? punishment.source}, <When at={punishment.startsAt} />
+              {punishment.caseId && punishment.caseId !== caseId ? (
+                <>, <Link to={`/cases/${punishment.caseId}`} className="link">case #{punishment.caseId}</Link></>
+              ) : null}
+            </Meta>
+            {punishment.mayRevoke ? (
+              <ItemActions>
+                <TextButton onClick={() => setRevoking(punishment)}>Revoke</TextButton>
+              </ItemActions>
+            ) : null}
+          </Item>
         ))}
-      </ul>
+      </ItemList>
       <RevokeDialog punishment={revoking} onClose={() => setRevoking(null)} />
     </>
   );

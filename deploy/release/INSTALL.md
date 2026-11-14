@@ -64,6 +64,14 @@ Set `ARGOS_APPEALS=true` in `.env` and run `docker compose up -d` again. Banned 
 `https://your-domain/appeal` with their name and the ban ID from the ban screen, and muted players with `/appeal`
 in game. The ban screen points to the appeal page by itself, unless the proxy's config names another place.
 
+## GeoIP
+
+For country, provider and VPN use of your players' connections, create a free account on
+[maxmind.com](https://www.maxmind.com/en/geolite2/signup) and a license key there. Put the account ID and the key into
+`.env` as `ARGOS_MAXMIND_ACCOUNT_ID` and `ARGOS_MAXMIND_LICENSE_KEY` and run `docker compose up -d` again. The Core
+downloads the databases and keeps them current; Manage, Status in the Console shows their date. Addresses are looked
+up on your server, never sent to MaxMind.
+
 ## Updating
 
 Replace `core/argos-core.jar` and the plugin jars with those of the new release, then:

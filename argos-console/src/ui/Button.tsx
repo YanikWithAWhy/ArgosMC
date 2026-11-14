@@ -18,16 +18,21 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   icon?: ReactNode;
 }
 
+/** The look of a button, for links that should look like one, e.g. Previous and Next above a case. */
+export function buttonClass(variant: Variant = "secondary", size: "md" | "sm" = "md"): string {
+  const sizing = size === "sm" ? "min-h-8 px-2.5 text-[0.8125rem] gap-1.5" : "min-h-10 px-3.5 gap-2";
+  return `inline-flex items-center justify-center rounded-md border font-medium no-underline transition-colors
+    duration-150 disabled:opacity-55 ${sizing} ${VARIANTS[variant]}`;
+}
+
 export function Button({ variant = "secondary", size = "md", pending = false, icon, className = "", children,
   disabled, type = "button", ...rest }: ButtonProps) {
-  const sizing = size === "sm" ? "min-h-8 px-2.5 text-[0.8125rem] gap-1.5" : "min-h-10 px-3.5 gap-2";
   return (
     <button
       type={type}
       disabled={disabled || pending}
       aria-busy={pending || undefined}
-      className={`inline-flex items-center justify-center rounded-md border font-medium transition-colors
-        duration-150 disabled:opacity-55 ${sizing} ${VARIANTS[variant]} ${className}`}
+      className={`${buttonClass(variant, size)} ${className}`}
       {...rest}
     >
       {pending ? <LoaderCircle aria-hidden className="size-4 animate-spin" /> : icon}
