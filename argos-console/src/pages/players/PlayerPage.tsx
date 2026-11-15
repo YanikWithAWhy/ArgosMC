@@ -208,7 +208,7 @@ function SecurityBanDialog({ profile, open, onClose }: { profile: PlayerProfile;
   }
   return (
     <Dialog open={open} onClose={onClose} title={`Lock ${profile.name}’s account?`}
-      description="A security ban is not a punishment. It keeps the account out until its case is decided; the case moves up in the queue every hour.">
+      description="A security ban is not a punishment. It keeps the account out until its case is decided. The case moves up in the queue every hour.">
       <form onSubmit={submit} className="flex flex-col gap-4">
         <Field label="Why does the account need to be locked now?">
           <TextArea value={justification} onChange={(event) => setJustification(event.target.value)} required autoFocus />

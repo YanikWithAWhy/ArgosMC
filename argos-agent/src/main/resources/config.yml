@@ -42,6 +42,14 @@ record:
   teleports: true
   # Dropped items, folded over a few seconds.
   item-drops: true
+  # The last minute of each player (movement, hits, chat), kept in memory only and sent to the Core when the player
+  # is flagged or reported, as evidence for the case. Staff watch it again in game, in a world of its own, with the
+  # players who were near (their movements and public chat) and the terrain along the way. Nothing is sent for
+  # players nobody flags or reports.
+  blackbox: true
+  # Also the mobs, projectiles, vehicles and items near players, so the replay shows them. Costs some memory on
+  # busy servers.
+  blackbox-entities: true
 
 # Commands never sent to the Core, because they contain passwords.
 hidden-commands: [login, l, log, register, reg, changepassword, changepw, cp, unregister, 2fa, totp, console]

@@ -88,7 +88,7 @@ function MomentView({ moment }: { moment: Moment }) {
           <div className="flex flex-col gap-1.5">
             <h3>On {data!.server} at that moment</h3>
             {data!.present.length === 0 ? (
-              <p className="text-ink-2">Argos knows of nobody else there.</p>
+              <p className="text-ink-2">Nobody else was there, as far as Argos knows.</p>
             ) : (
               <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
                 {data!.present.map((player) => (

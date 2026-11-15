@@ -11,6 +11,23 @@ import { ME_KEY } from "./session/session";
 applyAppearance(storedAppearance());
 watchSystemTheme();
 
+// After an update of the Core, a Console that stayed open asks for parts of the old build, which are gone: load the
+// new one. Only once in half a minute, so a part that is missing for another reason shows its error instead of
+// reloading forever; without session storage there is no such guard, so no reload either.
+const RELOADED_AT = "argos.reloadedForUpdate";
+window.addEventListener("vite:preloadError", (event) => {
+  try {
+    if (Date.now() - Number(sessionStorage.getItem(RELOADED_AT) ?? 0) < 30_000) {
+      return;
+    }
+    sessionStorage.setItem(RELOADED_AT, String(Date.now()));
+  } catch {
+    return;
+  }
+  event.preventDefault();
+  window.location.reload();
+});
+
 // A 401 anywhere means the login ended; forgetting who is logged in shows the login page.
 function onError(error: unknown) {
   if (isApiError(error) && error.status === 401) {

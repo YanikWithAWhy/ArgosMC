@@ -56,8 +56,8 @@ export function RoleSettings({ roles }: { roles: Roles }) {
           <p className="text-ink-2">
             {nodes ? (
               <>Give staff the node of their role with your permission plugin on the proxy, e.g.{" "}
-                <code>{roles.nodePrefix}moderator</code>. The highest role counts. Lower roles take effect at once,
-                higher ones wait for a Manager under Staff. Manager is given out here only.</>
+                <code>{roles.nodePrefix}moderator</code>. The highest role counts. Lower roles apply right away. Higher
+                  ones wait for a Manager to confirm them under Staff. Manager can only be given out here.</>
             ) : (
               <>Roles are given out under Staff. Permission nodes are not checked.</>
             )}
@@ -124,13 +124,13 @@ function SwitchDialog({ to, roles, onClose, change }: {
               <ul className="m-0 flex flex-col gap-1.5 pl-5">
                 <li>
                   <strong>{count(preview.data.onlineStaff, "staff member")} online</strong> are checked now. A lower
-                  role or none takes effect at once; a higher one waits for your confirmation under Staff.
+                    role, or none, applies right away. A higher one waits for your confirmation under Staff.
                 </li>
                 <li>
                   <strong>{count(preview.data.offlineStaff, "staff member")} not online</strong> lose Console access
                   at once, until they join the network again and their role is checked.
                 </li>
-                <li>Managers keep their role; Manager is given out in the Console only.</li>
+                <li>Managers keep their role. Manager can only be given out in the Console.</li>
               </ul>
               <p className="text-ink-2">
                 Make sure the nodes are in your permission plugin first, or staff lose their roles.

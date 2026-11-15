@@ -8,6 +8,11 @@ spring:
     username: ${ARGOS_DB_USER:argos}
     # No default: the Core does not start without a password, see DatabasePasswordCheck.
     password: ${ARGOS_DB_PASSWORD:}
+  servlet:
+    multipart:
+      # Screenshots at a case; see ImageSanitizer for what becomes of them.
+      max-file-size: 10MB
+      max-request-size: 11MB
 
 server:
   port: ${ARGOS_PORT:8080}
@@ -16,8 +21,31 @@ server:
   # proxy sits; for a proxy elsewhere, set SERVER_TOMCAT_REMOTEIP_INTERNAL_PROXIES to a pattern of its address.
   forward-headers-strategy: native
 
+# Health checks and Prometheus metrics, on a port of their own that only this machine reaches by default. Give
+# Prometheus access through your internal network (ARGOS_MANAGEMENT_ADDRESS=0.0.0.0 inside Docker), never the
+# internet: the metrics say how busy the network is. Listening beyond this machine needs ARGOS_MANAGEMENT_TOKEN,
+# see ManagementPortCheck.
+management:
+  server:
+    port: ${ARGOS_MANAGEMENT_PORT:8081}
+    address: ${ARGOS_MANAGEMENT_ADDRESS:127.0.0.1}
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-components: always
+  metrics:
+    tags:
+      application: argos-core
+
 argos:
   core:
+    # Bearer token for the metrics on the management port; health checks stay open. At least 32 characters.
+    management-token: ${ARGOS_MANAGEMENT_TOKEN:}
     # Servers whose token is set here instead of being created with --add-server. Development only.
     bootstrap-servers: []
     appeals:

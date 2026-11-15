@@ -5,6 +5,7 @@ import dev.argos.protocol.Ack;
 import dev.argos.protocol.CloseCodes;
 import dev.argos.protocol.Event;
 import dev.argos.protocol.EventBatch;
+import dev.argos.protocol.EventTypes;
 import dev.argos.protocol.Hello;
 import dev.argos.protocol.Message;
 import dev.argos.protocol.MessageCodec;
@@ -373,19 +374,36 @@ public final class CoreClient implements AutoCloseable {
         }
         while (inFlight.size() < MAX_IN_FLIGHT_BATCHES && !pending.isEmpty()) {
             List<Event> events = new ArrayList<>(Math.min(MAX_BATCH_SIZE, Math.max(pendingCount.get(), 1)));
+            Event large = null;
             Event event;
             while (events.size() < MAX_BATCH_SIZE && (event = pending.poll()) != null) {
                 pendingCount.decrementAndGet();
+                // A blackbox recording may be megabytes: it travels in a batch of its own.
+                if (EventTypes.BLACKBOX.equals(event.type())) {
+                    if (events.isEmpty()) {
+                        events.add(event);
+                    } else {
+                        large = event;
+                    }
+                    break;
+                }
                 events.add(event);
             }
             if (events.isEmpty()) {
                 return;
             }
-            EventBatch batch = new EventBatch(nextSequence++, events);
-            inFlight.put(batch.sequence(), batch);
-            sentAt.put(batch.sequence(), System.nanoTime());
-            transmit(batch);
+            sendBatch(events);
+            if (large != null) {
+                sendBatch(List.of(large));
+            }
         }
+    }
+
+    private void sendBatch(List<Event> events) {
+        EventBatch batch = new EventBatch(nextSequence++, events);
+        inFlight.put(batch.sequence(), batch);
+        sentAt.put(batch.sequence(), System.nanoTime());
+        transmit(batch);
     }
 
     /** Keeps undelivered events for the next start. Addresses are never written to disk; their hashes are. */

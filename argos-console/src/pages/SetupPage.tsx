@@ -207,8 +207,8 @@ function SetupForm({ token, setup }: { token: string; setup: SetupStart }) {
             <>
               <h2 ref={heading} tabIndex={-1} className="outline-none">Bootstrap code</h2>
               <p className="text-ink-2">
-                Only for the first Manager of this network: the code from the Core’s log activates your account at once.
-                Everyone else leaves this empty and waits for a Manager to approve the account.
+                Only for the first Manager of this network. The code from the Core’s log activates your account right
+                away. Everyone else leaves this empty and waits for a Manager to approve the account.
               </p>
               <Field label="Bootstrap code (optional)">
                 <Input name="bootstrap" value={bootstrap} onChange={(event) => setBootstrap(event.target.value)}
@@ -324,8 +324,8 @@ function Finished({ done }: { done: SetupDone }) {
         <p className="text-ink-2">The bootstrap code activated your account. You can log in now.</p>
       ) : (
         <p className="text-ink-2">
-          Your account is set up and waits for a Manager to approve it in the Console. Until then you cannot log in,
-          and you will not be told separately, so check back later.
+          Your account is set up and waiting for a Manager to approve it. You cannot log in until then, and you will not
+          get a message, so check back later.
         </p>
       )}
       <BackupCodeList codes={done.backupCodes} />

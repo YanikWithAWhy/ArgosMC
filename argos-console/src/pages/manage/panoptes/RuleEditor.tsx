@@ -33,7 +33,7 @@ export default function RuleEditorPage() {
   }
   const rule = id === "new" ? null : overview.data.rules.find((entry) => String(entry.id) === id);
   if (rule === undefined) {
-    return <p className="text-ink-2">This rule does not exist (anymore). <Link className="link" to="/manage/panoptes">Back to Panoptes</Link></p>;
+    return <p className="text-ink-2">This rule does not exist. <Link className="link" to="/manage/panoptes">Back to Panoptes</Link></p>;
   }
   if (!overview.data.mayManage) {
     return <p className="text-ink-2">Your role may not change Panoptes’ rules.</p>;
@@ -160,10 +160,10 @@ function RuleForm({ rule, mayCommand }: { rule: PanoptesRule | null; mayCommand:
           hint={testMode ? "Only records what the rule would do. Check what it caught, then switch to production."
             : "The rule acts on players."} />
         <Toggle label="Rule active" on={enabled} onChange={setEnabled}
-          hint={enabled ? "The game servers run the rule." : "The rule is kept, but does not run."} />
+          hint={enabled ? "The game servers run the rule." : "The rule is saved but does not run."} />
       </div>
 
-      {locked ? <p className="text-[0.875rem] text-danger">This rule runs commands, which your role may not set up.</p> : null}
+      {locked ? <p className="text-[0.875rem] text-danger">This rule runs commands, and your role cannot set those up.</p> : null}
       {save.isError ? <ErrorNote error={save.error} /> : null}
       {remove.isError ? <ErrorNote error={remove.error} /> : null}
       <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
@@ -366,7 +366,7 @@ function ConditionGroup({ condition, onChange, onRemove, context, root = false }
 function NotToggle({ not, onChange }: { not?: boolean; onChange: (not: boolean) => void }) {
   return (
     <button type="button" aria-pressed={Boolean(not)} onClick={() => onChange(!not)}
-      title={not ? "Holds when this does not" : "Turn around: holds when this does not"}
+      title={not ? "Holds when this does not" : "Invert: true when this is not"}
       className={`rounded px-1.5 py-0.5 text-xs font-semibold ${not ? "bg-danger text-white" : "border border-line-strong text-ink-3 hover:text-ink"}`}>
       not
     </button>

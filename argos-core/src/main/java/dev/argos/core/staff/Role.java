@@ -9,11 +9,17 @@ import java.util.Set;
  * (Manager) has every permission and ranks above all others.
  *
  * @param rank higher is more senior
+ * @param secondApproval whether permanent bans by this role wait for a second person; never for the owner role
  */
-public record Role(long id, String name, int rank, Set<Permission> permissions, boolean owner) {
+public record Role(long id, String name, int rank, Set<Permission> permissions, boolean owner, boolean secondApproval) {
 
     public Role {
         permissions = permissions.isEmpty() ? Set.of() : Set.copyOf(EnumSet.copyOf(permissions));
+        secondApproval = secondApproval && !owner;
+    }
+
+    public Role(long id, String name, int rank, Set<Permission> permissions, boolean owner) {
+        this(id, name, rank, permissions, owner, false);
     }
 
     public boolean has(Permission permission) {

@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp, Copy, Crown, Pencil, Plus, Trash2, TriangleAlert } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { Fragment, useState, type FormEvent } from "react";
 import { del, post, put } from "../../api/client";
 import type { Permission, PermissionView, Roles, RoleView } from "../../api/types";
 import { useSession } from "../../session/session";
@@ -79,7 +79,7 @@ export default function RolesPage() {
           <h2 className="text-[1.25rem]">Roles</h2>
           <p className="text-ink-2">
             Most senior first. A role can revoke punishments of the roles below it, punish staff below it and hand cases
-            to its own rank or below. Permissions count in the Console and in game; servers pick up changes within a
+            to its own rank or below. Permissions apply in the Console and in game. Servers pick up changes within a
             minute.
           </p>
         </div>
@@ -214,6 +214,7 @@ function RoleDialog({ role, roles, onClose }: { role: RoleView | "new" | null; r
   // Empty for a new role: the Core takes the name, e.g. "Senior Mod" becomes senior_mod.
   const [node, setNode] = useState(existing?.node ?? "");
   const [chosen, setChosen] = useState<Set<Permission>>(new Set(existing?.permissions ?? []));
+  const [secondApproval, setSecondApproval] = useState(existing?.secondApproval ?? false);
   const nodesActive = roles.source === "NODES";
   const suggested = name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
   const nodeError = node === roles.probe ? `${roles.nodePrefix}${roles.probe} is reserved for recognising wildcards`
@@ -236,7 +237,7 @@ function RoleDialog({ role, roles, onClose }: { role: RoleView | "new" | null; r
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    const body = { name, permissions: [...chosen], node };
+    const body = { name, permissions: [...chosen], node, secondApproval: secondApproval && chosen.has("punish.permanent") };
     save.mutate({
       action: (code) => existing ? put<Roles>(`/roles/${existing.id}`, body, code) : post<Roles>("/roles", body, code),
       what: existing ? `Change the role ${existing.name}` : `Create the role ${name.trim()}`,
@@ -247,7 +248,7 @@ function RoleDialog({ role, roles, onClose }: { role: RoleView | "new" | null; r
     <Dialog open={role !== null} onClose={onClose} size="wide"
       title={existing ? `Edit ${existing.name}` : "New role"}
       description={existing ? "Changes apply to everyone with this role."
-        : "New roles start at the bottom; move them up afterwards. Saving needs a code."}>
+        : "New roles start at the bottom. Move them up afterwards. Saving needs a code."}>
       <form onSubmit={submit} className="flex flex-col gap-5">
         <div className="flex flex-wrap items-end gap-3">
           <Field label="Name" className="min-w-48 flex-1">
@@ -295,18 +296,34 @@ function RoleDialog({ role, roles, onClose }: { role: RoleView | "new" | null; r
             <fieldset key={group} className="m-0 flex flex-col gap-1.5 border-0 p-0">
               <legend className="mb-1 text-[0.8125rem] font-semibold uppercase tracking-wide text-ink-3">{group}</legend>
               {roles.permissions.filter((permission) => permission.group === group).map((permission) => (
-                <label key={permission.key} className={`flex items-start gap-2.5 rounded-md px-2 py-1.5
-                  ${permission.assignable ? "cursor-pointer hover:bg-surface-2" : "opacity-60"}`}>
-                  <input type="checkbox" className="mt-1 accent-[var(--teal)]" disabled={!permission.assignable}
-                    checked={chosen.has(permission.key)}
-                    onChange={(event) => toggle(permission.key, event.target.checked)} />
-                  <span className="flex flex-col">
-                    <span>{permission.description}</span>
-                    <span className="font-mono text-xs text-ink-3">
-                      {permission.key}{permission.assignable ? "" : " · only Managers"}
+                <Fragment key={permission.key}>
+                  <label className={`flex items-start gap-2.5 rounded-md px-2 py-1.5
+                    ${permission.assignable ? "cursor-pointer hover:bg-surface-2" : "opacity-60"}`}>
+                    <input type="checkbox" className="mt-1 accent-[var(--teal)]" disabled={!permission.assignable}
+                      checked={chosen.has(permission.key)}
+                      onChange={(event) => toggle(permission.key, event.target.checked)} />
+                    <span className="flex flex-col">
+                      <span>{permission.description}</span>
+                      <span className="font-mono text-xs text-ink-3">
+                        {permission.key}{permission.assignable ? "" : " · only Managers"}
+                      </span>
                     </span>
-                  </span>
-                </label>
+                  </label>
+                  {permission.key === "punish.permanent" ? (
+                    <label className={`ml-6 flex items-start gap-2.5 rounded-md px-2 py-1.5
+                      ${chosen.has(permission.key) ? "cursor-pointer hover:bg-surface-2" : "opacity-60"}`}>
+                      <input type="checkbox" className="mt-1 accent-[var(--teal)]" disabled={!chosen.has(permission.key)}
+                        checked={secondApproval && chosen.has(permission.key)}
+                        onChange={(event) => setSecondApproval(event.target.checked)} />
+                      <span className="flex flex-col">
+                        <span>Only with a second approval</span>
+                        <span className="text-xs text-ink-3">
+                          Someone of at least the same rank has to approve. Not allowed in game.
+                        </span>
+                      </span>
+                    </label>
+                  ) : null}
+                </Fragment>
               ))}
             </fieldset>
           ))}

@@ -3,6 +3,7 @@ package dev.argos.agent;
 import com.google.gson.JsonObject;
 import dev.argos.agent.anticheat.AnticheatEngine;
 import dev.argos.agent.panoptes.RuleEngine;
+import dev.argos.agent.replay.Replays;
 import dev.argos.api.ArgosApi;
 import dev.argos.common.CoreClient;
 import dev.argos.common.Events;
@@ -16,6 +17,8 @@ import dev.argos.protocol.Hello;
 import dev.argos.protocol.ProtocolVersion;
 import dev.argos.protocol.PunishmentType;
 import dev.argos.protocol.ServerRole;
+import dev.argos.protocol.rpc.BlackboxReplay;
+import dev.argos.protocol.rpc.BlackboxReplayStart;
 import dev.argos.protocol.rpc.PanoptesPlayer;
 import dev.argos.protocol.rpc.PanoptesRules;
 import dev.argos.protocol.rpc.PanoptesTrigger;
@@ -48,6 +51,8 @@ public final class ArgosAgentPlugin extends JavaPlugin {
     private RoleNodeChecker roleNodes;
     private FlagCollector flags;
     private DropCollector drops;
+    private Blackbox blackbox;
+    private Replays replays;
     private ConsoleCommand consoleCommand;
     private final ChatHistory chatHistory = new ChatHistory();
     private volatile String serverName = "?";
@@ -127,6 +132,10 @@ public final class ArgosAgentPlugin extends JavaPlugin {
         consoleCommand.bind(client);
         panoptesListener = new PanoptesListener(this, panoptes);
         flags.onFirstFlag((playerId, source, check) -> panoptesListener.flagged(playerId, check));
+        if (config.recording().blackbox()) {
+            blackbox = new Blackbox(this, config.recording().blackboxEntities());
+            flags.onAnyFirstFlag(blackbox::flagged);
+        }
         client.onPush(Topics.PANOPTES_RULES, json -> panoptes.update(Payloads.fromJson(json, PanoptesRules.class)));
         client.onPush(Topics.PANOPTES_PLAYER, json -> {
             PanoptesPlayer player = Payloads.fromJson(json, PanoptesPlayer.class);
@@ -142,6 +151,10 @@ public final class ArgosAgentPlugin extends JavaPlugin {
             PanoptesTrigger trigger = Payloads.fromJson(json, PanoptesTrigger.class);
             sync(() -> panoptesListener.triggered(trigger.player(), trigger.trigger(), trigger.detail()));
         });
+        replays = new Replays(this, messages, packetsLoaded, client::send);
+        client.onPush(Topics.BLACKBOX_REPLAY, json -> replays.prepare(Payloads.fromJson(json, BlackboxReplay.class)));
+        client.onPush(Topics.BLACKBOX_REPLAY_START,
+                json -> replays.start(Payloads.fromJson(json, BlackboxReplayStart.class)));
 
         client.start();
         JsonObject data = new JsonObject();
@@ -154,6 +167,13 @@ public final class ArgosAgentPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(panoptesListener, this);
         getServer().getPluginManager().registerEvents(new GameListener(this, drops), this);
         getServer().getPluginManager().registerEvents(new ReportMenu.Listener(this), this);
+        getServer().getPluginManager().registerEvents(replays, this);
+        replays.start();
+        if (blackbox != null) {
+            getServer().getPluginManager().registerEvents(blackbox, this);
+            getServer().getPluginManager().registerEvents(blackbox.blocks(), this);
+            getServer().getScheduler().runTaskTimer(this, blackbox::tick, Blackbox.TICKS, Blackbox.TICKS);
+        }
         register("report", new ReportCommand(this));
         register("appeal", new AppealCommand(this));
         register(ConsoleCommand.NAME, consoleCommand);
@@ -188,6 +208,13 @@ public final class ArgosAgentPlugin extends JavaPlugin {
         }
         if (drops != null) {
             drops.flushAll();
+        }
+        if (replays != null) {
+            replays.close();
+            replays = null;
+        }
+        if (blackbox != null) {
+            blackbox.close();
         }
         if (roleNodes != null) {
             roleNodes.close();
@@ -250,6 +277,16 @@ public final class ArgosAgentPlugin extends JavaPlugin {
 
     DropCollector drops() {
         return drops;
+    }
+
+    /** {@code null} when the blackbox is switched off in the config. */
+    Blackbox blackbox() {
+        return blackbox;
+    }
+
+    /** Whether PacketEvents runs here: the own checks, skins and replays need it. */
+    boolean packetsLoaded() {
+        return packetsLoaded;
     }
 
     FlagCollector flags() {

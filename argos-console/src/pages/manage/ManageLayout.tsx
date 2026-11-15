@@ -13,6 +13,7 @@ const PAGES: { to: string; label: string; permission?: Permission; hint: string 
   { to: "/manage/roles", label: "Roles", permission: "staff.manage", hint: "What each role may do" },
   { to: "/manage/servers", label: "Servers", permission: "servers.manage", hint: "Connections and tokens" },
   { to: "/manage/status", label: "Status", permission: "status.view", hint: "Servers, load and problems" },
+  { to: "/manage/notifications", label: "Notifications", permission: "notifications.manage", hint: "Discord webhooks" },
 ];
 
 export default function ManageLayout() {

@@ -100,6 +100,11 @@ class AuthController {
         return me(user, stepUpUntil, user.session().expiresAt());
     }
 
+    /** Right after a fresh confirmation, which the user object does not know of yet. */
+    static Views.Me me(ConsoleUser user, ConsoleAuth auth, Instant stepUpUntil) {
+        return me(user, stepUpUntil, user.session().expiresAt());
+    }
+
     private static Views.Me me(ConsoleUser user, Instant stepUpUntil, Instant sessionExpiresAt) {
         Role role = user.role();
         return new Views.Me(user.id(), user.name(), role.name(), role.rank(), role.owner(),

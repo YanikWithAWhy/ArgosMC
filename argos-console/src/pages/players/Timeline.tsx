@@ -168,7 +168,7 @@ function SessionList({ playerId, onMoment }: { playerId: string; onMoment: (entr
     return <ErrorNote error={sessions.error} />;
   }
   if (items.length === 0) {
-    return <Empty title="No sessions yet">Each visit to the network shows up here, with what happened in it.</Empty>;
+    return <Empty title="No sessions yet">Each visit to the network shows up here with what happened during it.</Empty>;
   }
   return (
     <div className="flex flex-col gap-3">
@@ -251,7 +251,7 @@ function SessionCard({ playerId, session, startOpen, onMoment }: {
           )}
           {entries.data?.next ? (
             <p className="py-2 text-[0.8125rem] text-ink-3">
-              This session has more entries than fit here; switch to Everything to page through them.
+              This session has more entries than fit here. Switch to Everything to page through them.
             </p>
           ) : null}
         </div>

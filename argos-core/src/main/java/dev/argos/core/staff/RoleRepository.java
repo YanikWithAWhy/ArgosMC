@@ -17,7 +17,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class RoleRepository {
 
-    private static final String SELECT = "SELECT id, name, rank, permissions, owner FROM staff_roles";
+    private static final String SELECT = "SELECT id, name, rank, permissions, owner, second_approval FROM staff_roles";
 
     private final JdbcClient jdbc;
 
@@ -95,7 +95,11 @@ public class RoleRepository {
 
     static Role map(ResultSet rs, int row) throws SQLException {
         return new Role(rs.getLong("id"), rs.getString("name"), rs.getInt("rank"),
-                permissionsOf(rs.getArray("permissions")), rs.getBoolean("owner"));
+                permissionsOf(rs.getArray("permissions")), rs.getBoolean("owner"), rs.getBoolean("second_approval"));
+    }
+
+    void secondApproval(long id, boolean enabled) {
+        jdbc.sql("UPDATE staff_roles SET second_approval = ? WHERE id = ? AND NOT owner").params(enabled, id).update();
     }
 
     public static Set<Permission> permissionsOf(Array array) throws SQLException {

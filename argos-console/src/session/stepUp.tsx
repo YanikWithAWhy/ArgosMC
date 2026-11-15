@@ -1,8 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { ShieldCheck } from "lucide-react";
+import { Fingerprint, ShieldCheck } from "lucide-react";
 import { createContext, use, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { isApiError, post } from "../api/client";
 import type { Me } from "../api/types";
+import { getPasskey, isPasskeyCancelled, passkeyAsCode, passkeysSupported, type PasskeyOptions } from "../lib/webauthn";
 import { Button } from "../ui/Button";
 import { CodeInput } from "../ui/CodeInput";
 import { Dialog, DialogActions } from "../ui/Dialog";
@@ -32,6 +33,7 @@ interface Waiting {
   mode: "step-up" | "confirm";
   what: string | undefined;
   run: (code: string) => Promise<void>;
+  resolve: () => void;
   reject: (error: unknown) => void;
 }
 
@@ -60,6 +62,7 @@ export function StepUpProvider({ children }: { children: ReactNode }) {
           await run(value);
           resolve();
         },
+        resolve,
         reject,
       };
       current.current = entry;
@@ -121,6 +124,41 @@ export function StepUpProvider({ children }: { children: ReactNode }) {
     void check(code);
   }
 
+  /** The device's fingerprint, face or PIN instead of a code. */
+  async function withPasskey() {
+    const entry = current.current;
+    if (!entry || pending) {
+      return;
+    }
+    setError(null);
+    let options: PasskeyOptions;
+    let credential;
+    try {
+      options = await post<PasskeyOptions>("/auth/step-up/passkey/options");
+      credential = await getPasskey(options);
+    } catch (failure) {
+      if (!isPasskeyCancelled(failure)) {
+        setError(isApiError(failure) ? failure.message : "The passkey could not be used");
+      }
+      return;
+    }
+    if (entry.mode === "confirm") {
+      await check(passkeyAsCode(options.challengeId, credential));
+      return;
+    }
+    setPending(true);
+    try {
+      client.setQueryData(ME_KEY, await post<Me>("/auth/step-up/passkey", { challengeId: options.challengeId, credential }));
+      current.current = null;
+      setWaiting(null);
+      entry.resolve();
+    } catch (failure) {
+      setError(isApiError(failure) ? failure.message : "The passkey could not be used");
+    } finally {
+      setPending(false);
+    }
+  }
+
   function cancel() {
     current.current?.reject(new StepUpCancelled());
     current.current = null;
@@ -146,6 +184,12 @@ export function StepUpProvider({ children }: { children: ReactNode }) {
             setCode(value);
             setError(null);
           }} onComplete={(value) => void check(value)} error={error} pending={pending} autoFocus allowBackup />
+          {passkeysSupported() ? (
+            <Button size="sm" variant="quiet" className="w-fit" icon={<Fingerprint aria-hidden className="size-4" />}
+              onClick={() => void withPasskey()}>
+              Use a passkey instead
+            </Button>
+          ) : null}
           <DialogActions>
             <Button variant="quiet" onClick={cancel}>Cancel</Button>
             <Button variant="primary" type="submit" pending={pending} disabled={code.length < 6}>Confirm</Button>

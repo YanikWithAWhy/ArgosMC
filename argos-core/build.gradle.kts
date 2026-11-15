@@ -18,7 +18,12 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-websocket")
     implementation("org.springframework.boot:spring-boot-starter-jdbc")
     implementation("org.springframework.boot:spring-boot-starter-flyway")
+    // Health checks and Prometheus metrics for operators, on a port of their own (see application.yml).
+    implementation("org.springframework.boot:spring-boot-starter-actuator")
+    runtimeOnly("io.micrometer:micrometer-registry-prometheus")
     implementation("org.flywaydb:flyway-database-postgresql")
+    // Passkeys for the Console.
+    implementation(libs.webauthn4j.core)
     // Password hashing only; the Console's login and sessions are Argos' own.
     implementation("org.springframework.security:spring-security-crypto")
     runtimeOnly("org.postgresql:postgresql")

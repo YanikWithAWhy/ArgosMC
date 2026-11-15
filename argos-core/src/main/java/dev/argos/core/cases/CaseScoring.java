@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import dev.argos.core.CoreProperties;
 import dev.argos.core.cases.CaseRepository.OpenCase;
 import dev.argos.core.cases.CaseRepository.StoredCase;
+import dev.argos.core.notify.Notifications;
 import dev.argos.core.players.KnownPlayer;
 import dev.argos.core.players.PlayerDirectory;
 import dev.argos.core.risk.RiskEngine;
@@ -37,15 +38,17 @@ public class CaseScoring {
     private final RiskQueue queue;
     private final PlayerDirectory players;
     private final StaffAlerts alerts;
+    private final Notifications notifications;
     private final int autoOpenRisk;
 
     CaseScoring(CaseRepository cases, RiskEngine engine, RiskQueue queue, PlayerDirectory players,
-            StaffAlerts alerts, CoreProperties properties) {
+            StaffAlerts alerts, Notifications notifications, CoreProperties properties) {
         this.cases = cases;
         this.engine = engine;
         this.queue = queue;
         this.players = players;
         this.alerts = alerts;
+        this.notifications = notifications;
         this.autoOpenRisk = properties.cases().autoOpenRisk();
     }
 
@@ -97,6 +100,10 @@ public class CaseScoring {
     public Assessment rescore(long caseId, UUID player, Instant openedAt) {
         Assessment assessment = engine.assess(player, caseId, openedAt, Instant.now());
         cases.score(caseId, assessment.risk(), assessment.urgency(), GSON.toJson(assessment.factors()));
+        int score = assessment.risk() + assessment.urgency();
+        if (Priority.of(score) == Priority.P1 && cases.markCritical(caseId)) {
+            notifications.criticalCase(caseId, players.find(player).map(KnownPlayer::name).orElse("?"), score);
+        }
         return assessment;
     }
 }

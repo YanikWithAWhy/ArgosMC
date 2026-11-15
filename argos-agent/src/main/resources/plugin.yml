@@ -10,8 +10,8 @@ commands:
     description: Report a player to the staff
     usage: /report <player>
   appeal:
-    description: Appeal your mute, or see how your appeal stands
-    usage: /appeal [why your mute should be lifted]
+    description: Appeal your mute or check on your appeal
+    usage: /appeal [reason]
   punish:
     description: Punish a player for reasons from the catalogue
     permission: argos.staff
@@ -35,7 +35,7 @@ commands:
     description: Argos status and staff tools
     permission: argos.staff
   console:
-    description: Create your Argos Console account
+    description: Set up your Argos Console account
     usage: /console setup
     permission: argos.console.access
 

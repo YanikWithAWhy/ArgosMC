@@ -1,9 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Gamepad2, KeyRound } from "lucide-react";
+import { Fingerprint, Gamepad2, KeyRound } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { isApiError, post } from "../api/client";
 import type { LoginStart, Me } from "../api/types";
 import { ArgosMark } from "../layout/ArgosMark";
+import { getPasskey, isPasskeyCancelled, passkeysSupported, type PasskeyOptions } from "../lib/webauthn";
 import { ME_KEY } from "../session/session";
 import { Button } from "../ui/Button";
 import { ErrorNote } from "../ui/bits";
@@ -55,6 +56,8 @@ function Panel({ children }: { children: ReactNode }) {
 }
 
 function PasswordStep({ onDone }: { onDone: (start: LoginStart) => void }) {
+  const client = useQueryClient();
+  const [passkeyPending, setPasskeyPending] = useState(false);
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<unknown>(null);
@@ -73,6 +76,23 @@ function PasswordStep({ onDone }: { onDone: (start: LoginStart) => void }) {
     }
   }
 
+  /** A passkey replaces password and code: the device checks the fingerprint, face or PIN. */
+  async function passkeyLogin() {
+    setError(null);
+    setPasskeyPending(true);
+    try {
+      const options = await post<PasskeyOptions>("/auth/passkey/options");
+      const credential = await getPasskey(options);
+      client.setQueryData(ME_KEY, await post<Me>("/auth/passkey", { challengeId: options.challengeId, credential }));
+    } catch (failure) {
+      if (!isPasskeyCancelled(failure)) {
+        setError(failure);
+      }
+    } finally {
+      setPasskeyPending(false);
+    }
+  }
+
   return (
     <Panel>
       <form onSubmit={submit} className="flex flex-col gap-4">
@@ -86,6 +106,12 @@ function PasswordStep({ onDone }: { onDone: (start: LoginStart) => void }) {
         </Field>
         {error ? <ErrorNote error={error} /> : null}
         <Button variant="primary" type="submit" pending={pending}>Continue</Button>
+        {passkeysSupported() ? (
+          <Button pending={passkeyPending} icon={<Fingerprint aria-hidden className="size-4" />}
+            onClick={() => void passkeyLogin()}>
+            Log in with a passkey
+          </Button>
+        ) : null}
       </form>
       <p className="text-[0.8125rem] text-ink-3">
         No account yet? Run <span className="font-semibold text-ink-2">/console setup</span> on the server and open

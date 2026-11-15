@@ -26,6 +26,11 @@ services:
       ARGOS_APPEALS: ${ARGOS_APPEALS:-false}
       ARGOS_MAXMIND_ACCOUNT_ID: ${ARGOS_MAXMIND_ACCOUNT_ID:-}
       ARGOS_MAXMIND_LICENSE_KEY: ${ARGOS_MAXMIND_LICENSE_KEY:-}
+      # Health checks and Prometheus metrics on port 8081 stay inside the container. To scrape them from a
+      # Prometheus container on this compose network, set ARGOS_MANAGEMENT_ADDRESS=0.0.0.0 and ARGOS_MANAGEMENT_TOKEN
+      # (the Core does not start with the one and without the other); never publish the port.
+      ARGOS_MANAGEMENT_ADDRESS: ${ARGOS_MANAGEMENT_ADDRESS:-127.0.0.1}
+      ARGOS_MANAGEMENT_TOKEN: ${ARGOS_MANAGEMENT_TOKEN:-}
     ports:
       # Only on this machine: put Caddy or nginx with HTTPS in front, so the Console and the plugins'
       # connections are encrypted. Plugins on this same machine can still use ws://localhost:8080/agent.
@@ -34,6 +39,13 @@ services:
       # IP hash key and Console key. Back them up apart from the database: without them, stored IP hashes no
       # longer match and every staff member has to set up their Console account again.
       - core-data:/app/data
+    healthcheck:
+      # The image has no curl; bash talks HTTP to the liveness check itself.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8081 && printf 'GET /actuator/health/liveness HTTP/1.0\r\n\r\n' >&3 && grep -q UP <&3"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
     depends_on:
       postgres:
         condition: service_healthy

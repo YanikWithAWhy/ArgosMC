@@ -31,8 +31,9 @@ class WebSocketConfig implements WebSocketConfigurer {
     @Bean
     ServletServerContainerFactoryBean webSocketContainer() {
         ServletServerContainerFactoryBean container = new ServletServerContainerFactoryBean();
-        // A batch of 500 events is well below this; the default of 8 KiB is not.
-        container.setMaxTextMessageBufferSize(4 * 1024 * 1024);
+        // A batch of 500 events is well below this, and so is a blackbox recording with its replay, which travels
+        // alone; the default of 8 KiB is not.
+        container.setMaxTextMessageBufferSize(16 * 1024 * 1024);
         // Clients ping every 30 seconds.
         container.setMaxSessionIdleTimeout(Duration.ofMinutes(2).toMillis());
         return container;

@@ -37,6 +37,11 @@ import org.springframework.jdbc.core.simple.JdbcClient;
                 // Tests never reach out to GitHub for word lists.
                 "argos.core.panoptes.fetch-lists=false",
                 "argos.core.appeals.enabled=true",
+                // Webhook messages go to RecordingSender instead of Discord.
+                "argos.test.record-webhooks=true",
+                // A free port for health and metrics, so tests never clash with a running dev Core.
+                "management.server.port=0",
+                "argos.core.management-token=" + CoreIntegrationTest.MANAGEMENT_TOKEN,
                 "argos.core.bootstrap-servers[0].name=test-lobby",
                 "argos.core.bootstrap-servers[0].role=AGENT",
                 "argos.core.bootstrap-servers[0].token=test-token-lobby",
@@ -49,6 +54,7 @@ public abstract class CoreIntegrationTest {
 
     protected static final String AGENT_TOKEN = "test-token-lobby";
     protected static final String GATEWAY_TOKEN = "test-token-proxy";
+    protected static final String MANAGEMENT_TOKEN = "test-management-token-0123456789abcdef";
 
     @Value("${local.server.port}")
     protected int port;

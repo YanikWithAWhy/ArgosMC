@@ -159,8 +159,8 @@ function DecideDialog({ appeal, onClose }: { appeal: Appeal; onClose: () => void
   const ready = accept !== null && reply.trim() !== "";
   const outcomes = [
     { value: true, label: revoked ? "Accept" : "Accept and revoke", icon: ShieldCheck, disabled: !mayRevoke,
-      hint: !mayRevoke ? "You may not revoke this punishment, so someone who may has to accept it."
-        : revoked ? "The punishment is revoked already." : "The punishment ends at once.",
+      hint: !mayRevoke ? "Your role cannot revoke this punishment. Someone who can has to accept the appeal."
+        : revoked ? "The punishment has already been revoked." : "The punishment ends at once.",
       tone: "hover:border-good data-[active=true]:border-good data-[active=true]:bg-good-soft" },
     { value: false, label: "Turn down", icon: ShieldX, disabled: false, hint: "The punishment stays in force.",
       tone: "hover:border-p1 data-[active=true]:border-p1 data-[active=true]:bg-p1-soft" },

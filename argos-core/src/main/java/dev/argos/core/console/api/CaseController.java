@@ -6,6 +6,7 @@ import dev.argos.core.cases.CaseRepository.StoredCase;
 import dev.argos.core.cases.CaseService;
 import dev.argos.core.cases.Priority;
 import dev.argos.core.cases.Resolution;
+import dev.argos.core.cases.VerdictApprovals;
 import dev.argos.core.connections.RequestException;
 import dev.argos.core.console.auth.ConsoleAuth.ConsoleUser;
 import dev.argos.core.players.PlayerDirectory;
@@ -21,6 +22,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -47,13 +49,14 @@ class CaseController {
     private final RiskEngine risk;
     private final AdminQueries admin;
     private final AuditLog audit;
+    private final VerdictApprovals approvals;
     private final Access access;
 
     CaseController(CaseQueries queries, PunishmentQueries punishmentQueries, PunishmentService punishments,
             PlayerQueries playerQueries,
             PlayerProfiles profiles, CaseRepository cases, CaseEvents events, CaseService service,
             PlayerDirectory players, Notes notes, RiskEngine risk, AdminQueries admin, AuditLog audit,
-            Access access) {
+            VerdictApprovals approvals, Access access) {
         this.queries = queries;
         this.punishmentQueries = punishmentQueries;
         this.punishments = punishments;
@@ -67,6 +70,7 @@ class CaseController {
         this.risk = risk;
         this.admin = admin;
         this.audit = audit;
+        this.approvals = approvals;
         this.access = access;
     }
 
@@ -86,7 +90,7 @@ class CaseController {
     }
 
     /** @param seconds {@code null} for a permanent punishment; 0 for a warning */
-    record PreviewItem(String kind, Long seconds, List<String> reasons, List<Integer> offences) {
+    record DeclineRequest(String reason) {
     }
 
     record Opened(long id) {
@@ -125,7 +129,25 @@ class CaseController {
                 correctableUntil, profiles.profile(user, stored.target()), queries.reports(id),
                 playerQueries.flagSummary(stored.target(), stored.openedAt().minus(PlayerProfiles.FLAG_SUMMARY),
                         stored.decidedAt()),
-                punishmentQueries.ofCase(user, id), history, caseNotes);
+                punishmentQueries.ofCase(user, id), history, caseNotes, approval(user, stored));
+    }
+
+    private Views.Approval approval(ConsoleUser user, StoredCase stored) {
+        if (!stored.open()) {
+            return null;
+        }
+        return approvals.find(stored.id()).map(pending -> {
+            Role role = user.role();
+            boolean mine = user.id().equals(pending.requestedBy());
+            boolean mayApprove = !mine && role.has(Permission.PUNISH_PERMANENT)
+                    && role.effectiveRank() >= pending.minRank();
+            List<Views.PreviewItem> items = punishments.preview(stored.target(), pending.reasons()).stream()
+                    .map(p -> new Views.PreviewItem(p.kind().name(), p.length().map(Duration::toSeconds).orElse(null),
+                            p.reasons(), p.offences()))
+                    .toList();
+            return new Views.Approval(new Views.PlayerRef(pending.requestedBy(), pending.requestedByName()),
+                    pending.requestedAt(), items, pending.ipBan(), pending.justification(), mayApprove, mine);
+        }).orElse(null);
     }
 
     /** What the score is made of: worked out now while the case is open, as decided once it is closed. */
@@ -182,7 +204,7 @@ class CaseController {
 
     /** What a justified verdict with these reasons would issue for this player. */
     @PostMapping("/cases/{id}/verdict/preview")
-    List<PreviewItem> preview(ConsoleUser user, @PathVariable long id, @RequestBody PreviewRequest request) {
+    List<Views.PreviewItem> preview(ConsoleUser user, @PathVariable long id, @RequestBody PreviewRequest request) {
         access.require(user, Permission.CASES_WORK);
         StoredCase stored = cases.find(id).orElseThrow(() -> new RequestException(ErrorCodes.NOT_FOUND,
                 "There is no case #" + id));
@@ -190,9 +212,31 @@ class CaseController {
             return List.of();
         }
         return punishments.preview(stored.target(), request.reasons()).stream()
-                .map(p -> new PreviewItem(p.kind().name(), p.length().map(Duration::toSeconds).orElse(null),
+                .map(p -> new Views.PreviewItem(p.kind().name(), p.length().map(Duration::toSeconds).orElse(null),
                         p.reasons(), p.offences()))
                 .toList();
+    }
+
+    /** Carries out a verdict that waits for a second approval; it bans for good, so it needs a fresh code. */
+    @PostMapping("/cases/{id}/approval")
+    Views.CaseDetail approve(ConsoleUser user, @PathVariable long id) {
+        access.requireStepUp(user, Permission.PUNISH_PERMANENT);
+        service.approve(id, user.id());
+        return detail(user, id);
+    }
+
+    @PostMapping("/cases/{id}/approval/decline")
+    Views.CaseDetail decline(ConsoleUser user, @PathVariable long id, @RequestBody DeclineRequest request) {
+        access.require(user, Permission.PUNISH_PERMANENT);
+        service.decline(id, user.id(), request.reason());
+        return detail(user, id);
+    }
+
+    @DeleteMapping("/cases/{id}/approval")
+    Views.CaseDetail withdraw(ConsoleUser user, @PathVariable long id) {
+        access.require(user, Permission.CASES_WORK);
+        service.withdraw(id, user.id());
+        return detail(user, id);
     }
 
     @PostMapping("/cases/{id}/reopen")

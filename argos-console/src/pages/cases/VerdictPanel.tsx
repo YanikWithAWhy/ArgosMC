@@ -22,7 +22,7 @@ interface Outcome {
 }
 
 const OUTCOMES: Outcome[] = [
-  { value: "JUSTIFIED", label: "Justified", hint: "The player broke the rules. Next, pick what they did.",
+  { value: "JUSTIFIED", label: "Justified", hint: "The player broke the rules. Then choose what they did.",
     icon: Gavel, tone: "hover:border-p1 data-[active=true]:border-p1 data-[active=true]:bg-p1-soft" },
   { value: "UNJUSTIFIED", label: "Unjustified", hint: "The player did nothing wrong. A security ban is lifted.",
     icon: ShieldCheck, tone: "hover:border-good data-[active=true]:border-good data-[active=true]:bg-good-soft" },
@@ -124,7 +124,7 @@ export function VerdictDialog({ detail, open, onClose }: { detail: CaseDetail; o
         ) : null}
 
         {resolution ? (
-          <Field label="Justification" hint="What did you see? Staff read this later; the player only sees the reasons.">
+          <Field label="Justification" hint="What did you see? Only staff read this. The player only sees the reasons.">
             <TextArea value={justification} onChange={(event) => setJustification(event.target.value)} rows={3} required />
           </Field>
         ) : null}

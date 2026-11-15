@@ -21,7 +21,7 @@ export default function PanoptesPage() {
   const { can } = useSession();
   const overview = useQuery({ queryKey: PANOPTES_KEY, queryFn: () => get<PanoptesOverview>("/panoptes"), enabled: can("cases.view") });
   if (!can("cases.view")) {
-    return <p className="text-ink-2">Your role does not see cases, so it does not see Panoptes either.</p>;
+    return <p className="text-ink-2">Your role cannot see cases, so it cannot see Panoptes either.</p>;
   }
   return (
     <div className="flex flex-col gap-10">
@@ -67,9 +67,9 @@ function Rules({ overview }: { overview: PanoptesOverview }) {
       </Link>
     ) : null}>
       <p className="max-w-[68ch] text-[0.875rem] text-ink-3">
-        Rules run from top to bottom; a rule that stops the others belongs above them.
+        Rules run from top to bottom. Put a rule that stops the others above them.
       </p>
-      {overview.rules.length === 0 ? <Empty title="No rules yet">Add one to let Panoptes watch.</Empty> : (
+      {overview.rules.length === 0 ? <Empty title="No rules yet">Add a rule and Panoptes starts watching.</Empty> : (
         <ol className="m-0 flex list-none flex-col p-0">
           {overview.rules.map((rule, index) => (
             <li key={rule.id} className={`flex flex-wrap items-start gap-x-6 gap-y-2 border-b border-line py-3
@@ -153,9 +153,9 @@ function WordLists({ overview }: { overview: PanoptesOverview }) {
   return (
     <Section title="Word lists" id="panoptes-lists">
       <p className="max-w-[68ch] text-ink-2">
-        The rule for words looks for every word and phrase of the lists switched on here. It also finds them written
-        with digits, look-alike letters, stretched or spelt out, but not inside other words. Lists with a link are
-        loaded again once a day.
+        The word rule looks for every word and phrase in the lists turned on here. It also catches them written with
+        digits, look-alike letters, stretched out or spelled with spaces, but not inside other words. Lists from a link
+        reload once a day.
       </p>
       <div className="flex flex-col gap-2">
         <h3>Languages</h3>
@@ -181,8 +181,8 @@ function WordLists({ overview }: { overview: PanoptesOverview }) {
         </ul>
         <p className="text-[0.8125rem] text-ink-3">
           Language lists from <a className="link" href="https://github.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words"
-            target="_blank" rel="noreferrer">List of Dirty, Naughty, Obscene, and Otherwise Bad Words</a>, licensed
-          CC BY 4.0. They are rough: check what a rule caught in development mode before it blocks.
+            target="_blank" rel="noreferrer">List of Dirty, Naughty, Obscene, and Otherwise Bad Words</a>, licensed CC
+              BY 4.0. They are rough, so check what a rule catches in development mode before it blocks anything.
         </p>
         {toggle.isError ? <ErrorNote error={toggle.error} /> : null}
       </div>
@@ -202,7 +202,7 @@ function OwnWords({ list, mayManage }: { list: PanoptesList; mayManage: boolean 
   return (
     <div className="flex flex-col gap-2">
       <h3>Own words</h3>
-      <Field label="One word or phrase per line" hint="Words of your community the lists do not know.">
+      <Field label="One word or phrase per line" hint="Words from your community that the lists miss.">
         <TextArea value={text} onChange={(event) => setText(event.target.value)} rows={5} readOnly={!mayManage}
           spellCheck={false} />
       </Field>
@@ -210,7 +210,7 @@ function OwnWords({ list, mayManage }: { list: PanoptesList; mayManage: boolean 
       {mayManage ? (
         <div><Button size="sm" pending={store.isPending} onClick={() => store.mutate()}>Save own words</Button></div>
       ) : null}
-      {store.isSuccess ? <p role="status" className="text-[0.8125rem] text-good">Saved; the servers use them now.</p> : null}
+      {store.isSuccess ? <p role="status" className="text-[0.8125rem] text-good">Saved. The servers use them now.</p> : null}
     </div>
   );
 }
@@ -346,7 +346,7 @@ function Hits({ rules }: { rules: PanoptesRule[] }) {
       </select>
     )}>
       {hits.isPending ? <Loading /> : hits.isError ? <ErrorNote error={hits.error} /> : entries.length === 0 ? (
-        <Empty title="Nothing yet">What every rule does shows up here, also of rules in development mode.</Empty>
+        <Empty title="Nothing yet">Everything the rules do shows up here, including rules in development mode.</Empty>
       ) : (
         <div className="overflow-x-auto">
           <table className="dense w-full border-collapse text-left">

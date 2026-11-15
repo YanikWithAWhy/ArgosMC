@@ -97,6 +97,16 @@ public class CaseRepository {
                 .list();
     }
 
+    /** @return whether the case was not announced as critical yet; it counts as announced from now on */
+    public boolean markCritical(long id) {
+        return jdbc.sql("""
+                UPDATE cases SET critical_notified_at = now()
+                WHERE id = ? AND critical_notified_at IS NULL AND status <> 'CLOSED'
+                """)
+                .param(id)
+                .update() > 0;
+    }
+
     public void score(long id, int risk, int urgency, String breakdown) {
         jdbc.sql("""
                 UPDATE cases SET risk = ?, urgency = ?, score_breakdown = ?::jsonb, scored_at = now()
@@ -162,7 +172,7 @@ public class CaseRepository {
 
     /** Moves everything of a case into another one and deletes it. */
     void mergeInto(long from, long into) {
-        for (String table : List.of("reports", "punishments", "notes")) {
+        for (String table : List.of("reports", "punishments", "notes", "case_evidence")) {
             jdbc.sql("UPDATE " + table + " SET case_id = ? WHERE case_id = ?").params(into, from).update();
         }
         jdbc.sql("UPDATE case_events SET case_id = ? WHERE case_id = ?").params(into, from).update();

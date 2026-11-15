@@ -43,7 +43,7 @@ class AgentSocketHandler extends TextWebSocketHandler {
     private static final String SAFE_SESSION_ATTRIBUTE = "argos.safeSession";
     private static final String CONNECTION_ATTRIBUTE = "argos.connection";
     private static final int SEND_TIME_LIMIT_MILLIS = 10_000;
-    private static final int SEND_BUFFER_LIMIT_BYTES = 8 * 1024 * 1024;
+    private static final int SEND_BUFFER_LIMIT_BYTES = 32 * 1024 * 1024;
     /** A batch that loses a deadlock this often closes the connection; the server then sends it again. */
     private static final int INGEST_ATTEMPTS = 3;
 
@@ -117,7 +117,8 @@ class AgentSocketHandler extends TextWebSocketHandler {
         for (int attempt = 1; ; attempt++) {
             try {
                 events.ingest(connection, batch.events());
-                stats.received(connection.server().id(), batch.events().size(), java.time.Instant.now());
+                stats.received(connection.server().id(), connection.server().name(), batch.events().size(),
+                        java.time.Instant.now());
                 return;
             } catch (PessimisticLockingFailureException e) {
                 if (attempt >= INGEST_ATTEMPTS) {

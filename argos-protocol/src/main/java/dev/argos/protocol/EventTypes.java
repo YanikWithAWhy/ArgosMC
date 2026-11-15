@@ -73,6 +73,24 @@ public final class EventTypes {
     public static final String FLAG = "flag";
 
     /**
+     * The last minute around a player, sent only when they were flagged or reported (Agent). Data: {@code version}
+     * (2), {@code trigger} ({@code flag} or {@code report}), {@code detail} (the check, or the report's category),
+     * {@code world}, {@code start} and {@code end} (epoch milliseconds), {@code hits} and {@code hurt}:
+     * {@code {t, other, entity, distance, damage}} with t in milliseconds since start, {@code chat}: the player's
+     * recent lines, {@code players} and {@code entities}: how many are in the replay, and {@code replay}: base64 of
+     * a {@link dev.argos.protocol.replay.ReplayPack} with everyone's movements and the terrain. Agents before
+     * version 2 sent {@code samples} instead of the replay.
+     */
+    public static final String BLACKBOX = "blackbox";
+
+    /**
+     * How far preparing a replay for a staff member got (Agent); the player is the staff member. Data:
+     * {@code recording}, {@code state} ({@code preparing}, {@code ready}, {@code watching} or {@code failed}),
+     * {@code progress} (0 to 1) and, when it failed, {@code message}.
+     */
+    public static final String BLACKBOX_REPLAY_STATUS = "blackbox_replay_status";
+
+    /**
      * An own check of Argos reached a threshold of its actions (Agent). Data: {@code check}, {@code level} (the
      * violation level), {@code action}: {@code setback}, {@code kick} or {@code suggest-security-ban}. The last
      * one asks the staff to look at the player; Argos never bans by itself.

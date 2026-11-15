@@ -42,6 +42,15 @@ public class LoginThrottle {
         add(accountKey(name), now);
     }
 
+    /** How long the address has to wait, for logins that name no account, like with a passkey. */
+    public Duration waitForAddress(String address, Instant now) {
+        return wait(addressKey(address), MAX_PER_ADDRESS, now);
+    }
+
+    public void failedForAddress(String address, Instant now) {
+        add(addressKey(address), now);
+    }
+
     /** How long the account has to wait, ignoring addresses. */
     public Duration waitForAccount(String name, Instant now) {
         return wait(accountKey(name), MAX_PER_ACCOUNT, now);

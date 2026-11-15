@@ -72,6 +72,12 @@ For country, provider and VPN use of your players' connections, create a free ac
 downloads the databases and keeps them current; Manage, Status in the Console shows their date. Addresses are looked
 up on your server, never sent to MaxMind.
 
+## Monitoring
+
+Health and Prometheus metrics are on port 8081 inside the Core's container. To scrape the metrics from Prometheus
+in another container, set `ARGOS_MANAGEMENT_ADDRESS=0.0.0.0` and `ARGOS_MANAGEMENT_TOKEN` (from
+`openssl rand -hex 32`) in `.env`, and give Prometheus the token as a bearer token. Never publish port 8081.
+
 ## Updating
 
 Replace `core/argos-core.jar` and the plugin jars with those of the new release, then:

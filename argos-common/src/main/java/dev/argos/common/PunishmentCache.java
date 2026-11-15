@@ -1,10 +1,13 @@
 package dev.argos.common;
 
 import dev.argos.protocol.PunishmentType;
+import dev.argos.protocol.rpc.Actions;
 import dev.argos.protocol.rpc.Payloads;
+import dev.argos.protocol.rpc.PunishmentDigest;
 import dev.argos.protocol.rpc.PunishmentInfo;
 import dev.argos.protocol.rpc.PunishmentRevoked;
 import dev.argos.protocol.rpc.PunishmentSnapshot;
+import dev.argos.protocol.rpc.PunishmentSnapshotRequest;
 import dev.argos.protocol.rpc.Topics;
 import com.google.gson.JsonParser;
 import java.io.IOException;
@@ -39,12 +42,39 @@ public final class PunishmentCache {
         load();
     }
 
-    /** Subscribes to the Core's punishment pushes. */
+    /** Subscribes to the Core's punishment pushes, and catches up when its digest shows a push was missed. */
     public void bind(CoreClient client) {
         client.onPush(Topics.PUNISHMENT_SNAPSHOT,
                 json -> replaceAll(Payloads.fromJson(json, PunishmentSnapshot.class).punishments()));
         client.onPush(Topics.PUNISHMENT_ADDED, json -> add(Payloads.fromJson(json, PunishmentInfo.class)));
         client.onPush(Topics.PUNISHMENT_REVOKED, json -> remove(Payloads.fromJson(json, PunishmentRevoked.class)));
+        client.onPush(Topics.PUNISHMENT_DIGEST, json -> {
+            if (Payloads.fromJson(json, PunishmentDigest.class).matches(byId.values())) {
+                return;
+            }
+            logger.info("The bans and mutes here differ from the Core's; fetching them again");
+            client.request(Actions.PUNISHMENT_SNAPSHOT, new PunishmentSnapshotRequest(), PunishmentSnapshot.class)
+                    .thenAccept(snapshot -> catchUp(snapshot.punishments()))
+                    .exceptionally(error -> {
+                        logger.warn("Could not fetch the bans and mutes: " + error.getMessage());
+                        return null;
+                    });
+        });
+    }
+
+    /**
+     * Takes the Core's list after a missed push: like {@link #replaceAll}, but tells the listeners what changed, so a
+     * player whose mute was lifted in the meantime hears of it.
+     */
+    public void catchUp(List<PunishmentInfo> punishments) {
+        Map<Long, PunishmentInfo> before = Map.copyOf(byId);
+        long now = System.currentTimeMillis();
+        replaceAll(punishments);
+        // Only those still running were lifted; the others simply ran out.
+        before.values().stream().filter(old -> old.isActive(now) && !byId.containsKey(old.id()))
+                .forEach(old -> revokedListeners.forEach(listener -> listener.accept(old)));
+        byId.values().stream().filter(fresh -> !before.containsKey(fresh.id()))
+                .forEach(fresh -> addedListeners.forEach(listener -> listener.accept(fresh)));
     }
 
     /** Called for every new punishment, including warnings, which are not kept. */

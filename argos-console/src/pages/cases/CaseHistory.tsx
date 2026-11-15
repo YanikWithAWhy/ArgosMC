@@ -34,6 +34,18 @@ function describe(event: CaseEvent): string {
       return `${actor} closed the case as ${RESOLUTION_NAMES[details.resolution as keyof typeof RESOLUTION_NAMES]?.toLowerCase() ?? details.resolution}`;
     case "reopened":
       return `${actor} reopened the case to change the verdict`;
+    case "approval_requested":
+      return `${actor} decided to ban for good; it waits for a second approval`;
+    case "approved":
+      return `${actor} approved the verdict of ${String(details.decidedBy ?? "the decider")}`;
+    case "approval_declined":
+      return `${actor} declined the verdict: ${String(details.reason ?? "")}`;
+    case "approval_withdrawn":
+      return details.why ? `The waiting verdict was dropped: ${String(details.why)}` : `${actor} withdrew the waiting verdict`;
+    case "evidence_added":
+      return details.kind === "LINK" ? `${actor} added a clip` : `${actor} added a screenshot`;
+    case "evidence_removed":
+      return `${actor} removed a screenshot or clip`;
     case "merged":
       return `Case #${String(details.from)} was merged into this one`;
     default:

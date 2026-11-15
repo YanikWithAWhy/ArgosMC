@@ -1,5 +1,7 @@
 package dev.argos.core.status;
 
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -7,7 +9,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * How many events each server sent, per minute over the last hour, for the status page. Kept in memory only; a
- * restart of the Core starts over.
+ * restart of the Core starts over. Prometheus gets the running total per server as {@code argos_events_received}.
  */
 @Component
 public class EventStats {
@@ -42,11 +44,22 @@ public class EventStats {
     }
 
     private final Map<Long, Counts> servers = new ConcurrentHashMap<>();
+    private final Map<String, Counter> counters = new ConcurrentHashMap<>();
+    private final MeterRegistry registry;
 
-    public void received(long serverId, int events, Instant at) {
+    EventStats(MeterRegistry registry) {
+        this.registry = registry;
+    }
+
+    public void received(long serverId, String serverName, int events, Instant at) {
         Counts counts = servers.computeIfAbsent(serverId, ignored -> new Counts());
         counts.add(at.getEpochSecond() / 60, events);
         counts.lastAt = at;
+        counters.computeIfAbsent(serverName, name -> Counter.builder("argos.events.received")
+                .description("Events the servers sent to the Core")
+                .tag("server", name)
+                .register(registry))
+                .increment(events);
     }
 
     /** Events per minute over the last hour, oldest first; zeros for a server that sent none. */

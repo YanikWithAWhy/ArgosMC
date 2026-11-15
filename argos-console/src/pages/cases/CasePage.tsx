@@ -23,7 +23,10 @@ import { Timeline } from "../players/Timeline";
 import { CaseChips } from "./CaseChips";
 import { CaseDrawer } from "./CaseDrawer";
 import { CaseHistory } from "./CaseHistory";
+import { ApprovalPanel } from "./ApprovalPanel";
 import { AssignDialog } from "./AssignDialog";
+import { BlackboxSection } from "./BlackboxSection";
+import { EvidenceSection } from "./EvidenceSection";
 import { DecidedVerdict, VerdictDialog } from "./VerdictPanel";
 import { WaitDialog } from "./WaitDialog";
 
@@ -152,6 +155,7 @@ function CaseView({ detail }: { detail: CaseDetail }) {
             </Notice>
           ) : null}
         </div>
+        {closed ? null : <ApprovalPanel detail={detail} />}
         {closed ? null : <WorkControls detail={detail} />}
       </header>
 
@@ -236,6 +240,10 @@ function CaseTabs({ detail }: { detail: CaseDetail }) {
               ? <EmptyLine>The anticheat did not flag {player.name} in this case.</EmptyLine>
               : <FlagTable checks={detail.flags} />}
           </Section>
+          <EvidenceSection caseId={detail.summary.id} open={detail.summary.status !== "CLOSED"} />
+          <BlackboxSection playerId={player.id}
+            from={new Date(Date.parse(detail.summary.openedAt) - 14 * 86_400_000).toISOString()}
+            to={detail.summary.decidedAt} />
           <MomentDialog key={moment ? `${moment.server}-${moment.at}` : "none"} moment={moment}
             onClose={() => setMoment(null)} />
         </div>

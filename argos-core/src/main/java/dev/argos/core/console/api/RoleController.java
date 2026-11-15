@@ -43,8 +43,11 @@ class RoleController {
         this.access = access;
     }
 
-    /** @param node the part after argos.role.; empty takes the name, absent keeps the current one */
-    record RoleRequest(String name, List<String> permissions, String node) {
+    /**
+     * @param node the part after argos.role.; empty takes the name, absent keeps the current one
+     * @param secondApproval whether the role's permanent bans need a second person; absent keeps it
+     */
+    record RoleRequest(String name, List<String> permissions, String node, Boolean secondApproval) {
     }
 
     record SourceRequest(RoleSettings.Source source) {
@@ -66,7 +69,7 @@ class RoleController {
     @Transactional
     Views.Roles create(ConsoleUser user, @RequestBody RoleRequest request, HttpServletRequest http) {
         access.requireCode(user, Permission.STAFF_MANAGE, http);
-        service.create(user.id(), request.name(), request.permissions(), request.node());
+        service.create(user.id(), request.name(), request.permissions(), request.node(), request.secondApproval());
         sync.publish(false);
         return roles();
     }
@@ -76,7 +79,8 @@ class RoleController {
     Views.Roles update(ConsoleUser user, @PathVariable long id, @RequestBody RoleRequest request,
             HttpServletRequest http) {
         access.requireCode(user, Permission.STAFF_MANAGE, http);
-        service.update(user.id(), id, request.name(), request.permissions(), request.node());
+        service.update(user.id(), id, request.name(), request.permissions(), request.node(),
+                request.secondApproval());
         sync.publish(false);
         return roles();
     }
@@ -138,6 +142,6 @@ class RoleController {
     private Views.RoleView view(Role role) {
         return new Views.RoleView(role.id(), role.name(), role.rank(), role.owner(),
                 role.effectivePermissions().stream().map(Permission::key).sorted().toList(), roles.members(role.id()),
-                roles.node(role.id()).orElse(null));
+                roles.node(role.id()).orElse(null), role.secondApproval());
     }
 }

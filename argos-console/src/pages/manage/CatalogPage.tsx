@@ -27,8 +27,8 @@ export default function CatalogPage() {
         <div className="flex max-w-[64ch] flex-col gap-1">
           <h2 className="text-[1.25rem]">Punishment catalogue</h2>
           <p className="text-ink-2">
-            Each repeat offence of a reason moves to its next level, which can be a warning, a mute or a ban. After the
-            last level it stays there. Changes apply to the next punishment at once.
+            Each repeat offence moves to the next level, which can be a warning, a mute or a ban. After the last level
+            it stays there. Changes apply to the next punishment right away.
           </p>
         </div>
         {can("catalog.edit") ? (
@@ -254,7 +254,7 @@ function ReasonDialog({ reason, onClose }: { reason: CatalogReason | null; onClo
             <span>This reason is cheating</span>
             <span className="text-[0.8125rem] text-ink-3">
               A justified verdict with it confirms the anticheat checks that flagged the player. Verdicts for other
-              reasons count for no check.
+              reasons do not count for any check.
             </span>
           </span>
         </label>

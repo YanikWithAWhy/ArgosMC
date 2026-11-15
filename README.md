@@ -62,6 +62,42 @@ at the score or the connections is shown to those who may read the audit log.
 Which game events the Agent records is set under `record` in its `config.yml`; chat and commands are always
 recorded.
 
+Staff working a case can add **screenshots and clips** to it, in the tab *Evidence*. A screenshot is a PNG, JPEG or
+GIF of at most 10 MB and 12 megapixels; the Core reads only its pixels and stores a fresh PNG or JPEG of them, so
+nothing hidden in the uploaded file (metadata, scripts, a second file appended to the picture) is kept, and serves it
+as a picture that cannot run anything. A clip is a link to YouTube, Twitch, Streamable or Medal; the Core keeps only
+the video's ID and builds the link anew, and the video loads from the platform only when someone clicks to play it.
+A case holds at most 30 of them; whoever added one, or may hand cases to others, can remove it while the case is
+open.
+
+The Agent also keeps a **blackbox**: the last minute of every player in memory, twenty times a second where they
+were and looked, their ping, swings, what they held and wore, and the hits they gave and took; and of the mobs,
+projectiles, vehicles and items near players ten times a second, and the blocks that were broken, placed or blown
+up. Nothing of it leaves the server unless a check flags a player (at most once in five minutes) or someone reports
+them (once in 30 seconds). Then the minute is sent to the Core with everyone who was within 48 blocks of that player
+(their movements and what they wrote in the public chat) and the terrain along the whole way, also of an Elytra
+flight: a corridor of chunks around the path, from below the ground to above the highest point reached. Chunks the
+server unloaded meanwhile are loaded again for it, in the background on Paper. A recording is a few hundred KB, a
+long flight a few MB.
+
+In the case's *Blackbox* section, **Prepare in game** sends the recording to the server of the network the staff
+member is on. That server unpacks it, makes a world of its own (`argos_replay`, deleted whenever the server starts)
+and lays down the terrain around the start, while the Console shows how far it got. Then **Watch in game** takes
+them in at once, paused at the start: the minute plays again with the players as they looked, the mobs, arrows and
+explosions, the items lying around and flying to whoever picks them up, the blocks changing, the recorded player
+outlined, and with its sounds: steps, hits, hurt and dying mobs, shots, blocks breaking, explosions, deeper in slow
+motion. The hotbar is a row of heads that works like a video player: play and pause in the middle, back and forward
+next to it by a jump that a right-click on either changes (0.1 s to 10 s), the speed beside those (right-click
+faster, left-click slower, 0.1× to 4×) and a jump to the moment of the flag, the players at the start (go to them,
+or see through their eyes), and a red X back. The action bar shows the time and the ping of the player in view at
+that moment; the chat shows what the players wrote, when they wrote it, and marks each hit with its distance.
+Inventory, game mode and place are kept on disk until the staff member is back, also over a disconnect or a restart.
+A prepared replay waits ten minutes. The others in the replay are shown with packets to the viewer only, so it needs
+PacketEvents (part of the Agent); what a server version cannot show, such as a kind of animation, is left out
+instead of ending the replay. The section also lists the hits given and taken with distance and damage. Recordings
+are kept as long as flags (`argos.core.retention.flags`, 90 days). Turn the blackbox off with `record.blackbox:
+false` in the Agent's `config.yml`, or only the mobs, projectiles and items with `record.blackbox-entities: false`.
+
 Each staff member sets the Console's look under *Your account → Appearance*: a theme (Argos Light or Dark, or
 following the system, and palettes after Material Theme UI: Lighter, Solarized, Oceanic, Palenight, Deep Ocean,
 Darker), an accent colour, and the options high contrast, compact and reduce animations. The choice is kept with
@@ -82,6 +118,13 @@ which are ordinary roles Managers can change, rename or delete:
 | Senior Moderator | also security bans, permanent and IP bans, cases with a security ban, handing cases to others, revoking punishments of lower ranks |
 | Admin | also what a score is made of and country, provider and VPN use of a player's connections (both logged), revoking any punishment, the audit log |
 | Manager | everything, always; the only role that manages staff, roles and Console accounts. It stays on top and cannot be changed |
+
+A role can be set so that its **permanent bans need a second approval** (*Permanent bans need a second approval* in
+Manage → Roles). A verdict of such a role that would ban permanently waits until another staff member of at least the
+same rank who may ban permanently approves it in the case; until then nothing is punished, and the case shows who
+asked and why. The other staff member can approve or decline it with a reason, the one who asked can withdraw it, and
+handing the case to someone else drops it. Staff of that role cannot ban permanently in game or with an emergency
+ban either.
 
 ### Roles from permission nodes
 
@@ -110,6 +153,11 @@ Everything done in the Console that changes something lands in the audit log, as
 Sensitive actions need a code from the authenticator app: most of them one from the last few minutes, while
 locking, unlocking, approving or resetting a Console account and every change to roles need their own code each
 time.
+
+Staff can add **passkeys** under *Your account* (a fingerprint, face or PIN on their device, or a security key) and
+then log in with them without a password, and use them wherever the Console asks for a code. Passkeys are bound to
+the address in `ARGOS_PUBLIC_URL`, so set it before anyone adds one; after moving the Console to another address,
+everyone adds theirs again.
 
 Each catalogue reason has a small icon, which staff see when they pick reasons for a verdict; Managers choose it
 when they edit the catalogue.
@@ -225,6 +273,14 @@ how fast the database answers and how busy its connections are, which servers ar
 events each sent per minute over the last hour, and the warnings and errors the Core logged since it started, with
 hints such as a proxy that is not connected or a Console without HTTPS. It needs the permission `status.view`, which
 Admins have from the start. Everything on it is kept in memory and starts over when the Core restarts.
+
+## Notifications
+
+*Manage → Notifications* sends messages to Discord channels through webhooks: when a case becomes critical, when a
+player appeals, and when a Panoptes rule tells the staff online. Each webhook chooses which of these it gets
+and can send a test message. Only Discord webhook addresses are accepted, they are stored encrypted with the Console
+key, and the messages mention nobody, whatever a player's name or appeal says. It needs the permission
+`notifications.manage`.
 
 ## Panoptes: rules that watch and act
 
@@ -412,6 +468,42 @@ and `ARGOS_DB_PASSWORD`. The Core does not start without a database password, or
 
 Docker Compose publishes the Core on `127.0.0.1:8080` only, for the reverse proxy on the same machine.
 
+The Core reports its health and metrics on a second port, `8081`, bound to `127.0.0.1` (`ARGOS_MANAGEMENT_PORT`,
+`ARGOS_MANAGEMENT_ADDRESS`), never on the Console's port: `/actuator/health` (with `/liveness` and `/readiness`
+for orchestrators) and `/actuator/prometheus` for Prometheus, with the usual JVM, HTTP and database metrics and
+Argos' own (`argos_servers_connected`, `argos_players_online`, `argos_cases_open` by priority, `argos_cases_unassigned`,
+`argos_appeals_open`, `argos_security_bans`, `argos_emergency_active`, `argos_events_received_total` by server).
+The root of the port, `http://localhost:8081/`, links to both. Docker Compose uses the health endpoint for its
+health check.
+
+To scrape the metrics from another container or machine, set `ARGOS_MANAGEMENT_ADDRESS=0.0.0.0` and
+`ARGOS_MANAGEMENT_TOKEN` to a long random token (`openssl rand -hex 32`, at least 32 characters), and allow only
+your Prometheus to reach the port. Everything on the port but the index page and the health checks then wants the
+token. The Core does not start when the port listens beyond `127.0.0.1` without a token, or when health and metrics
+would share the Console's port. Prometheus sends the token like this:
+
+```yaml
+scrape_configs:
+  - job_name: argos
+    metrics_path: /actuator/prometheus
+    authorization:
+      credentials_file: /etc/prometheus/argos-token
+    static_configs:
+      - targets: ["core:8081"]
+```
+
+If no Manager can log in any more, e.g. after every Manager's account was locked, unlock or delete an account from
+the command line:
+
+```bash
+java -jar argos-core.jar --unlock-console=Steve
+java -jar argos-core.jar --reset-console=Steve   # deletes the account; set up a new one with /console setup
+```
+
+On the very first start, before the proxy has ever talked to the Core, `login.allow-when-core-unknown=true` lets
+players in while the Core is unreachable, since no bans are known yet. After that, the proxy keeps a copy of all bans
+on disk and checks against it.
+
 ### GeoIP
 
 With a free MaxMind account, the Console shows country, provider and VPN use of a player's connections, and a VPN
@@ -429,15 +521,3 @@ with `ARGOS_GEOIP_HOSTING_ASNS=12345,67890`. With MaxMind's paid Anonymous IP da
 on any network.
 
 Country and provider are looked up when a player connects; addresses seen before get them with their next session.
-
-If no Manager can log in any more, e.g. after every Manager's account was locked, unlock or delete an account from
-the command line:
-
-```bash
-java -jar argos-core.jar --unlock-console=Steve
-java -jar argos-core.jar --reset-console=Steve   # deletes the account; set up a new one with /console setup
-```
-
-On the very first start, before the proxy has ever talked to the Core, `login.allow-when-core-unknown=true` lets
-players in while the Core is unreachable, since no bans are known yet. After that, the proxy keeps a copy of all bans
-on disk and checks against it.

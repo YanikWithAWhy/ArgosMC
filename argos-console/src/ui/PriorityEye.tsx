@@ -82,7 +82,8 @@ export function PriorityBadge({ score, priority, breakdown, risk, urgency, size 
         {eye}
       </button>
       <Dialog open={open} onClose={() => setOpen(false)} title={`${PRIORITY_NAMES[priority]} priority`}
-        description={`Score ${score}: risk ${risk}, urgency ${urgency}. Risk says how likely the player broke the rules, urgency how soon someone should look.`}>
+        description={`Score ${score}: risk ${risk}, urgency ${urgency}. Risk is how likely the player broke the rules.
+          Urgency is how soon someone should look.`}>
         {factors.isPending ? <Loading label="Working out the score…" />
           : factors.isError ? <ErrorNote error={factors.error} />
           : <FactorList factors={factors.data} />}

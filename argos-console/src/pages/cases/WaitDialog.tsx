@@ -41,7 +41,7 @@ export function WaitDialog({ caseId, open, onClose }: { caseId: number; open: bo
 
   return (
     <Dialog open={open} onClose={onClose} title="Put the case on hold"
-      description="Say what the case waits for. When the time is up, it is back in progress, waited for or not.">
+      description="Say what the case is waiting for. When the time is up, it goes back to in progress either way.">
       <form onSubmit={submit} className="flex flex-col gap-5">
         <Field label="Waiting for" hint="For example: a recording from the reporter, or the player’s statement.">
           <Input name="waiting-for" value={waitingFor} onChange={(event) => setWaitingFor(event.target.value)}

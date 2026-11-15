@@ -14,6 +14,7 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /** Errors of the Console API as {@code {"code": ..., "message": ...}} with a fitting HTTP status. */
@@ -34,6 +35,12 @@ class ApiExceptionHandler {
             MissingServletRequestParameterException.class, ProtocolException.class, IllegalArgumentException.class})
     ResponseEntity<ApiError> badRequest(Exception e) {
         return ResponseEntity.badRequest().body(new ApiError(ErrorCodes.INVALID_REQUEST, "The request is not valid"));
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    ResponseEntity<ApiError> tooLarge(Exception e) {
+        return ResponseEntity.badRequest().body(new ApiError(ErrorCodes.INVALID_REQUEST,
+                "Pictures are limited to 10 MB"));
     }
 
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)

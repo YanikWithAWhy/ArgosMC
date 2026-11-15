@@ -50,15 +50,15 @@ export default function EmergencyPage() {
       <div className="flex flex-col gap-1">
         <h2 className="text-[1.25rem]">Emergency mode</h2>
         <p className="text-ink-2">
-          Normally punishments are the verdicts of cases. In emergency mode, staff allowed to punish in game can also
-          use /punish, recorded as emergency punishments. It ends by itself after 24 hours. Whoever may switch it here
-          can also do so with /argos emergency in game.
+          Normally, punishments come from case verdicts. In emergency mode, staff who may punish in game can also use
+          /punish, and these are recorded as emergency punishments. It ends by itself after 24 hours. Anyone who can
+          switch it here can also use /argos emergency in game.
         </p>
       </div>
       {state.data.inGamePunishmentsByConfig ? (
         <p className="rounded-md border border-line bg-surface-2 p-3">
-          The config of a proxy or standalone server allows /punish in game at any time, so the emergency mode
-          changes nothing there.
+          A proxy or standalone server allows /punish at any time in its config, so emergency mode makes no difference
+          there.
         </p>
       ) : null}
       {current ? (

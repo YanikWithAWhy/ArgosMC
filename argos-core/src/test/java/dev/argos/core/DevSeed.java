@@ -19,6 +19,7 @@ import dev.argos.core.staff.StaffDirectory;
 import dev.argos.core.support.Sql;
 import dev.argos.protocol.rpc.ReportRequest;
 import java.nio.charset.StandardCharsets;
+import java.sql.Types;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -30,6 +31,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.annotation.Profile;
 import org.springframework.context.event.EventListener;
+import org.springframework.jdbc.core.SqlParameterValue;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -133,6 +135,7 @@ class DevSeed {
         flag(blaze, lobby, "grim", "Timer", 22, 6, 40, now.minus(Duration.ofMinutes(5)));
         report(creeper, "CreeperQueen", "BlazeRunner_07", "hacking", "flies around and hits from far away", lobby);
         report(moss, "MossyMiner", "BlazeRunner_07", "hacking", null, lobby);
+        blackbox(blaze, creeper, moss, lobby, now.minus(Duration.ofMinutes(9)));
 
         // Reports about chat, from players with a good record.
         report(pixel, "PixelPirate", "NotchFan2011", "chat", "spams a discord link every minute", lobby);
@@ -330,5 +333,25 @@ class DevSeed {
         info.addProperty("brand", player.hashCode() % 3 == 0 ? "fabric" : "vanilla");
         info.addProperty("locale", "de_de");
         return info;
+    }
+
+    /** The minute before the Reach flag, to watch in game; see {@link DevReplay}. */
+    private void blackbox(UUID flagged, UUID opponent, UUID bystander, long server, Instant at) {
+        try {
+            DevReplay.Result replay = DevReplay.build(flagged, "BlazeRunner_07", opponent, "CreeperQueen", bystander,
+                    "MossyMiner", at.toEpochMilli());
+            JsonObject data = replay.light();
+            data.addProperty("trigger", "flag");
+            data.addProperty("detail", "grim: Reach");
+            jdbc.sql("""
+                    INSERT INTO blackbox_recordings (player_uuid, server_id, recorded_at, trigger, detail, data, replay)
+                    VALUES (?, ?, ?, 'flag', 'grim: Reach', ?::jsonb, ?)
+                    """)
+                    .params(flagged, server, Sql.utc(at), data.toString(),
+                            new SqlParameterValue(Types.BINARY, replay.packed()))
+                    .update();
+        } catch (java.io.IOException e) {
+            log.warn("The example blackbox recording could not be made", e);
+        }
     }
 }

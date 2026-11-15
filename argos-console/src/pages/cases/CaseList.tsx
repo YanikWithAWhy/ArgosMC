@@ -125,10 +125,10 @@ function EmptyCases({ filter }: { filter: CaseFilter }) {
     return <Empty title="No case matches">Clear the search or the priority filter to see all cases.</Empty>;
   }
   if (filter.view === "mine") {
-    return <Empty title="You have no cases">Take one from the open cases; it then shows up here.</Empty>;
+    return <Empty title="You have no cases">Take a case from the open cases and it shows up here.</Empty>;
   }
   if (filter.view === "closed") {
     return <Empty title="No closed cases yet" />;
   }
-  return <Empty title="Nothing waits">New reports, security bans and suspicious flags land here.</Empty>;
+  return <Empty title="Nothing waits">New reports, security bans and suspicious flags show up here.</Empty>;
 }
