@@ -3,10 +3,10 @@ import { Clapperboard, Gamepad2 } from "lucide-react";
 import { useState } from "react";
 import { get, post, query } from "../../api/client";
 import { formatDateTime } from "../../lib/format";
-import { ErrorNote, Loading, Section } from "../../ui/bits";
+import { ErrorNote, Loading } from "../../ui/bits";
 import { Button } from "../../ui/Button";
 
-interface BlackboxSummary {
+export interface BlackboxSummary {
   id: number;
   at: string;
   server: string;
@@ -36,30 +36,22 @@ interface BlackboxRecording {
   };
 }
 
-/**
- * The player's blackbox recordings around the case: the minute before each flag or report, to watch again in game
- * with everyone who was near. The hits given and taken are here too, as numbers.
- */
-export function BlackboxSection({ playerId, from, to }: { playerId: string; from: string; to: string | null }) {
-  const list = useQuery({
+/** The player's blackbox recordings between two moments: the minute before each flag or report. */
+export function useRecordings(playerId: string, from: string, to: string | null) {
+  return useQuery({
     queryKey: ["blackbox", playerId, from, to],
     queryFn: () => get<BlackboxSummary[]>(`/players/${playerId}/blackbox${query({ from, to })}`),
   });
-  const items = list.data ?? [];
+}
+
+/**
+ * Recordings to watch again in game, with everyone who was near; the hits given and taken are here too, as numbers.
+ */
+export function RecordingList({ items }: { items: BlackboxSummary[] }) {
   return (
-    <Section title={`Blackbox (${items.length})`} id="case-blackbox">
-      <p className="max-w-[64ch] text-ink-2">
-        The minute before a flag or report. Prepare it on the server you are on, then watch it in game. It plays back in
-        a world of its own with everyone who was nearby, and you return to where you were afterwards.
-      </p>
-      {list.isPending ? <Loading /> : list.isError ? <ErrorNote error={list.error} /> : items.length === 0 ? (
-        <p className="text-ink-2">No recordings for this case.</p>
-      ) : (
-        <ul className="m-0 flex list-none flex-col gap-2 p-0">
-          {items.map((item) => <Recording key={item.id} item={item} />)}
-        </ul>
-      )}
-    </Section>
+    <ul className="m-0 flex list-none flex-col gap-2 p-0">
+      {items.map((item) => <Recording key={item.id} item={item} />)}
+    </ul>
   );
 }
 
@@ -70,7 +62,8 @@ interface ReplayState {
   message: string | null;
 }
 
-function Recording({ item }: { item: BlackboxSummary }) {
+/** One recording: what set it off, preparing and watching it in game, and its hits. */
+export function Recording({ item }: { item: BlackboxSummary }) {
   const [showHits, setShowHits] = useState(false);
   const client = useQueryClient();
   const key = ["blackbox", "replay", item.id];

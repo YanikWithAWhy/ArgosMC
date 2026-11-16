@@ -82,6 +82,11 @@ export function ordinal(n: number): string {
   return `${n}${suffix}`;
 }
 
+/** "no reports", "1 report", "3 reports"; give the plural where adding an s is wrong. */
+export function countOf(count: number, noun: string, plural = `${noun}s`): string {
+  return count === 0 ? `no ${plural}` : count === 1 ? `1 ${noun}` : `${count.toLocaleString("en-GB")} ${plural}`;
+}
+
 export const STATUS_NAMES: Record<CaseStatus, string> = {
   NEW: "New",
   IN_PROGRESS: "In progress",

@@ -35,6 +35,8 @@ class PlayerController {
     /** Within one session, most players fit on one page. */
     private static final int SESSION_TIMELINE_LIMIT = 200;
     private static final int SESSIONS_LIMIT = 20;
+    /** The most a page may hold when asked for: the timeline strip loads a whole stretch at once. */
+    private static final int TIMELINE_MAX_LIMIT = 2000;
 
     private final PlayerQueries queries;
     private final PlayerProfiles profiles;
@@ -84,16 +86,19 @@ class PlayerController {
      * @param before only entries older than this, for paging; now if left out
      * @param after only entries from then on, e.g. within one session
      * @param kinds comma-separated, see {@link Views.TimelineEntry#kind()}; all if left out
+     * @param limit how many entries a page holds, up to 2000; 60, or 200 with {@code after}, if left out
      */
     @GetMapping("/{id}/timeline")
     Views.Timeline timeline(ConsoleUser user, @PathVariable UUID id, @RequestParam(required = false) Instant before,
-            @RequestParam(required = false) Instant after, @RequestParam(required = false) String kinds) {
+            @RequestParam(required = false) Instant after, @RequestParam(required = false) String kinds,
+            @RequestParam(required = false) Integer limit) {
         access.require(user, Permission.CASES_VIEW);
         Set<String> selected = kinds == null || kinds.isBlank() ? PlayerQueries.TIMELINE_KINDS
                 : Arrays.stream(kinds.split(",")).map(kind -> kind.strip().toLowerCase(Locale.ROOT))
                         .filter(PlayerQueries.TIMELINE_KINDS::contains).collect(Collectors.toUnmodifiableSet());
-        return queries.timeline(id, before == null ? Instant.now() : before, after,
-                after == null ? TIMELINE_LIMIT : SESSION_TIMELINE_LIMIT, selected);
+        int size = limit != null ? Math.clamp(limit, 1, TIMELINE_MAX_LIMIT)
+                : after == null ? TIMELINE_LIMIT : SESSION_TIMELINE_LIMIT;
+        return queries.timeline(id, before == null ? Instant.now() : before, after, size, selected);
     }
 
     /** Visits to the network, newest first, with where the player went and how much happened in each. */

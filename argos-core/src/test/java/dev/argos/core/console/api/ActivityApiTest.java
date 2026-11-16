@@ -101,6 +101,33 @@ class ActivityApiTest extends CoreIntegrationTest {
     }
 
     @Test
+    void aStretchComesInPagesOfTheAskedSize() throws Exception {
+        TestPlayer target = player("Paged");
+        CoreClient agent = connected(AGENT_TOKEN, ServerRole.AGENT);
+        for (String message : new String[] {"one", "two", "three"}) {
+            JsonObject chat = new JsonObject();
+            chat.addProperty("message", message);
+            agent.send(Events.player(EventTypes.CHAT, target.id(), target.name(), chat));
+        }
+        awaitUntil(() -> jdbc.sql("SELECT count(*) FROM events WHERE player_uuid = ? AND type = 'chat'")
+                .param(target.id()).query(Integer.class).single() == 3);
+        ConsoleHttp browser = loggedIn(TestRoles.MODERATOR);
+        String base = "/api/players/" + target.id() + "/timeline?kinds=chat&after="
+                + encode(Instant.now().minusSeconds(3600));
+
+        JsonObject first = browser.get(base + "&limit=2").json();
+
+        assertEquals(2, first.getAsJsonArray("entries").size());
+        assertFalse(first.get("next").isJsonNull(), "there is more");
+        assertEquals(3, browser.get(base + "&limit=100000").json().getAsJsonArray("entries").size(),
+                "a limit above the most is capped, not refused");
+    }
+
+    private static String encode(Instant instant) {
+        return URLEncoder.encode(instant.toString(), StandardCharsets.UTF_8);
+    }
+
+    @Test
     void staffActivityShowsWhatWasDoneButNotWhoLookedToModerators() throws Exception {
         TestPlayer target = player("Watched");
         ConsoleHttp moderator = loggedIn(TestRoles.MODERATOR);

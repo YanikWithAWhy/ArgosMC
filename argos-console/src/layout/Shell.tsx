@@ -6,6 +6,7 @@ import { get, post } from "../api/client";
 import type { EmergencyState } from "../api/types";
 import { formatDateTime } from "../lib/format";
 import { useAppearance } from "../lib/useAppearance";
+import { useHeightVar } from "../lib/useHeightVar";
 import { applyAppearance } from "../lib/theme";
 import { ME_KEY, useSession } from "../session/session";
 import { GlobalSearch } from "../ui/GlobalSearch";
@@ -44,8 +45,10 @@ export function Shell() {
 function TopBar() {
   // The overview has the big search box; elsewhere a small one sits up here.
   const onOverview = useLocation().pathname === "/";
+  const header = useRef<HTMLElement>(null);
+  useHeightVar(header, "--top-bar-height");
   return (
-    <header className="sticky top-0 z-30 border-b border-line bg-surface/95 backdrop-blur">
+    <header ref={header} className="sticky top-0 z-30 border-b border-line bg-surface/95 backdrop-blur">
       <div className="mx-auto flex max-w-[1680px] flex-wrap items-center gap-x-6 gap-y-1 px-4 py-2 lg:flex-nowrap">
         <Link to="/" className="flex items-center gap-2 rounded py-1 no-underline" aria-label="Argos Console, overview">
           <ArgosMark className="size-7" />

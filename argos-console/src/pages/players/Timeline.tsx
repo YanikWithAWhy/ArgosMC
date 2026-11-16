@@ -1,48 +1,17 @@
-import {
-  ArrowRightLeft, ChevronDown, Crosshair, Flag, Gavel, Inbox, LogIn, MessageSquare, MessageSquareWarning, ShieldAlert, ShieldBan,
-  Skull, StickyNote, Terminal, type LucideIcon,
-} from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
-import { useSessionEntries, useSessions, useTimeline } from "../../api/queries";
+import { SESSION_KINDS, useSessionEntries, useSessions, useTimeline, type TimeWindow } from "../../api/queries";
 import type { SessionSummary, TimelineEntry, TimelineKind } from "../../api/types";
-import { formatDate, formatDuration, formatSeconds, formatTime } from "../../lib/format";
-import { Empty, ErrorNote, Loading } from "../../ui/bits";
+import { formatDate, formatDateTime, formatDuration, formatSeconds, formatTime } from "../../lib/format";
+import { Empty, ErrorNote, Loading, TextButton } from "../../ui/bits";
 import { Button } from "../../ui/Button";
+import { ActivityGraph, GROUPS, iconOf, MOMENT_KINDS, type GraphMarker, type GroupId, type Range } from "./ActivityGraph";
 import { MomentDialog, type Moment } from "./MomentDialog";
 
-interface Filter {
-  label: string;
-  kinds: TimelineKind[];
-}
-
-const FILTERS: Filter[] = [
-  { label: "Sessions", kinds: ["session"] },
-  { label: "Server changes", kinds: ["switch"] },
-  { label: "Chat", kinds: ["chat", "filtered"] },
-  { label: "Commands", kinds: ["command"] },
-  { label: "In game", kinds: ["game", "kill"] },
-  { label: "Flags", kinds: ["flag"] },
-  { label: "Reports", kinds: ["report", "reported"] },
-  { label: "Punishments", kinds: ["punishment"] },
-  { label: "Cases and notes", kinds: ["case", "note"] },
-];
-
-const ICONS: Record<TimelineKind, LucideIcon> = {
-  session: LogIn,
-  switch: ArrowRightLeft,
-  punishment: Gavel,
-  report: Flag,
-  reported: MessageSquareWarning,
-  flag: ShieldAlert,
-  note: StickyNote,
-  case: Inbox,
-  chat: MessageSquare,
-  command: Terminal,
-  game: Skull,
-  kill: Crosshair,
-  filtered: ShieldBan,
-};
+const DAY_MS = 86_400_000;
+/** "Show in the list" shows this long before and after the moment. */
+const AROUND_MS = 15 * 60_000;
 
 const TONES: Partial<Record<TimelineKind, string>> = {
   punishment: "text-p1",
@@ -53,23 +22,38 @@ const TONES: Partial<Record<TimelineKind, string>> = {
   case: "text-teal",
 };
 
-/** Entries that happened on a game server, so the moment around them can be opened. */
-const MOMENT_KINDS = new Set<TimelineKind>(["chat", "command", "flag", "game", "kill", "report", "reported", "switch",
-  "filtered"]);
-
 type View = "sessions" | "all";
 
 /**
- * Everything Argos knows about a player. By session, it reads like a log of each visit: where they went and what
- * they did, in order. Everything shows all entries newest first, with filters.
+ * Everything Argos knows about a player. The window on top shows every event as a node in time, to move along, zoom,
+ * filter and search; its chips choose what the window and the list show, and a node picked in it can narrow the list
+ * to the time around it. By session, the list reads like a log of each visit: where they went and what they did, in
+ * order. Everything shows all entries newest first.
+ *
+ * @param around what the window loads first, e.g. the two weeks before a case; the last 30 days if left out
+ * @param markers moments to mark across the window, e.g. when the case was opened
  */
-export function Timeline({ playerId, playerName, initialView = "sessions" }: {
+export function Timeline({ playerId, playerName, initialView = "sessions", around, markers }: {
   playerId: string;
   playerName: string;
   initialView?: View;
+  around?: Range;
+  markers?: GraphMarker[];
 }) {
   const [view, setView] = useState<View>(initialView);
   const [moment, setMoment] = useState<Moment | null>(null);
+  const [hidden, setHidden] = useState<GroupId[]>([]);
+  const [zoom, setZoom] = useState<Range | null>(null);
+  const showInList = (at: number) => {
+    setZoom({ from: at - AROUND_MS, to: at + AROUND_MS, label: "Around a moment" });
+    setView("all");
+  };
+  const [lastMonth] = useState<Range>(() => ({ from: Date.now() - 30 * DAY_MS, to: Date.now(), label: "Last 30 days" }));
+  const kinds = GROUPS.filter((group) => !hidden.includes(group.id)).flatMap((group) => group.kinds);
+  const stretch: TimeWindow | null = zoom
+    ? { from: new Date(zoom.from).toISOString(), to: new Date(zoom.to).toISOString() } : null;
+  const toggle = (id: GroupId) =>
+    setHidden((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id]);
   const openMoment = (entry: TimelineEntry) => {
     const server = typeof entry.data.server === "string" ? entry.data.server : null;
     if (server) {
@@ -78,7 +62,10 @@ export function Timeline({ playerId, playerName, initialView = "sessions" }: {
   };
   return (
     <div className="flex flex-col gap-4">
-      <div role="group" aria-label="Show the timeline" className="flex w-fit rounded-md border border-line-strong p-0.5">
+      <ActivityGraph playerId={playerId} around={around ?? lastMonth} markers={markers} hidden={hidden} onToggle={toggle}
+        onMoment={openMoment} onShowInList={showInList} />
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div role="group" aria-label="Show the timeline" className="flex w-fit rounded-md border border-line-strong p-0.5">
         {([["sessions", "By session"], ["all", "Everything"]] as const).map(([value, label]) => (
           <button key={value} type="button" aria-pressed={view === value} onClick={() => setView(value)}
             className={`rounded px-3 py-1 text-[0.875rem] font-medium ${view === value
@@ -86,47 +73,42 @@ export function Timeline({ playerId, playerName, initialView = "sessions" }: {
             {label}
           </button>
         ))}
+        </div>
+        {zoom ? (
+          <p className="text-[0.8125rem] text-ink-2">
+            Only {formatDateTime(stretch!.from)} to {formatDateTime(stretch!.to)}, around the moment picked above.{" "}
+            <TextButton onClick={() => setZoom(null)}>Show all</TextButton>
+          </p>
+        ) : null}
       </div>
-      {view === "sessions"
-        ? <SessionList playerId={playerId} onMoment={openMoment} />
-        : <AllEntries playerId={playerId} onMoment={openMoment} />}
+      {kinds.length === 0 ? (
+        <Empty title="Everything is switched off">Switch on at least one kind of event under the window.</Empty>
+      ) : view === "sessions"
+        ? <SessionList playerId={playerId} kinds={kinds} stretch={stretch} onMoment={openMoment} />
+        : <AllEntries playerId={playerId} kinds={kinds} stretch={stretch} onMoment={openMoment} />}
       <MomentDialog key={moment ? `${moment.server}-${moment.at}` : "none"} moment={moment} onClose={() => setMoment(null)} />
     </div>
   );
 }
 
-function AllEntries({ playerId, onMoment }: { playerId: string; onMoment: (entry: TimelineEntry) => void }) {
-  const [hidden, setHidden] = useState<string[]>([]);
-  const kinds = FILTERS.filter((filter) => !hidden.includes(filter.label)).flatMap((filter) => filter.kinds);
-  const timeline = useTimeline(playerId, kinds);
+function AllEntries({ playerId, kinds, stretch, onMoment }: {
+  playerId: string;
+  kinds: TimelineKind[];
+  stretch: TimeWindow | null;
+  onMoment: (entry: TimelineEntry) => void;
+}) {
+  const timeline = useTimeline(playerId, kinds, stretch);
   const entries = timeline.data?.pages.flatMap((page) => page.entries) ?? [];
-
-  function toggle(label: string) {
-    setHidden((current) => current.includes(label) ? current.filter((value) => value !== label) : [...current, label]);
-  }
 
   return (
     <div className="flex flex-col gap-4">
-      <div role="group" aria-label="Show in the timeline" className="flex flex-wrap gap-1.5">
-        {FILTERS.map((filter) => {
-          const on = !hidden.includes(filter.label);
-          return (
-            <button key={filter.label} type="button" aria-pressed={on} onClick={() => toggle(filter.label)}
-              className={`rounded-full border px-2.5 py-1 text-[0.8125rem] transition-colors ${on
-                ? "border-teal bg-teal-soft text-teal" : "border-line text-ink-3 hover:text-ink"}`}>
-              {filter.label}
-            </button>
-          );
-        })}
-      </div>
-      {kinds.length === 0 ? (
-        <Empty title="Everything is filtered out">Switch on at least one kind of entry above.</Empty>
-      ) : timeline.isPending ? (
+      {timeline.isPending ? (
         <Loading label="Loading the timeline…" />
       ) : timeline.isError ? (
         <ErrorNote error={timeline.error} />
       ) : entries.length === 0 ? (
-        <Empty title="Nothing recorded yet">Sessions, reports, flags and punishments show up here.</Empty>
+        stretch ? <Empty title="Nothing in this stretch">Pick another node in the window, or show all.</Empty>
+          : <Empty title="Nothing recorded yet">Sessions, reports, flags and punishments show up here.</Empty>
       ) : (
         <>
           <ol className="m-0 flex list-none flex-col p-0">
@@ -136,7 +118,8 @@ function AllEntries({ playerId, onMoment }: { playerId: string; onMoment: (entry
               return (
                 <li key={`${entry.kind}-${entry.at}-${index}`} className="[contain-intrinsic-size:auto_3.5rem] [content-visibility:auto]">
                   {!previous || formatDate(previous.at) !== day ? (
-                    <h3 className="dense sticky top-[3.75rem] z-10 bg-bg/95 py-1.5 text-[0.8125rem] font-semibold text-ink-2">
+                    <h3 className="dense sticky top-[var(--top-bar-height,3.75rem)] z-10 bg-bg/95 py-1.5 text-[0.8125rem]
+                      font-semibold text-ink-2 md:top-[calc(var(--top-bar-height,3.75rem)+var(--case-bar-height,0px))]">
                       {day}
                     </h3>
                   ) : null}
@@ -158,9 +141,19 @@ function AllEntries({ playerId, onMoment }: { playerId: string; onMoment: (entry
   );
 }
 
-function SessionList({ playerId, onMoment }: { playerId: string; onMoment: (entry: TimelineEntry) => void }) {
-  const sessions = useSessions(playerId);
-  const items = sessions.data?.pages.flatMap((page) => page.sessions) ?? [];
+function SessionList({ playerId, kinds, stretch, onMoment }: {
+  playerId: string;
+  kinds: TimelineKind[];
+  stretch: TimeWindow | null;
+  onMoment: (entry: TimelineEntry) => void;
+}) {
+  const sessions = useSessions(playerId, stretch?.to ?? null);
+  const loaded = sessions.data?.pages.flatMap((page) => page.sessions) ?? [];
+  // Within a stretch: the sessions that overlap it. They come newest first, so once one began before the stretch,
+  // older pages hold nothing more.
+  const items = stretch ? loaded.filter((session) => session.endedAt === null || session.endedAt >= stretch.from) : loaded;
+  const more = sessions.hasNextPage && (!stretch || (loaded.at(-1)?.startedAt ?? "") >= stretch.from);
+  const entryKinds = SESSION_KINDS.filter((kind) => kinds.includes(kind));
   if (sessions.isPending) {
     return <Loading label="Loading the sessions…" />;
   }
@@ -168,18 +161,20 @@ function SessionList({ playerId, onMoment }: { playerId: string; onMoment: (entr
     return <ErrorNote error={sessions.error} />;
   }
   if (items.length === 0) {
-    return <Empty title="No sessions yet">Each visit to the network shows up here with what happened during it.</Empty>;
+    return stretch ? <Empty title="No sessions in this stretch">Pick another node in the window, or show all.</Empty>
+      : <Empty title="No sessions yet">Each visit to the network shows up here with what happened during it.</Empty>;
   }
   return (
     <div className="flex flex-col gap-3">
       <ol className="m-0 flex list-none flex-col gap-2 p-0">
         {items.map((session, index) => (
           <li key={session.startedAt}>
-            <SessionCard playerId={playerId} session={session} startOpen={index === 0} onMoment={onMoment} />
+            <SessionCard playerId={playerId} session={session} kinds={entryKinds} startOpen={index === 0}
+              onMoment={onMoment} />
           </li>
         ))}
       </ol>
-      {sessions.hasNextPage ? (
+      {more ? (
         <div>
           <Button size="sm" pending={sessions.isFetchingNextPage} onClick={() => void sessions.fetchNextPage()}>
             Show older sessions
@@ -190,14 +185,15 @@ function SessionList({ playerId, onMoment }: { playerId: string; onMoment: (entr
   );
 }
 
-function SessionCard({ playerId, session, startOpen, onMoment }: {
+function SessionCard({ playerId, session, kinds, startOpen, onMoment }: {
   playerId: string;
   session: SessionSummary;
+  kinds: TimelineKind[];
   startOpen: boolean;
   onMoment: (entry: TimelineEntry) => void;
 }) {
   const [open, setOpen] = useState(startOpen);
-  const entries = useSessionEntries(playerId, session.startedAt, session.endedAt, open);
+  const entries = useSessionEntries(playerId, session.startedAt, session.endedAt, kinds, open);
   const length = session.endedAt
     ? Math.round((new Date(session.endedAt).getTime() - new Date(session.startedAt).getTime()) / 1000)
     : null;
@@ -238,8 +234,13 @@ function SessionCard({ playerId, session, startOpen, onMoment }: {
       </button>
       {open ? (
         <div id={panelId} className="border-t border-line px-4 py-2">
-          {entries.isPending ? <Loading /> : entries.isError ? <ErrorNote error={entries.error} /> : lines.length === 0 ? (
-            <p className="py-2 text-ink-2">Nothing was recorded in this session.</p>
+          {kinds.length === 0 ? (
+            <p className="py-2 text-ink-2">What happens in a session is switched off under the window.</p>
+          ) : entries.isPending ? <Loading /> : entries.isError ? <ErrorNote error={entries.error} /> : lines.length === 0 ? (
+            <p className="py-2 text-ink-2">
+              {kinds.length < SESSION_KINDS.length ? "Nothing of the kinds switched on was recorded in this session."
+                : "Nothing was recorded in this session."}
+            </p>
           ) : (
             <ol className="m-0 flex list-none flex-col p-0">
               {lines.map((entry, index) => (
@@ -265,7 +266,7 @@ function TimelineItem({ entry, onMoment, seconds = false }: {
   onMoment: (entry: TimelineEntry) => void;
   seconds?: boolean;
 }) {
-  const Icon = entry.kind === "game" && entry.data.type === "teleport" ? ArrowRightLeft : ICONS[entry.kind];
+  const Icon = iconOf(entry);
   const caseId = typeof entry.data.caseId === "number" ? entry.data.caseId : null;
   const server = typeof entry.data.server === "string" ? entry.data.server : null;
   const place = typeof entry.data.place === "string" ? entry.data.place : null;

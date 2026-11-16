@@ -1,9 +1,8 @@
 import type { CaseEvent } from "../../api/types";
 import { formatDateTime, RESOLUTION_NAMES, STATUS_NAMES } from "../../lib/format";
-import { EmptyLine, Meta, When } from "../../ui/bits";
 
 /** One step in the life of a case, as a sentence. */
-function describe(event: CaseEvent): string {
+export function describe(event: CaseEvent): string {
   const actor = event.actor?.name ?? "Argos";
   const details = event.details ?? {};
   switch (event.kind) {
@@ -51,22 +50,4 @@ function describe(event: CaseEvent): string {
     default:
       return `${actor}: ${event.kind}`;
   }
-}
-
-/** What happened to the case, oldest first. */
-export function CaseHistory({ events }: { events: CaseEvent[] }) {
-  if (events.length === 0) {
-    return <EmptyLine>Nothing has happened to this case yet.</EmptyLine>;
-  }
-  return (
-    <ol className="m-0 flex list-none flex-col gap-3 border-l border-line p-0 pl-4">
-      {events.map((event) => (
-        <li key={event.id} className="relative flex flex-col gap-0.5">
-          <span aria-hidden className="absolute -left-[1.3rem] top-2 size-2 rounded-full bg-line-strong" />
-          <p>{describe(event)}</p>
-          <Meta><When at={event.at} /></Meta>
-        </li>
-      ))}
-    </ol>
-  );
 }

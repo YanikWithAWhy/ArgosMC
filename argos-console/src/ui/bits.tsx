@@ -64,6 +64,8 @@ const NOTICE_TONES = {
   neutral: "border-line bg-surface-2",
   hold: "border-p3/40 bg-p3-soft",
   danger: "border-danger/40 bg-danger-soft",
+  /** Argos' own measures that wait for staff: a locked account, a ban waiting for a second approval */
+  bronze: "border-bronze/50 bg-bronze-soft",
 } as const;
 
 /** A state worth knowing about before going on: a case on hold, a verdict that can still change. */

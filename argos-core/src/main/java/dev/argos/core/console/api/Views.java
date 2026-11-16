@@ -209,6 +209,7 @@ public final class Views {
     public record Timeline(List<TimelineEntry> entries, Instant next) {
     }
 
+
     /** Only for Admins. {@code hash} is a short prefix, enough to tell addresses apart. */
     public record Address(String hash, String country, String provider, Integer asn, Boolean vpn, Instant firstSeen,
             Instant lastSeen, int sessions, int sharedWith) {

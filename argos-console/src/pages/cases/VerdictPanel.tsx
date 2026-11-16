@@ -1,13 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleHelp, Clock, Gavel, ShieldCheck } from "lucide-react";
-import { useEffect, useState, type ComponentType, type FormEvent } from "react";
+import { CircleHelp, Gavel, ShieldCheck } from "lucide-react";
+import { useState, type ComponentType, type FormEvent } from "react";
 import { post } from "../../api/client";
 import { keys, useCatalog } from "../../api/queries";
 import type { CaseDetail, CatalogReason, Resolution, VerdictPreview } from "../../api/types";
 import { formatCatalogLevel, formatDuration, ordinal, RESOLUTION_NAMES } from "../../lib/format";
 import { useUnsavedChanges } from "../../lib/useUnsavedChanges";
 import { useSession } from "../../session/session";
-import { ErrorNote, Meta, Notice, Section, Well, When } from "../../ui/bits";
+import { ErrorNote, Well } from "../../ui/bits";
 import { Button } from "../../ui/Button";
 import { Dialog, DialogActions } from "../../ui/Dialog";
 import { Field, TextArea } from "../../ui/Field";
@@ -203,62 +203,4 @@ function PreviewList({ items, pending }: { items: VerdictPreview[]; pending: boo
       </Well>
     </div>
   );
-}
-
-/** A closed case: its verdict, and while it is fresh the way to change it. */
-export function DecidedVerdict({ detail }: { detail: CaseDetail }) {
-  const client = useQueryClient();
-  const id = detail.summary.id;
-  const secondsLeft = useSecondsUntil(detail.correctableUntil);
-  const reopen = useMutation({
-    mutationFn: () => post<CaseDetail>(`/cases/${id}/reopen`),
-    onSuccess: (updated) => {
-      client.setQueryData(keys.case(id), updated);
-      void client.invalidateQueries({ queryKey: keys.cases });
-    },
-  });
-  const resolution = detail.summary.resolution;
-  return (
-    <Section title="Verdict" id="verdict">
-      <div className="flex flex-col gap-1">
-        <p className={`font-semibold ${RESOLUTION_TONES[resolution ?? "UNCLEAR"]}`}>
-          {resolution ? RESOLUTION_NAMES[resolution] : "Closed"}
-        </p>
-        {detail.justification ? <p className="whitespace-pre-line break-words">{detail.justification}</p> : null}
-        <Meta>
-          Decided by {detail.decidedBy?.name ?? "someone"}
-          {detail.summary.decidedAt ? <>, <When at={detail.summary.decidedAt} /></> : null}
-        </Meta>
-      </div>
-      {secondsLeft > 0 ? (
-        <Notice icon={<Clock aria-hidden className="text-ink-2" />}>
-          <p>
-            You can change this verdict for another {Math.floor(secondsLeft / 60)}:
-            {String(secondsLeft % 60).padStart(2, "0")} min. Changing it takes back the punishments it gave.
-          </p>
-          {reopen.isError ? <ErrorNote error={reopen.error} /> : null}
-          <Button size="sm" pending={reopen.isPending} onClick={() => reopen.mutate()}>Change verdict</Button>
-        </Notice>
-      ) : null}
-    </Section>
-  );
-}
-
-const RESOLUTION_TONES: Record<Resolution, string> = {
-  JUSTIFIED: "text-p1",
-  UNJUSTIFIED: "text-good",
-  UNCLEAR: "text-ink-2",
-};
-
-/** Counts down once a second until the given time. */
-function useSecondsUntil(iso: string | null): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!iso) {
-      return;
-    }
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [iso]);
-  return iso ? Math.max(0, Math.floor((new Date(iso).getTime() - now) / 1000)) : 0;
 }

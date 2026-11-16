@@ -1,10 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ExternalLink, ImagePlus, Link2, Play, Trash2 } from "lucide-react";
+import { ExternalLink, Play, Trash2 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { del, get, isApiError, post, upload } from "../../api/client";
 import type { Evidence } from "../../api/types";
-import { useSession } from "../../session/session";
-import { ErrorNote, Loading, Section, When } from "../../ui/bits";
+import { ErrorNote, Meta, When } from "../../ui/bits";
 import { Button } from "../../ui/Button";
 import { Dialog, DialogActions } from "../../ui/Dialog";
 import { Field, Input } from "../../ui/Field";
@@ -32,55 +31,47 @@ function embedUrl(item: Evidence): string | null {
   }
 }
 
+/** The screenshots and clips at a case. */
+export function useEvidence(caseId: number) {
+  return useQuery({ queryKey: evidenceKey(caseId), queryFn: () => get<Evidence[]>(`/cases/${caseId}/evidence`) });
+}
+
 /**
- * Screenshots and clips at a case. Pictures are loaded with the Console's header and shown from memory; clips
- * play only after a click, so opening a case contacts no other site.
+ * Screenshots and clips at a case, side by side. Pictures are loaded with the Console's header and shown from
+ * memory; clips play only after a click, so opening a case contacts no other site.
  */
-export function EvidenceSection({ caseId, open }: { caseId: number; open: boolean }) {
-  const { can } = useSession();
+export function EvidenceList({ caseId, items }: { caseId: number; items: Evidence[] }) {
   const client = useQueryClient();
-  const items = useQuery({ queryKey: evidenceKey(caseId), queryFn: () => get<Evidence[]>(`/cases/${caseId}/evidence`) });
-  const [adding, setAdding] = useState<"image" | "link" | null>(null);
   const remove = useMutation({
     mutationFn: (id: number) => del<Evidence[]>(`/cases/${caseId}/evidence/${id}`),
     onSuccess: (updated) => client.setQueryData(evidenceKey(caseId), updated),
   });
-  const mayAdd = open && can("cases.work");
-  const list = items.data ?? [];
   return (
-    <Section title={`Screenshots and clips (${list.length})`} id="case-evidence" actions={mayAdd ? (
-      <span className="flex gap-1">
-        <Button size="sm" variant="quiet" icon={<ImagePlus aria-hidden className="size-4" />}
-          onClick={() => setAdding("image")}>Add screenshot</Button>
-        <Button size="sm" variant="quiet" icon={<Link2 aria-hidden className="size-4" />}
-          onClick={() => setAdding("link")}>Add clip</Button>
-      </span>
-    ) : undefined}>
-      {items.isPending ? <Loading /> : items.isError ? <ErrorNote error={items.error} /> : list.length === 0 ? (
-        <p className="text-ink-2">Nothing added yet.{mayAdd ? " Add screenshots or links to clips the reporter sent." : ""}</p>
-      ) : (
-        <ul className="m-0 grid list-none gap-3 p-0 sm:grid-cols-2">
-          {list.map((item) => (
-            <li key={item.id} className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-3">
-              {item.kind === "IMAGE" ? <Picture caseId={caseId} item={item} /> : <Clip item={item} />}
-              {item.caption ? <p className="break-words">{item.caption}</p> : null}
-              <p className="flex flex-wrap items-center justify-between gap-2 text-[0.8125rem] text-ink-3">
-                <span>{item.addedBy.name}, <When at={item.addedAt} /></span>
-                {item.mayDelete ? (
-                  <Button size="sm" variant="quiet" icon={<Trash2 aria-hidden className="size-3.5" />}
-                    pending={remove.isPending && remove.variables === item.id}
-                    onClick={() => remove.mutate(item.id)}>Remove</Button>
-                ) : null}
-              </p>
-            </li>
-          ))}
-        </ul>
-      )}
+    <>
+      <ul className="m-0 grid list-none gap-3 p-0 sm:grid-cols-2">
+        {items.map((item) => (
+          <li key={item.id} className="flex min-w-0 flex-col gap-2 rounded-lg border border-line bg-surface p-3">
+            {item.kind === "IMAGE" ? <Picture caseId={caseId} item={item} /> : <Clip item={item} />}
+            {item.caption ? <p className="break-words">{item.caption}</p> : null}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Meta>{item.addedBy.name}, <When at={item.addedAt} /></Meta>
+              {item.mayDelete ? (
+                <Button size="sm" variant="quiet" icon={<Trash2 aria-hidden className="size-3.5" />}
+                  pending={remove.isPending && remove.variables === item.id}
+                  onClick={() => remove.mutate(item.id)}>Remove</Button>
+              ) : null}
+            </div>
+          </li>
+        ))}
+      </ul>
       {remove.isError ? <ErrorNote error={remove.error} /> : null}
-      {adding === "image" ? <AddImage caseId={caseId} onClose={() => setAdding(null)} /> : null}
-      {adding === "link" ? <AddLink caseId={caseId} onClose={() => setAdding(null)} /> : null}
-    </Section>
+    </>
   );
+}
+
+/** The window for adding a screenshot or a link to a clip. */
+export function AddEvidenceDialog({ caseId, kind, onClose }: { caseId: number; kind: "image" | "link"; onClose: () => void }) {
+  return kind === "image" ? <AddImage caseId={caseId} onClose={onClose} /> : <AddLink caseId={caseId} onClose={onClose} />;
 }
 
 /** Fetches the picture with the Console's header and shows it from a blob: address. */

@@ -1,40 +1,39 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, Clock, Gavel, UserRoundPlus } from "lucide-react";
-import { useEffect, useId, useState, type ReactNode } from "react";
-import { Link, useNavigate, useParams } from "react-router";
-import { post } from "../../api/client";
-import { keys, useCase, useCaseList } from "../../api/queries";
-import type { CaseDetail, CaseOrigin, Report } from "../../api/types";
-import { formatDateTime, formatDuration, formatTime, REPORT_CATEGORIES } from "../../lib/format";
-import { useSession } from "../../session/session";
+import { ChevronDown } from "lucide-react";
+import { useId, useMemo, useState, type ReactNode } from "react";
+import { Link, useParams } from "react-router";
+import { useCase } from "../../api/queries";
+import type { CaseDetail, Report } from "../../api/types";
+import { formatTime, REPORT_CATEGORIES } from "../../lib/format";
 import {
-  EmptyLine, ErrorNote, Facts, Item, ItemActions, ItemList, Loading, Meta, Notice, OnlineDot, Section, TEXT_ACTION,
-  TextButton, Well, When,
+  EmptyLine, ErrorNote, Facts, Item, ItemActions, ItemList, Loading, Meta, Section, TextButton, Well, When,
 } from "../../ui/bits";
-import { Button, buttonClass } from "../../ui/Button";
 import { Chip } from "../../ui/Chip";
-import { PriorityBadge } from "../../ui/PriorityEye";
 import { Tabs, useTab, type Tab } from "../../ui/Tabs";
+import type { GraphMarker, Range } from "../players/ActivityGraph";
 import { FlagTable } from "../players/FlagTable";
-import { Notes } from "../players/Notes";
-import { PunishmentList } from "../players/PunishmentList";
 import { MomentDialog, type Moment } from "../players/MomentDialog";
 import { Timeline } from "../players/Timeline";
-import { CaseChips } from "./CaseChips";
-import { CaseDrawer } from "./CaseDrawer";
-import { CaseHistory } from "./CaseHistory";
-import { ApprovalPanel } from "./ApprovalPanel";
-import { AssignDialog } from "./AssignDialog";
-import { BlackboxSection } from "./BlackboxSection";
-import { EvidenceSection } from "./EvidenceSection";
-import { DecidedVerdict, VerdictDialog } from "./VerdictPanel";
-import { WaitDialog } from "./WaitDialog";
+import { useRecordings } from "./BlackboxSection";
+import { CaseFeed } from "./CaseFeed";
+import { CaseHeader } from "./CaseHeader";
+import { CaseMedia } from "./CaseMedia";
+import { CaseSidebar, type Back } from "./CaseSidebar";
+import { CaseState } from "./CaseState";
+import { useEvidence } from "./EvidenceSection";
 
 /*
- * The case view follows one plan: a header with the player, the case's labels and what can be done with it; then the
- * evidence in tabs on the left and the facts around it on the right. Every part is a Section, every list of reports,
- * punishments or notes an ItemList, so new parts slot in looking like the rest.
+ * A case answers five questions, each in one place: what is the state and what do I do next (the case bar and the
+ * notices under it), what speaks against the player (Evidence), what happened (Player activity), who did and said
+ * what (History & notes), and who the player is and why the case ranks where it does (the side column). Every part
+ * is a Section, every list an ItemList, so new parts slot in looking like the rest.
  */
+
+/** Recordings and the player's activity reach this far back before the case opened. */
+const BEFORE_CASE_MS = 14 * 86_400_000;
+/** The activity window runs on this long after the verdict. */
+const AFTER_VERDICT_MS = 86_400_000;
+
+const backTo = (caseId: number): Back => ({ from: `/cases/${caseId}`, label: `case #${caseId}` });
 
 /** One case on the whole screen. The case list is in the menu; J and K step through the open cases. */
 export function CasePage() {
@@ -43,214 +42,92 @@ export function CasePage() {
 
   return (
     <div className="mx-auto flex w-full max-w-[1500px] flex-col">
-      <CaseBar id={id} />
+      {/* Keyed by case, so a half-written verdict never carries over to the next case. */}
+      {/* Each its own key: two siblings with the same key would leave the old bar standing on the next case. */}
+      <CaseHeader key={`bar-${id}`} id={id} detail={detail.data} back={backTo(id)} />
       {detail.isPending ? (
         <div className="px-4 py-6 lg:px-8"><Loading label="Loading the case…" /></div>
       ) : detail.isError ? (
         <div className="px-4 py-6 lg:px-8"><ErrorNote error={detail.error} /></div>
       ) : (
-        // Keyed by case, so a half-written verdict never carries over to the next case.
-        <CaseView key={id} detail={detail.data} />
+        <CaseView key={`view-${id}`} detail={detail.data} />
       )}
     </div>
   );
 }
 
-/** The menu, the way back, and the neighbours in the open queue. */
-function CaseBar({ id }: { id: number }) {
-  const navigate = useNavigate();
-  const queue = useCaseList("open", "", "", 0);
-  const items = queue.data?.items ?? [];
-  const index = items.findIndex((row) => row.id === id);
-  const previous = index > 0 ? items[index - 1] : undefined;
-  const next = index >= 0 ? items[index + 1] : items[0];
-
-  useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      const target = event.target as HTMLElement;
-      if (event.altKey || event.ctrlKey || event.metaKey || target.closest("input, textarea, select, dialog, [contenteditable]")) {
-        return;
-      }
-      const goal = event.key === "j" ? next : event.key === "k" ? previous : undefined;
-      if (goal) {
-        navigate(`/cases/${goal.id}`);
-      }
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [next, previous, navigate]);
-
-  return (
-    <nav aria-label="Case navigation" className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5 lg:px-8">
-      <CaseDrawer />
-      <Link to="/" className={buttonClass("quiet", "sm")}>
-        <ArrowLeft aria-hidden className="size-4" /> Overview
-      </Link>
-      <div className="ml-auto flex items-center gap-1">
-        <NeighbourLink id={previous?.id} title="Previous open case (K)">
-          <ChevronLeft aria-hidden className="size-4" /> Previous
-        </NeighbourLink>
-        <NeighbourLink id={next?.id} title="Next open case (J)">
-          Next <ChevronRight aria-hidden className="size-4" />
-        </NeighbourLink>
-      </div>
-    </nav>
-  );
-}
-
-function NeighbourLink({ id, title, children }: { id: number | undefined; title: string; children: ReactNode }) {
-  return id === undefined ? (
-    <span aria-disabled="true" className={`${buttonClass("quiet", "sm")} cursor-default opacity-55 hover:bg-transparent`}>
-      {children}
-    </span>
-  ) : (
-    <Link to={`/cases/${id}`} title={title} className={buttonClass("quiet", "sm")}>{children}</Link>
-  );
-}
-
-/** How a case came about, after "opened 3 hours ago". */
-const ORIGIN_SENTENCES: Record<CaseOrigin, string> = {
-  REPORT: "after players reported",
-  FLAGS: "after the anticheat flagged the player",
-  SECURITY_BAN: "when Argos locked the account with a security ban",
-  STAFF: "by a member of staff",
-  PANOPTES: "after a chat message broke a rule of the chat filter (Panoptes)",
-};
-
-/** Where the player file's back link leads. */
-interface Back {
-  from: string;
-  label: string;
-}
-
-const backTo = (caseId: number): Back => ({ from: `/cases/${caseId}`, label: `case #${caseId}` });
-
 function CaseView({ detail }: { detail: CaseDetail }) {
-  const { can } = useSession();
-  const { summary, player } = detail;
-  const closed = summary.status === "CLOSED";
-  const back = backTo(summary.id);
+  const back = backTo(detail.summary.id);
   return (
-    <article className="flex flex-col gap-8 px-4 pb-16 pt-6 lg:px-8">
-      <header className="flex flex-wrap items-start gap-x-5 gap-y-4">
-        <PriorityBadge score={summary.score} priority={summary.priority} risk={summary.risk} urgency={summary.urgency}
-          breakdown={can("score.breakdown") ? `/cases/${summary.id}/breakdown` : null} />
-        <div className="flex min-w-[12rem] flex-1 flex-col gap-2">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <h1 className="break-all" translate="no">
-              <Link to={`/players/${player.id}`} state={back} className="no-underline hover:underline">{player.name}</Link>
-            </h1>
-            <OnlineDot online={player.online} />
-          </div>
-          <CaseChips row={summary} />
-          <p className="text-ink-2">
-            Case #{summary.id}, opened <When at={summary.openedAt} /> {ORIGIN_SENTENCES[summary.origin] ?? ""}.
-          </p>
-          {summary.status === "WAITING" ? (
-            <Notice tone="hold" icon={<Clock aria-hidden className="text-p3" />}>
-              <p>
-                On hold{summary.waitingUntil ? ` until ${formatDateTime(summary.waitingUntil)}` : ""}, waiting for:{" "}
-                {summary.waitingFor ?? "something"}
-              </p>
-            </Notice>
-          ) : null}
-        </div>
-        {closed ? null : <ApprovalPanel detail={detail} />}
-        {closed ? null : <WorkControls detail={detail} />}
-      </header>
-
-      <div className="grid gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,1fr)_22rem]">
-        <CaseTabs detail={detail} />
-        <aside className="flex min-w-0 flex-col gap-8" aria-label="About the case">
-          {closed ? <DecidedVerdict detail={detail} /> : null}
-          <Section title="Player" id="case-player"
-            actions={<Link to={`/players/${player.id}`} state={back} className={TEXT_ACTION}>Open player file</Link>}>
-            <Facts items={[
-              ["Playtime", formatDuration(player.playtimeSeconds)],
-              ["First joined", <When key="first" at={player.firstSeen} />],
-              ["Last seen", player.online ? `Online now${player.server ? ` on ${player.server}` : ""}`
-                : <When key="last" at={player.lastSeen} />],
-              ["Edition", player.platform === "bedrock" ? "Bedrock" : "Java"],
-              ["Game client", clientName(player.client?.brand)],
-              ["Before this case", capitalize(`${plural(player.counts.punishments, "punishment")}, `
-                + plural(Math.max(0, player.counts.cases - 1), "other case"))],
-            ]} />
-          </Section>
-          <Section title="Punishments from this case" count={detail.punishments.length} id="case-punishments">
-            {detail.punishments.length === 0 ? (
-              <EmptyLine>{closed ? "This case gave no punishments." : "None yet. They come with the verdict."}</EmptyLine>
-            ) : <PunishmentList punishments={detail.punishments} caseId={summary.id} />}
-          </Section>
-          <Notes playerId={player.id} caseId={summary.id} notes={detail.notes} closed={false} />
-        </aside>
+    <article className="flex flex-col gap-6 px-4 pb-16 pt-5 lg:px-8">
+      <CaseState detail={detail} />
+      <div className="grid gap-x-10 gap-y-10 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <CaseTabs detail={detail} back={back} />
+        <CaseSidebar detail={detail} back={back} />
       </div>
     </article>
   );
 }
 
-/** "no punishments", "1 punishment", "3 punishments" */
-function plural(count: number, noun: string): string {
-  return count === 0 ? `no ${noun}s` : count === 1 ? `1 ${noun}` : `${count} ${noun}s`;
-}
-
-const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-
-const MODDED = new Set(["fabric", "forge", "neoforge", "quilt"]);
-
-/** The game client the player joined with, e.g. "vanilla" → "Vanilla, without mods". */
-function clientName(brand: string | null | undefined): string {
-  if (!brand) {
-    return "Unknown";
-  }
-  const name = capitalize(brand);
-  return brand === "vanilla" ? `${name}, without mods` : MODDED.has(brand.toLowerCase()) ? `${name}, with mods` : name;
-}
-
 /** Evidence first; what the player did, and what happened to the case, a click away. */
-function CaseTabs({ detail }: { detail: CaseDetail }) {
+function CaseTabs({ detail, back }: { detail: CaseDetail; back: Back }) {
   const { summary, player } = detail;
   const [moment, setMoment] = useState<Moment | null>(null);
+  const from = new Date(Date.parse(summary.openedAt) - BEFORE_CASE_MS).toISOString();
+  const recordings = useRecordings(player.id, from, summary.decidedAt);
+  const evidence = useEvidence(summary.id);
+  const media = (recordings.data?.length ?? 0) + (evidence.data?.length ?? 0);
   const tabs: Tab[] = [
-    { id: "evidence", label: "Evidence", count: detail.reports.length + detail.flags.length },
+    { id: "evidence", label: "Evidence", count: detail.reports.length + detail.flags.length + media },
     { id: "activity", label: "Player activity" },
-    { id: "history", label: "Case history", count: detail.events.length },
+    { id: "history", label: "History & notes", count: detail.events.length + detail.notes.length },
   ];
   const [tab, setTab] = useTab(tabs);
+  const around = useMemo<Range>(() => {
+    const decided = summary.decidedAt ? Date.parse(summary.decidedAt) : null;
+    return {
+      from: Date.parse(summary.openedAt) - BEFORE_CASE_MS,
+      to: decided === null ? Date.now() : Math.min(Date.now(), decided + AFTER_VERDICT_MS),
+      label: "Around the case",
+    };
+  }, [summary.openedAt, summary.decidedAt]);
+  const markers = useMemo<GraphMarker[]>(() => [
+    { at: summary.openedAt, label: "Case opened" },
+    ...(summary.decidedAt ? [{ at: summary.decidedAt, label: "Verdict" }] : []),
+  ], [summary.openedAt, summary.decidedAt]);
   const flagged = detail.flags.reduce((sum, check) => sum + check.flags, 0);
   return (
     <Tabs tabs={tabs} current={tab} onChange={setTab} label="Case">
       {tab === "evidence" ? (
-        <div className="flex flex-col gap-8">
+        <div className="flex flex-col gap-9">
           <Section title="Reports" count={detail.reports.length} id="case-reports">
             {detail.reports.length === 0 ? (
               <EmptyLine>Nobody reported {player.name} in this case.</EmptyLine>
             ) : (
               <ItemList>
                 {detail.reports.map((report) => (
-                  <ReportItem key={report.id} report={report} back={backTo(summary.id)}
+                  <ReportItem key={report.id} report={report} back={back}
                     onMoment={(server) => setMoment({ server, at: report.createdAt, playerId: player.id, playerName: player.name })} />
                 ))}
               </ItemList>
             )}
           </Section>
-          <Section title="Anticheat flags" id="case-flags" description={detail.flags.length === 0 ? undefined
-            : `The anticheat flagged ${player.name} ${flagged === 1 ? "once" : `${flagged} times`}, for `
-              + `${detail.flags.length === 1 ? "one suspected cheat" : `${detail.flags.length} suspected cheats`}.`}>
+          <Section title="Anticheat flags" count={detail.flags.length} id="case-flags"
+            description={detail.flags.length === 0 ? undefined
+              : `The anticheat flagged ${player.name} ${flagged === 1 ? "once" : `${flagged.toLocaleString("en-GB")} times`}, `
+                + `for ${detail.flags.length === 1 ? "one suspected cheat" : `${detail.flags.length} suspected cheats`}.`}>
             {detail.flags.length === 0
               ? <EmptyLine>The anticheat did not flag {player.name} in this case.</EmptyLine>
               : <FlagTable checks={detail.flags} />}
           </Section>
-          <EvidenceSection caseId={detail.summary.id} open={detail.summary.status !== "CLOSED"} />
-          <BlackboxSection playerId={player.id}
-            from={new Date(Date.parse(detail.summary.openedAt) - 14 * 86_400_000).toISOString()}
-            to={detail.summary.decidedAt} />
+          <CaseMedia caseId={summary.id} open={summary.status !== "CLOSED"} recordings={recordings} evidence={evidence} />
           <MomentDialog key={moment ? `${moment.server}-${moment.at}` : "none"} moment={moment}
             onClose={() => setMoment(null)} />
         </div>
       ) : tab === "activity" ? (
-        <Timeline playerId={player.id} playerName={player.name} />
+        <Timeline playerId={player.id} playerName={player.name} around={around} markers={markers} />
       ) : (
-        <CaseHistory events={detail.events} />
+        <CaseFeed detail={detail} />
       )}
     </Tabs>
   );
@@ -333,66 +210,5 @@ function ServerLog({ snapshot }: { snapshot: Snapshot }) {
     <Well title={`What the server recorded about ${name} when the report came in`}>
       <Facts items={facts} />
     </Well>
-  );
-}
-
-/** Taking a case, handing it on, parking it, and deciding it. Only whoever has the case decides it. */
-function WorkControls({ detail }: { detail: CaseDetail }) {
-  const { me, can } = useSession();
-  const client = useQueryClient();
-  const [deciding, setDeciding] = useState(false);
-  const [waiting, setWaiting] = useState(false);
-  const [assigning, setAssigning] = useState(false);
-  const { summary } = detail;
-  const id = summary.id;
-  const mine = summary.assignee?.id === me.id;
-  const update = (updated: CaseDetail) => {
-    client.setQueryData(keys.case(id), updated);
-    void client.invalidateQueries({ queryKey: keys.cases });
-  };
-  const assign = useMutation({
-    mutationFn: (assignee: string | null) => post<CaseDetail>(`/cases/${id}/assign`, { assignee }),
-    onSuccess: update,
-  });
-  const resume = useMutation({ mutationFn: () => post<CaseDetail>(`/cases/${id}/resume`), onSuccess: update });
-  if (!can("cases.work")) {
-    return null;
-  }
-  const mayAssign = can("cases.assign");
-  const needsSenior = summary.securityBan && !can("cases.decide_security_ban");
-  return (
-    <div className="flex w-full flex-col items-start gap-2 sm:w-auto sm:items-end">
-      <div className="flex flex-wrap gap-2 sm:justify-end">
-        {mine ? (
-          <Button size="sm" variant="quiet" pending={assign.isPending} onClick={() => assign.mutate(null)}>Give back</Button>
-        ) : summary.assignee && !mayAssign ? null : (
-          <Button size="sm" pending={assign.isPending} onClick={() => assign.mutate(me.id)}>
-            {summary.assignee ? `Take over from ${summary.assignee.name}` : "Take case"}
-          </Button>
-        )}
-        {mayAssign ? (
-          <Button size="sm" variant="quiet" icon={<UserRoundPlus aria-hidden className="size-4" />}
-            onClick={() => setAssigning(true)}>
-            Assign to…
-          </Button>
-        ) : null}
-        {summary.status === "WAITING" ? (
-          <Button size="sm" variant="quiet" pending={resume.isPending} onClick={() => resume.mutate()}>Take off hold</Button>
-        ) : (
-          <Button size="sm" variant="quiet" onClick={() => setWaiting(true)}>Put on hold</Button>
-        )}
-        <Button size="sm" variant="primary" disabled={!mine || needsSenior} onClick={() => setDeciding(true)}
-          icon={<Gavel aria-hidden className="size-4" />}>
-          Give verdict
-        </Button>
-      </div>
-      {!mine ? (
-        <Meta>{summary.assignee ? `${summary.assignee.name} has this case; only they decide it.` : "Take the case to decide it."}</Meta>
-      ) : needsSenior ? <Meta>Your role cannot decide cases with a security ban.</Meta> : null}
-      {assign.isError || resume.isError ? <ErrorNote error={assign.error ?? resume.error} /> : null}
-      <VerdictDialog detail={detail} open={deciding} onClose={() => setDeciding(false)} />
-      <WaitDialog caseId={id} open={waiting} onClose={() => setWaiting(false)} />
-      {mayAssign ? <AssignDialog detail={detail} open={assigning} onClose={() => setAssigning(false)} /> : null}
-    </div>
   );
 }

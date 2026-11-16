@@ -146,12 +146,14 @@ class PlayerQueries {
      * @param after only entries from then on, e.g. the start of a session; {@code null} for all
      */
     Views.Timeline timeline(UUID id, Instant before, Instant after, int limit, Set<String> kinds) {
+        // One more than a page from each kind: if more than a page comes back, there is a next one.
+        int fetch = limit + 1;
         List<Views.TimelineEntry> entries = new ArrayList<>();
         if (kinds.contains("switch")) {
-            entries.addAll(activity.switches(id, before, limit));
+            entries.addAll(activity.switches(id, before, fetch));
         }
         if (kinds.contains("game")) {
-            entries.addAll(activity.game(id, before, limit));
+            entries.addAll(activity.game(id, before, fetch));
         }
         if (kinds.contains("session")) {
             entries.addAll(jdbc.sql("""
@@ -159,7 +161,7 @@ class PlayerQueries {
                     FROM sessions s LEFT JOIN servers g ON g.id = s.gateway_id
                     WHERE s.player_uuid = ? AND s.started_at < ? ORDER BY s.started_at DESC LIMIT ?
                     """)
-                    .params(id, Sql.utc(before), limit)
+                    .params(id, Sql.utc(before), fetch)
                     .query((rs, row) -> {
                         Instant started = Sql.instant(rs, "started_at");
                         Instant ended = Sql.instant(rs, "ended_at");
@@ -185,7 +187,7 @@ class PlayerQueries {
                     WHERE p.target_uuid = ? AND (p.starts_at < ? OR p.revoked_at < ?)
                     ORDER BY GREATEST(p.starts_at, COALESCE(p.revoked_at, p.starts_at)) DESC LIMIT ?
                     """)
-                    .params(id, Sql.utc(before), Sql.utc(before), limit)
+                    .params(id, Sql.utc(before), Sql.utc(before), fetch)
                     .query((rs, row) -> {
                         List<Views.TimelineEntry> both = new ArrayList<>(2);
                         String type = rs.getString("type");
@@ -218,7 +220,7 @@ class PlayerQueries {
                      WHERE (r.target_uuid = ? OR r.reporter_uuid = ?) AND r.created_at < ?
                      ORDER BY r.created_at DESC LIMIT ?
                     """)
-                    .params(id, id, Sql.utc(before), limit)
+                    .params(id, id, Sql.utc(before), fetch)
                     .query(CaseQueries::report)
                     .list().stream()
                     .filter(report -> kinds.contains(report.target().id().equals(id) ? "report" : "reported"))
@@ -237,7 +239,7 @@ class PlayerQueries {
                     .toList());
         }
         if (kinds.contains("flag")) {
-            for (FlagCluster flag : flags.page(id, before, limit)) {
+            for (FlagCluster flag : flags.page(id, before, fetch)) {
                 Map<String, Object> data = new LinkedHashMap<>();
                 data.put("source", flag.source());
                 data.put("check", flag.check());
@@ -259,7 +261,7 @@ class PlayerQueries {
                     JOIN players a ON a.uuid = n.author_uuid
                     WHERE n.player_uuid = ? AND n.created_at < ? ORDER BY n.created_at DESC LIMIT ?
                     """)
-                    .params(id, Sql.utc(before), limit)
+                    .params(id, Sql.utc(before), fetch)
                     .query((rs, row) -> {
                         Map<String, Object> data = new LinkedHashMap<>();
                         data.put("id", rs.getLong("id"));
@@ -278,7 +280,7 @@ class PlayerQueries {
                     WHERE c.target_uuid = ? AND e.kind IN ('opened', 'verdict', 'reopened') AND e.occurred_at < ?
                     ORDER BY e.occurred_at DESC LIMIT ?
                     """)
-                    .params(id, Sql.utc(before), limit)
+                    .params(id, Sql.utc(before), fetch)
                     .query((rs, row) -> {
                         long caseId = rs.getLong("case_id");
                         String kind = rs.getString("kind");
@@ -311,7 +313,7 @@ class PlayerQueries {
                     WHERE e.player_uuid = ? AND e.type = ANY(?::text[]) AND e.occurred_at < ?
                     ORDER BY e.occurred_at DESC LIMIT ?
                     """)
-                    .params(id, "{" + String.join(",", types) + "}", Sql.utc(before), limit)
+                    .params(id, "{" + String.join(",", types) + "}", Sql.utc(before), fetch)
                     .query((rs, row) -> {
                         boolean chat = rs.getString("type").equals("chat");
                         Map<String, Object> data = new LinkedHashMap<>();
@@ -329,7 +331,7 @@ class PlayerQueries {
                     WHERE h.player_uuid = ? AND h.occurred_at < ? AND h.actions <> '[]'::jsonb
                     ORDER BY h.occurred_at DESC LIMIT ?
                     """)
-                    .params(id, Sql.utc(before), limit)
+                    .params(id, Sql.utc(before), fetch)
                     .query((rs, row) -> {
                         Map<String, Object> data = new LinkedHashMap<>();
                         data.put("server", rs.getString("server"));

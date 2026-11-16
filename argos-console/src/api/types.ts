@@ -416,6 +416,7 @@ export interface Timeline {
   next: string | null;
 }
 
+
 export interface Address {
   hash: string;
   country: string | null;

@@ -27,9 +27,11 @@ export const keys = {
   case: (id: number) => ["cases", "detail", id] as const,
   players: ["players"] as const,
   player: (id: string) => ["players", "profile", id] as const,
-  timeline: (id: string, kinds: string) => ["players", "timeline", id, kinds] as const,
-  sessions: (id: string) => ["players", "sessions", id] as const,
-  sessionEntries: (id: string, from: string, to: string | null) => ["players", "session", id, from, to] as const,
+  timeline: (id: string, kinds: string, window: TimeWindow | null, limit: number | null) =>
+    ["players", "timeline", id, kinds, window?.from ?? null, window?.to ?? null, limit] as const,
+  sessions: (id: string, until: string | null) => ["players", "sessions", id, until] as const,
+  sessionEntries: (id: string, from: string, to: string | null, kinds: string) =>
+    ["players", "session", id, from, to, kinds] as const,
   staffActivity: (id: string) => ["players", "staff-activity", id] as const,
   playerPunishments: (id: string) => ["players", "punishments", id] as const,
   playerCases: (id: string) => ["players", "cases", id] as const,
@@ -77,36 +79,54 @@ export function usePlayerCases(id: string) {
   return useQuery({ queryKey: keys.playerCases(id), queryFn: () => get<CaseRow[]>(`/players/${id}/cases`) });
 }
 
-export function useTimeline(id: string, kinds: TimelineKind[]) {
+/** A stretch of time, as ISO instants: from inclusive, to exclusive. */
+export interface TimeWindow {
+  from: string;
+  to: string;
+}
+
+/**
+ * Newest first; within `window` if one is given, otherwise everything. No kinds means every kind; `limit` is the
+ * size of a page (the Core's default if left out, at most 2000).
+ */
+export function useTimeline(id: string, kinds: TimelineKind[], window: TimeWindow | null = null,
+  limit: number | null = null) {
   const kindList = kinds.join(",");
   return useInfiniteQuery({
-    queryKey: keys.timeline(id, kindList),
-    queryFn: ({ pageParam }) => get<Timeline>(`/players/${id}/timeline${query({ before: pageParam, kinds: kindList })}`),
+    queryKey: keys.timeline(id, kindList, window, limit),
+    queryFn: ({ pageParam }) => get<Timeline>(`/players/${id}/timeline${query({
+      before: pageParam ?? window?.to,
+      after: window?.from,
+      kinds: kindList,
+      limit,
+    })}`),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.next,
   });
 }
 
-export function useSessions(id: string) {
+/** Visits newest first; with `until`, only those that began before it. */
+export function useSessions(id: string, until: string | null = null) {
   return useInfiniteQuery({
-    queryKey: keys.sessions(id),
-    queryFn: ({ pageParam }) => get<Sessions>(`/players/${id}/sessions${query({ before: pageParam })}`),
+    queryKey: keys.sessions(id, until),
+    queryFn: ({ pageParam }) => get<Sessions>(`/players/${id}/sessions${query({ before: pageParam ?? until })}`),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.next,
   });
 }
 
-/** Everything within one session, newest first. */
-export function useSessionEntries(id: string, from: string, to: string | null, enabled: boolean) {
+/** Everything within one session, newest first, of the given kinds. */
+export function useSessionEntries(id: string, from: string, to: string | null, kinds: TimelineKind[], enabled: boolean) {
+  const kindList = kinds.join(",");
   return useQuery({
-    queryKey: keys.sessionEntries(id, from, to),
+    queryKey: keys.sessionEntries(id, from, to, kindList),
     // A moment after the end, so the logout itself is still inside.
     queryFn: () => get<Timeline>(`/players/${id}/timeline${query({
       after: from,
       before: to ? new Date(new Date(to).getTime() + 1000).toISOString() : null,
-      kinds: SESSION_KINDS.join(","),
+      kinds: kindList,
     })}`),
-    enabled,
+    enabled: enabled && kinds.length > 0,
   });
 }
 

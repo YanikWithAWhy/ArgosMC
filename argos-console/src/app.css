@@ -45,6 +45,18 @@
   --danger: #b3261e;
   --danger-soft: #f8dedb;
   --focus: #0a6b6b;
+  /*
+   * The kinds of activity in the activity window, one hue each (checked for colour-blind eyes against every theme's
+   * surface). Every node also has the icon of its kind, so hue never carries identity alone.
+   */
+  --viz-chat: #2a78d6;
+  --viz-game: #1baf7a;
+  --viz-reports: #eb6834;
+  --viz-commands: #6250d6;
+  --viz-flags: #eda100;
+  --viz-cases: #e87ba4;
+  --viz-sessions: #008300;
+  --viz-punishments: #e34948;
 }
 
 [data-mode="dark"] {
@@ -77,6 +89,14 @@
   --danger: #f2766b;
   --danger-soft: #4a2321;
   --focus: #6cc7bf;
+  --viz-chat: #3987e5;
+  --viz-game: #199e70;
+  --viz-reports: #d95926;
+  --viz-commands: #9085e9;
+  --viz-flags: #c98500;
+  --viz-cases: #d55181;
+  --viz-sessions: #0ca30c;
+  --viz-punishments: #e66767;
 }
 
 /*

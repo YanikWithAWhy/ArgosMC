@@ -16,6 +16,28 @@ export function Notes({ playerId, caseId, notes, closed }: {
   notes: Note[];
   closed: boolean;
 }) {
+  return (
+    <Section title="Notes" count={notes.length} id={caseId ? "case-notes" : "player-notes"}>
+      {notes.length === 0 ? <EmptyLine>No notes yet.</EmptyLine> : (
+        <ItemList>
+          {notes.map((note) => (
+            <Item key={note.id}>
+              <p className="whitespace-pre-line break-words">{note.body}</p>
+              <Meta>
+                {note.author.name}, <When at={note.createdAt} />
+                {!caseId && note.caseId ? <> in <Link to={`/cases/${note.caseId}`} className="link">case #{note.caseId}</Link></> : null}
+              </Meta>
+            </Item>
+          ))}
+        </ItemList>
+      )}
+      {closed ? null : <NoteForm playerId={playerId} caseId={caseId} />}
+    </Section>
+  );
+}
+
+/** Writes a note on the player, or in a case, which then belongs to the player too. Only for staff who work cases. */
+export function NoteForm({ playerId, caseId }: { playerId: string; caseId?: number }) {
   const { can } = useSession();
   const client = useQueryClient();
   const [body, setBody] = useState("");
@@ -34,32 +56,18 @@ export function Notes({ playerId, caseId, notes, closed }: {
     }
   }
 
+  if (!can("cases.work")) {
+    return null;
+  }
   return (
-    <Section title="Notes" count={notes.length} id={caseId ? "case-notes" : "player-notes"}>
-      {notes.length === 0 ? <EmptyLine>No notes yet.</EmptyLine> : (
-        <ItemList>
-          {notes.map((note) => (
-            <Item key={note.id}>
-              <p className="whitespace-pre-line break-words">{note.body}</p>
-              <Meta>
-                {note.author.name}, <When at={note.createdAt} />
-                {!caseId && note.caseId ? <> in <Link to={`/cases/${note.caseId}`} className="link">case #{note.caseId}</Link></> : null}
-              </Meta>
-            </Item>
-          ))}
-        </ItemList>
-      )}
-      {can("cases.work") && !closed ? (
-        <form onSubmit={submit} className="flex flex-col gap-2">
-          <Field label="Add a note" hint="Only staff see notes, never the player.">
-            <TextArea value={body} onChange={(event) => setBody(event.target.value)} rows={2} maxLength={4000} />
-          </Field>
-          {add.isError ? <ErrorNote error={add.error} /> : null}
-          <div>
-            <Button size="sm" type="submit" pending={add.isPending} disabled={!body.trim()}>Save note</Button>
-          </div>
-        </form>
-      ) : null}
-    </Section>
+    <form onSubmit={submit} className="flex flex-col gap-2">
+      <Field label="Add a note" hint="Only staff see notes, never the player.">
+        <TextArea value={body} onChange={(event) => setBody(event.target.value)} rows={2} maxLength={4000} />
+      </Field>
+      {add.isError ? <ErrorNote error={add.error} /> : null}
+      <div>
+        <Button size="sm" type="submit" pending={add.isPending} disabled={!body.trim()}>Save note</Button>
+      </div>
+    </form>
   );
 }
