@@ -52,7 +52,7 @@ export function CaseMedia({ caseId, open, recordings, evidence }: {
             : recorded.length === 0 ? <EmptyLine>No recordings around this case.</EmptyLine>
             : <RecordingList items={recorded} />}
         </Group>
-        <Group title="Screenshots and clips" hint="Added by the team, e.g. what the reporter sent.">
+        <Group title="Screenshots and clips" hint="Added by the team, e.g. a screenshot from the reporter.">
           {evidence.isPending ? <Loading /> : evidence.error ? <ErrorNote error={evidence.error} />
             : added.length === 0 ? <EmptyLine>None added yet.</EmptyLine>
             : <EvidenceList caseId={caseId} items={added} />}

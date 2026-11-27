@@ -39,7 +39,7 @@ export function MomentDialog({ moment, onClose }: { moment: Moment | null; onClo
   return (
     <Dialog open={moment !== null} onClose={onClose} size="wide"
       title={moment ? `Around ${formatDateTime(moment.at)} on ${moment.server}` : ""}
-      description="What everyone on the server wrote and did. Opening this is recorded in the audit log.">
+      description="Chat and actions of everyone on the server. Opening this is recorded in the audit log.">
       {moment ? <MomentView moment={moment} /> : null}
       <DialogActions>
         <Button variant="quiet" onClick={onClose}>Close</Button>
@@ -65,7 +65,7 @@ function MomentView({ moment }: { moment: Moment }) {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <div role="group" aria-label="How far before and after" className="flex gap-1">
+        <div role="group" aria-label="Time span before and after" className="flex gap-1">
           {WINDOWS.map((value) => (
             <button key={value} type="button" aria-pressed={minutes === value} onClick={() => setMinutes(value)}
               className={`rounded-full border px-2.5 py-1 text-[0.8125rem] ${minutes === value
@@ -81,7 +81,7 @@ function MomentView({ moment }: { moment: Moment }) {
         </label>
       </div>
 
-      {context.isPending ? <Loading label="Loading what happened…" /> : context.isError ? (
+      {context.isPending ? <Loading label="Loading the events…" /> : context.isError ? (
         <ErrorNote error={context.error} />
       ) : (
         <>

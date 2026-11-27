@@ -193,7 +193,7 @@ function ServerLog({ snapshot }: { snapshot: Snapshot }) {
     facts.push(["Position", `X ${Math.round(snapshot.x ?? 0)}, Y ${Math.round(snapshot.y ?? 0)}, Z ${Math.round(snapshot.z ?? 0)}`]);
   }
   if (snapshot.ping !== undefined) {
-    facts.push([<span key="ping" title="How long the player’s connection takes to answer">Connection delay</span>,
+    facts.push([<span key="ping" title="Delay of the player’s connection, in milliseconds">Connection delay</span>,
       `${snapshot.ping} ms`]);
   }
   facts.push(["Chat before", chat.length === 0 ? <span key="chat" className="text-ink-2">{name} wrote nothing.</span> : (
@@ -207,7 +207,7 @@ function ServerLog({ snapshot }: { snapshot: Snapshot }) {
     </ol>
   )]);
   return (
-    <Well title={`What the server recorded about ${name} when the report came in`}>
+    <Well title={`Server log for ${name} at the time of the report`}>
       <Facts items={facts} />
     </Well>
   );

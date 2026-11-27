@@ -154,7 +154,7 @@ public class CaseService {
         staff.require(actor, Permission.CASES_WORK);
         StoredCase stored = openCase(caseId);
         if (waitingFor == null || waitingFor.isBlank()) {
-            throw new RequestException(ErrorCodes.INVALID_REQUEST, "Say what the case waits for");
+            throw new RequestException(ErrorCodes.INVALID_REQUEST, "Give a reason for the hold");
         }
         String text = waitingFor.strip();
         if (text.length() > MAX_WAITING_FOR_LENGTH) {

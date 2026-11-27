@@ -48,8 +48,8 @@ export function CaseSidebar({ detail, back }: { detail: CaseDetail; back: Back }
       <Section title="General information" id="case-general">
         <p>Opened <When at={summary.openedAt} /> {ORIGIN_SENTENCES[summary.origin] ?? ""}.</p>
         <Facts items={[
-          [<span key="risk" title="How likely it is that the player broke the rules">Risk</span>, summary.risk],
-          [<span key="urgency" title="How soon someone should look">Urgency</span>, summary.urgency],
+          [<span key="risk" title="Likelihood that the player broke the rules">Risk</span>, summary.risk],
+          [<span key="urgency" title="Need for a quick look">Urgency</span>, summary.urgency],
           ["Score", `${summary.score}, the two together`],
         ]} />
         <Breakdown caseId={summary.id} />

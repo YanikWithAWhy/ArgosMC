@@ -44,7 +44,7 @@ export function CaseList({ filter, onChange, idPrefix }: {
   return (
     <div className="flex min-h-0 flex-col">
       <div className="flex flex-col gap-3 pb-3">
-        <div role="tablist" aria-label="Which cases" className="flex gap-1 rounded-lg bg-surface-2 p-1">
+        <div role="tablist" aria-label="Case filter" className="flex gap-1 rounded-lg bg-surface-2 p-1">
           {VIEWS.map((option) => (
             <button key={option.value} role="tab" type="button" aria-selected={filter.view === option.value}
               onClick={() => update({ view: option.value })}

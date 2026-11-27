@@ -104,7 +104,7 @@ function Sessions({ account }: { account: AccountView }) {
   const endOthers = useMutation({ mutationFn: () => post("/account/sessions/end-others"), onSuccess: refresh });
   const end = useMutation({ mutationFn: (id: string) => del(`/account/sessions/${id}`), onSuccess: refresh });
   return (
-    <Section title="Where you are logged in" id="sessions"
+    <Section title="Active sessions" id="sessions"
       actions={account.sessions.length > 1 ? (
         <Button size="sm" pending={endOthers.isPending} onClick={() => endOthers.mutate()}>Log out everywhere else</Button>
       ) : null}>

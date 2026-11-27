@@ -47,7 +47,7 @@ export function AppealsPage() {
             {" "}<code>ARGOS_APPEALS=true</code>.
           </p>
         ) : null}
-        <div role="tablist" aria-label="Which appeals" className="flex w-fit gap-1 rounded-lg bg-surface-2 p-1">
+        <div role="tablist" aria-label="Appeal filter" className="flex w-fit gap-1 rounded-lg bg-surface-2 p-1">
           {FILTERS.map((option) => (
             <button key={option.value} role="tab" type="button" aria-selected={status === option.value}
               onClick={() => setParams(option.value === "OPEN" ? {} : { status: option.value }, { replace: true })}

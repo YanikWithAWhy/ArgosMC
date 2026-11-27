@@ -116,7 +116,7 @@ class RoleController {
     Views.Roles source(ConsoleUser user, @RequestBody SourceRequest request, HttpServletRequest http) {
         access.requireCode(user, Permission.STAFF_MANAGE, http);
         if (request.source() == null) {
-            throw new RequestException(ErrorCodes.INVALID_REQUEST, "Choose where roles come from");
+            throw new RequestException(ErrorCodes.INVALID_REQUEST, "Choose the source of roles");
         }
         sync.switchSource(user.id(), request.source());
         return roles();

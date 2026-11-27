@@ -14,7 +14,7 @@ export function StaffActivity({ playerId }: { playerId: string }) {
   const activity = useStaffActivity(playerId);
   const entries = activity.data?.pages.flatMap((page) => page.entries) ?? [];
   if (activity.isPending) {
-    return <Loading label="Loading what the team did…" />;
+    return <Loading label="Loading staff actions…" />;
   }
   if (activity.isError) {
     return <ErrorNote error={activity.error} />;
@@ -23,8 +23,8 @@ export function StaffActivity({ playerId }: { playerId: string }) {
     <div className="flex flex-col gap-3">
       <p className="text-ink-2">
         {can("audit.view")
-          ? "Everything the team did about this player, including who looked at the score or the connections."
-          : "Everything the team did about this player. Who only looked is in the audit log."}
+          ? "All staff actions on this player, including views of the score or the connections."
+          : "All staff actions on this player. Views without changes are in the audit log."}
       </p>
       {entries.length === 0 ? (
         <Empty title="Nobody from the team has done anything about this player yet" />

@@ -35,7 +35,7 @@ export default function AuditPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex max-w-[64ch] flex-col gap-1">
           <h2 className="text-[1.25rem]">Audit log</h2>
-          <p className="text-ink-2">Every punishment, verdict, login and change, with who did it.</p>
+          <p className="text-ink-2">Every punishment, verdict, login and change, with the staff member behind it.</p>
         </div>
         <div className="flex flex-col gap-1">
           <label htmlFor="audit-action" className="text-[0.8125rem] font-medium">Action</label>
@@ -52,8 +52,8 @@ export default function AuditPage() {
           <table className="dense w-full border-collapse text-left">
             <thead>
               <tr className="border-b border-line text-[0.8125rem] text-ink-3">
-                <th scope="col" className="py-2 pr-4 font-medium">When</th>
-                <th scope="col" className="py-2 pr-4 font-medium">Who</th>
+                <th scope="col" className="py-2 pr-4 font-medium">Time</th>
+                <th scope="col" className="py-2 pr-4 font-medium">Staff member</th>
                 <th scope="col" className="py-2 pr-4 font-medium">Action</th>
                 <th scope="col" className="py-2 pr-4 font-medium">Concerning</th>
                 <th scope="col" className="py-2 font-medium">Details</th>

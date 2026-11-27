@@ -180,7 +180,7 @@ function AddImage({ caseId, onClose }: { caseId: number; onClose: () => void }) 
           <Input type="file" accept="image/png,image/jpeg,image/gif" required
             onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
         </Field>
-        <Field label="Caption" hint="Optional: what it shows.">
+        <Field label="Caption" hint="Optional: a short description.">
           <Input value={caption} onChange={(event) => setCaption(event.target.value)} maxLength={200} />
         </Field>
         {save.isError ? <ErrorNote error={save.error} /> : null}
@@ -216,7 +216,7 @@ function AddLink({ caseId, onClose }: { caseId: number; onClose: () => void }) {
           <Input type="url" value={url} onChange={(event) => setUrl(event.target.value)} required autoFocus
             placeholder="https://youtu.be/…" autoComplete="off" spellCheck={false} />
         </Field>
-        <Field label="Caption" hint="Optional: what to look for, e.g. at 0:42.">
+        <Field label="Caption" hint="Optional: the moment to watch, e.g. 0:42.">
           <Input value={caption} onChange={(event) => setCaption(event.target.value)} maxLength={200} />
         </Field>
         {save.isError && !isApiError(save.error, "invalid_request") ? <ErrorNote error={save.error} /> : null}

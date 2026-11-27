@@ -162,7 +162,7 @@ function SessionList({ playerId, kinds, stretch, onMoment }: {
   }
   if (items.length === 0) {
     return stretch ? <Empty title="No sessions in this stretch">Pick another node in the window, or show all.</Empty>
-      : <Empty title="No sessions yet">Each visit to the network shows up here with what happened during it.</Empty>;
+      : <Empty title="No sessions yet">Each visit to the network shows up here with its events.</Empty>;
   }
   return (
     <div className="flex flex-col gap-3">
@@ -235,7 +235,7 @@ function SessionCard({ playerId, session, kinds, startOpen, onMoment }: {
       {open ? (
         <div id={panelId} className="border-t border-line px-4 py-2">
           {kinds.length === 0 ? (
-            <p className="py-2 text-ink-2">What happens in a session is switched off under the window.</p>
+            <p className="py-2 text-ink-2">All session events are switched off under the window.</p>
           ) : entries.isPending ? <Loading /> : entries.isError ? <ErrorNote error={entries.error} /> : lines.length === 0 ? (
             <p className="py-2 text-ink-2">
               {kinds.length < SESSION_KINDS.length ? "Nothing of the kinds switched on was recorded in this session."
@@ -305,7 +305,7 @@ function TimelineItem({ entry, onMoment, seconds = false }: {
 function FlagMeta({ data }: { data: Record<string, unknown> }) {
   return (
     <>
-      <span title="How suspicious the anticheat found it, on its own scale for this kind of cheat">
+      <span title="The anticheat’s suspicion, on its own scale for this kind of cheat">
         severity {Math.round(Number(data.violations ?? 0) * 10) / 10}
       </span>
       {data.ping !== null && data.ping !== undefined ? (

@@ -822,12 +822,12 @@ export function ActivityGraph({ playerId, around, markers = [], hidden, onToggle
         <div className="min-w-0 flex-1 bg-bg/60">
           <div ref={box} className="relative">
             <div ref={canvas} tabIndex={0} role="group" onKeyDown={onKey} aria-describedby={announce}
-              aria-label="What the player did, as nodes in time. The arrow keys go from one event to the next, with Shift they move along; plus and minus zoom, 0 shows everything."
+              aria-label="Player activity as nodes in time. The arrow keys go from one event to the next, with Shift they move along; plus and minus zoom, 0 shows everything."
               className={`relative overflow-hidden focus-visible:outline-2 focus-visible:-outline-offset-2
                 focus-visible:outline-[var(--focus)] ${timeline.isFetching ? "opacity-70" : ""}`}
               style={{ height }}>
               {width === 0 || timeline.isPending ? (
-                <div className="flex h-full items-center justify-center"><Loading label="Loading what the player did…" /></div>
+                <div className="flex h-full items-center justify-center"><Loading label="Loading the player’s activity…" /></div>
               ) : timeline.isError ? (
                 <div className="p-4"><ErrorNote error={timeline.error} /></div>
               ) : (
@@ -1068,7 +1068,7 @@ export function ActivityGraph({ playerId, around, markers = [], hidden, onToggle
               <p>Drag the window to move along; hold Ctrl and use the wheel, double-click, or pull the edges of the bar
                 at the bottom to zoom. A node with a number holds several that were too close together: click it to zoom
                 in on them.</p>
-              <p>Arrows show the order things happened in; dashed arcs link what belongs together, like a report and its
+              <p>Arrows show the order things happened in; dashed arcs link related events, like a report and its
                 case. The grey bar under the nodes is the server the player was on.</p>
             </div>
           )}
@@ -1186,16 +1186,16 @@ function Detail({ node, server, related, onClose, onMoment, onShowInList, onStep
   const where = typeof data.server === "string" ? data.server : server;
   const other = data.player as { id?: string; name?: string } | undefined;
   const caseId = typeof data.caseId === "number" ? data.caseId : null;
-  const facts: [ReactNode, ReactNode][] = [["When", fullStamp.format(node.at)]];
+  const facts: [ReactNode, ReactNode][] = [["Time", fullStamp.format(node.at)]];
   if (where) {
     facts.push(["Server", where]);
   }
   if (typeof data.place === "string") {
-    facts.push(["Where", data.place]);
+    facts.push(["Location", data.place]);
   }
   if (entry.kind === "flag" && !node.recording) {
     facts.push(["Times flagged", String(data.count ?? 1)]);
-    facts.push([<span key="s" title="How suspicious the anticheat found it, on its own scale for this kind of cheat">Severity</span>,
+    facts.push([<span key="s" title="The anticheat’s suspicion, on its own scale for this kind of cheat">Severity</span>,
       String(Math.round(Number(data.violations ?? 0) * 10) / 10)]);
     if (typeof data.confidence === "number") {
       facts.push(["Confidence", `${Math.round(data.confidence * 100)} %`]);

@@ -22,7 +22,7 @@ interface Outcome {
 }
 
 const OUTCOMES: Outcome[] = [
-  { value: "JUSTIFIED", label: "Justified", hint: "The player broke the rules. Then choose what they did.",
+  { value: "JUSTIFIED", label: "Justified", hint: "The player broke the rules. Then choose the offences.",
     icon: Gavel, tone: "hover:border-p1 data-[active=true]:border-p1 data-[active=true]:bg-p1-soft" },
   { value: "UNJUSTIFIED", label: "Unjustified", hint: "The player did nothing wrong. A security ban is lifted.",
     icon: ShieldCheck, tone: "hover:border-good data-[active=true]:border-good data-[active=true]:bg-good-soft" },

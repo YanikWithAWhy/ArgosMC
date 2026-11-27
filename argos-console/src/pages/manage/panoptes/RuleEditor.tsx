@@ -124,7 +124,7 @@ function RuleForm({ rule, mayCommand }: { rule: PanoptesRule | null; mayCommand:
       </div>
 
       <fieldset className="m-0 flex flex-col gap-3 border-0 p-0">
-        <legend className="mb-1 text-[1rem] font-semibold">When</legend>
+        <legend className="mb-1 text-[1rem] font-semibold">Triggers</legend>
         <p className="text-[0.875rem] text-ink-3">The rule runs when one of these happens to a player.</p>
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {TRIGGERS.map((trigger) => {
@@ -146,7 +146,7 @@ function RuleForm({ rule, mayCommand }: { rule: PanoptesRule | null; mayCommand:
       <section className="flex flex-col gap-3" aria-labelledby="rule-then">
         <h3 id="rule-then" className="text-[1rem] font-semibold">Then</h3>
         <p className="max-w-[72ch] text-[0.875rem] text-ink-3">
-          The blocks run from top to bottom. An <em>if</em> runs what is under it when its conditions hold, and what is
+          The blocks run from top to bottom. An <em>if</em> runs the blocks under it when its conditions hold, and the blocks
           under <em>otherwise</em> when they do not; every action reached is done. When several rules decide about one
           text, the strongest wins: remind, censor, block, shadow block.
           {context.text ? null : " Conditions about the text need a trigger with a text, such as a chat message."}
@@ -157,7 +157,7 @@ function RuleForm({ rule, mayCommand }: { rule: PanoptesRule | null; mayCommand:
       <div className="flex max-w-xl flex-col gap-1">
         <Toggle label="Production mode" on={!testMode}
           onChange={(production) => setTestMode(!production)}
-          hint={testMode ? "Only records what the rule would do. Check what it caught, then switch to production."
+          hint={testMode ? "Only records the rule’s actions, without carrying them out. Check the catches, then switch to production."
             : "The rule acts on players."} />
         <Toggle label="Rule active" on={enabled} onChange={setEnabled}
           hint={enabled ? "The game servers run the rule." : "The rule is saved but does not run."} />
@@ -329,7 +329,7 @@ function ConditionGroup({ condition, onChange, onRemove, context, root = false }
       {of.length > 1 || !root ? (
         <div className="flex flex-wrap items-center gap-2 text-[0.8125rem]">
           {!root ? <NotToggle not={condition.not} onChange={(not) => onChange({ ...condition, not })} /> : null}
-          <select className="field w-auto py-1" aria-label="How the conditions combine" value={condition.type}
+          <select className="field w-auto py-1" aria-label="Combination of the conditions" value={condition.type}
             onChange={(event) => onChange({ ...condition, type: event.target.value as "all" | "any" })}>
             <option value="all">all of these hold</option>
             <option value="any">any of these holds</option>
@@ -599,7 +599,7 @@ function ActionEditor({ action, onChange, context }: {
         ))}
       </select>
       {action.type === "warn" ? textInput("Reminder", "Reminder for the player (optional)") : null}
-      {action.type === "block" ? textInput("Reason", "Why, for the player (optional)") : null}
+      {action.type === "block" ? textInput("Reason", "Shown to the player (optional)") : null}
       {action.type === "message" ? textInput("Message", "&eHello %player%, …", true) : null}
       {action.type === "notify" ? textInput("Note for staff", "Note for staff (optional)") : null}
       {action.type === "command" ? (

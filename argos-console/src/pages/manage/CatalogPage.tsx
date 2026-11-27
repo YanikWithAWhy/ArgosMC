@@ -195,7 +195,7 @@ function ReasonDialog({ reason, onClose }: { reason: CatalogReason | null; onClo
           </div>
         </fieldset>
         <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
-          <legend className="mb-1 text-[0.8125rem] font-medium">What each offence brings</legend>
+          <legend className="mb-1 text-[0.8125rem] font-medium">Punishment for each offence</legend>
           {levels.map((level, index) => (
             <div key={index} className="flex flex-wrap items-center gap-2">
               <span className="w-24 text-[0.8125rem] text-ink-3">{ordinal(index + 1)} offence</span>
@@ -239,7 +239,7 @@ function ReasonDialog({ reason, onClose }: { reason: CatalogReason | null; onClo
           ) : null}
           <p className="text-[0.8125rem] text-ink-3">After the last level, every further offence gets the last level again.</p>
         </fieldset>
-        <Field label="Guidance for staff" hint="Optional: what counts, what does not.">
+        <Field label="Guidance for staff" hint="Optional: examples that count and examples that do not.">
           <TextArea value={description} onChange={(event) => setDescription(event.target.value)} maxLength={500} />
         </Field>
         <label className="flex items-center gap-2.5">

@@ -79,10 +79,10 @@ function Rules({ overview }: { overview: PanoptesOverview }) {
                   <span className="font-medium">{rule.name}</span>
                   {!rule.enabled ? <span className="text-xs">inactive</span>
                     : rule.testMode ? <span className="rounded bg-surface-2 px-1.5 py-0.5 text-xs font-semibold
-                      text-ink-2" title="Records what it would do, but does nothing">development</span> : null}
+                      text-ink-2" title="Records its actions without carrying them out">development</span> : null}
                 </span>
                 <span className="text-[0.8125rem] text-ink-3">
-                  When: {rule.triggers.map((trigger) => TRIGGER_NAMES[trigger]?.toLowerCase() ?? trigger).join(", ")}
+                  Triggers: {rule.triggers.map((trigger) => TRIGGER_NAMES[trigger]?.toLowerCase() ?? trigger).join(", ")}
                 </span>
                 <RuleSummary blocks={rule.blocks} reasonName={reasonName} />
               </div>
@@ -339,7 +339,7 @@ function Hits({ rules }: { rules: PanoptesRule[] }) {
   });
   const entries = hits.data?.pages.flatMap((page) => page.hits) ?? [];
   return (
-    <Section title="What Panoptes did" id="panoptes-hits" actions={(
+    <Section title="Recent actions" id="panoptes-hits" actions={(
       <select value={rule} onChange={(event) => setRule(event.target.value)} className="field w-auto" aria-label="Rule">
         <option value="">All rules</option>
         {rules.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
@@ -352,9 +352,9 @@ function Hits({ rules }: { rules: PanoptesRule[] }) {
           <table className="dense w-full border-collapse text-left">
             <thead>
               <tr className="border-b border-line text-[0.8125rem] text-ink-3">
-                <th scope="col" className="py-2 pr-4 font-medium">When</th>
+                <th scope="col" className="py-2 pr-4 font-medium">Time</th>
                 <th scope="col" className="py-2 pr-4 font-medium">Player</th>
-                <th scope="col" className="py-2 pr-4 font-medium">What happened</th>
+                <th scope="col" className="py-2 pr-4 font-medium">Content</th>
                 <th scope="col" className="py-2 pr-4 font-medium">Rule</th>
                 <th scope="col" className="py-2 font-medium">Outcome</th>
               </tr>

@@ -48,7 +48,7 @@ export function PunishmentsPage() {
           {punishments.data ? <span className="text-ink-3">{punishments.data.total} found</span> : null}
         </div>
         <div className="flex flex-wrap gap-2">
-          <div role="tablist" aria-label="Which punishments" className="flex gap-1 rounded-lg bg-surface-2 p-1">
+          <div role="tablist" aria-label="Punishment filter" className="flex gap-1 rounded-lg bg-surface-2 p-1">
             {FILTERS.map((option) => (
               <button key={option.value} role="tab" type="button" aria-selected={filter === option.value}
                 onClick={() => update({ filter: option.value === "active" ? "" : option.value })}

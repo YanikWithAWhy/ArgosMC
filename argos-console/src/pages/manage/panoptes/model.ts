@@ -6,10 +6,10 @@ import type {
 export const TRIGGERS: { value: PanoptesTrigger; label: string; hint: string }[] = [
   { value: "chat", label: "Chat message", hint: "Before anyone sees it" },
   { value: "private", label: "Private message", hint: "By the message commands, such as /msg" },
-  { value: "sign", label: "Sign", hint: "When the text is set" },
-  { value: "book", label: "Book", hint: "When it is written or signed" },
+  { value: "sign", label: "Sign", hint: "On setting the text" },
+  { value: "book", label: "Book", hint: "On writing or signing" },
   { value: "command", label: "Other command", hint: "The command line, before it runs" },
-  { value: "join", label: "Joining a server", hint: "When the Core has sent what it knows about the player" },
+  { value: "join", label: "Joining a server", hint: "After the Core has sent the player’s data" },
   { value: "flag", label: "Anticheat flag", hint: "At most once a minute per check" },
   { value: "report", label: "Reported", hint: "Someone reported the player" },
 ];
@@ -51,7 +51,7 @@ export const TEXT_CONDITIONS = new Set(CONDITIONS.filter((condition) => conditio
 export const ACTIONS: { value: PanoptesActionType; label: string; hint: string }[] = [
   { value: "warn", label: "Let it through, remind the player", hint: "Sent, with a reminder of the rules" },
   { value: "censor", label: "Censor it", hint: "Listed words and matches become stars" },
-  { value: "block", label: "Block it, tell the player", hint: "Nobody sees it, the player is told why" },
+  { value: "block", label: "Block it, tell the player", hint: "Nobody sees it; the player gets the reason" },
   { value: "shadow", label: "Shadow block", hint: "Only the player sees it, as if it was sent" },
   { value: "message", label: "Message the player", hint: "A text of your own" },
   { value: "slow", label: "Slow the player down", hint: "They may only write every few seconds for a while" },

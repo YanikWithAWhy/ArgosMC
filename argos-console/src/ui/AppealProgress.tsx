@@ -16,7 +16,7 @@ export function AppealProgress({ status, createdAt = null, decidedAt = null }: {
   const sent = status !== null;
   const decided = sent && status !== "OPEN";
   const steps = [
-    { label: sent ? "Sent" : "Send", detail: sent && createdAt ? formatDateTime(createdAt) : "Tell the staff why",
+    { label: sent ? "Sent" : "Send", detail: sent && createdAt ? formatDateTime(createdAt) : "Give your reasons",
       icon: Send, state: sent ? "done" as const : "current" as const },
     { label: decided ? "Reviewed" : "With the staff", detail: decided ? "" : sent ? "Waiting for an answer" : "",
       icon: Search, state: decided ? "done" as const : sent ? "current" as const : "todo" as const },
@@ -35,7 +35,7 @@ export function AppealProgress({ status, createdAt = null, decidedAt = null }: {
     todo: "border-line-strong bg-surface text-ink-3",
   };
   return (
-    <ol className="m-0 grid list-none grid-cols-3 p-0" aria-label="Where the appeal stands">
+    <ol className="m-0 grid list-none grid-cols-3 p-0" aria-label="Appeal progress">
       {steps.map((step, index) => {
         const Icon = step.icon;
         const reached = step.state !== "todo";

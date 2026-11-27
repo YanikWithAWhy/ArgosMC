@@ -77,13 +77,13 @@ export function PriorityBadge({ score, priority, breakdown, risk, urgency, size 
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} title="Why this priority?"
-        aria-label={`${PRIORITY_NAMES[priority]} priority, score ${score}. Show why.`}
+        aria-label={`${PRIORITY_NAMES[priority]} priority, score ${score}. Show the score breakdown.`}
         className="shrink-0 rounded-full transition-transform duration-150 hover:scale-105">
         {eye}
       </button>
       <Dialog open={open} onClose={() => setOpen(false)} title={`${PRIORITY_NAMES[priority]} priority`}
-        description={`Score ${score}: risk ${risk}, urgency ${urgency}. Risk is how likely the player broke the rules.
-          Urgency is how soon someone should look.`}>
+        description={`Score ${score}: risk ${risk}, urgency ${urgency}. Risk is the likelihood that the player broke the rules;
+          urgency, the need for a quick look.`}>
         {factors.isPending ? <Loading label="Working out the score…" />
           : factors.isError ? <ErrorNote error={factors.error} />
           : <FactorList factors={factors.data} />}

@@ -26,7 +26,7 @@ export default function ChecksPage() {
   const checks = useQuery({ queryKey: ["checks"], queryFn: () => get<CheckStats[]>("/checks"), enabled: can("cases.view") });
 
   if (!can("cases.view")) {
-    return <p className="text-ink-2">Your role cannot see cases, so it cannot see how the checks do either.</p>;
+    return <p className="text-ink-2">Your role cannot see cases, so it cannot see the results of the checks either.</p>;
   }
   const rules = checks.data?.[0];
   return (
