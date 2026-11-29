@@ -8,13 +8,6 @@ import { GlobalSearch } from "../ui/GlobalSearch";
 import { PriorityTag } from "../ui/PriorityEye";
 import { CaseList, type CaseFilter } from "./cases/CaseList";
 
-const PRIORITY_HINTS: Record<Priority, string> = {
-  P1: "act now",
-  P2: "today",
-  P3: "soon",
-  P4: "when there is time",
-};
-
 /**
  * Where the shift starts: one search for everything, what waits and how urgent, and the cases themselves, most
  * urgent first. A case opens on its own page.
@@ -80,8 +73,7 @@ export function OverviewPage() {
                 aria-pressed={filter.priority === priority}
                 className={`flex w-full flex-col items-start gap-1 p-4 text-left hover:bg-surface-2
                   ${filter.priority === priority ? "bg-teal-soft" : ""}`}>
-                <span className="flex items-center gap-2"><PriorityTag priority={priority} />
-                  <span className="text-[0.8125rem] text-ink-3">{PRIORITY_HINTS[priority]}</span></span>
+                <PriorityTag priority={priority} />
                 <span className="wide text-[2rem] font-semibold leading-none">{data.byPriority[priority] ?? 0}</span>
                 <span className="sr-only">{PRIORITY_NAMES[priority]} priority cases</span>
               </button>
