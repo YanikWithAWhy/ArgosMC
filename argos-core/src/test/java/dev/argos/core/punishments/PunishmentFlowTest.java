@@ -244,6 +244,7 @@ class PunishmentFlowTest extends CoreIntegrationTest {
         TestPlayer target = player("Tgt");
         punish(moderator, target, List.of("spam"), false);
 
+        onAgent(supporter);
         HistoryResult history = agent.request(Actions.HISTORY, new HistoryRequest(supporter.id(), target.name()),
                 HistoryResult.class).get(10, TimeUnit.SECONDS);
 
@@ -254,16 +255,19 @@ class PunishmentFlowTest extends CoreIntegrationTest {
 
     private List<PunishmentInfo> punish(TestPlayer actor, TestPlayer target, List<String> reasons, boolean ipBan)
             throws Exception {
+        onAgent(actor);
         PunishRequest request = new PunishRequest(actor.id(), target.name(), reasons, ipBan, "spammed the chat in a test");
         return agent.request(Actions.PUNISH, request, PunishResult.class).get(10, TimeUnit.SECONDS).punishments();
     }
 
     private PunishmentInfo securityBan(TestPlayer actor, TestPlayer target) throws Exception {
+        onAgent(actor);
         return agent.request(Actions.SECURITY_BAN, new SecurityBanRequest(actor.id(), target.name(), "account sold"),
                 PunishResult.class).get(10, TimeUnit.SECONDS).punishments().getFirst();
     }
 
     private void revoke(TestPlayer actor, PunishmentInfo punishment) throws Exception {
+        onAgent(actor);
         agent.request(Actions.REVOKE, new RevokeRequest(actor.id(), punishment.id(), "wrong reason"), PunishResult.class)
                 .get(10, TimeUnit.SECONDS);
     }

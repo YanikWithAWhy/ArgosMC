@@ -51,6 +51,13 @@ public final class Actions {
      */
     public static final String PUNISHMENT_SNAPSHOT = "punishment_snapshot";
 
+    /**
+     * {@link PresenceReport} → {@link PresenceResult}. Who is online where, from the proxy or a standalone server after
+     * every (re)connect. The Core takes it only from servers that check logins, and checks against it that a game
+     * server speaks only for players who are on it.
+     */
+    public static final String PRESENCE = "presence";
+
     private Actions() {
     }
 }

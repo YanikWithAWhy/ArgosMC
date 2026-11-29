@@ -19,9 +19,11 @@ class RequestDispatcher {
     private static final Logger log = LoggerFactory.getLogger(RequestDispatcher.class);
 
     private final Map<String, RequestHandler> handlers;
+    private final ActorCheck actors;
 
-    RequestDispatcher(List<RequestHandler> handlers) {
+    RequestDispatcher(List<RequestHandler> handlers, ActorCheck actors) {
         this.handlers = handlers.stream().collect(Collectors.toMap(RequestHandler::action, Function.identity()));
+        this.actors = actors;
     }
 
     Response dispatch(Connection connection, Request request) {
@@ -30,6 +32,8 @@ class RequestDispatcher {
             return Response.failure(request.id(), ErrorCodes.INVALID_REQUEST, "Unknown action " + request.action());
         }
         try {
+            // Before any handler: a game server speaks only for players who are on it.
+            actors.verify(connection, request.action(), request.payload());
             return Response.success(request.id(), Payloads.toJson(handler.handle(connection, request.payload())));
         } catch (RequestException e) {
             return Response.failure(request.id(), e.code(), e.getMessage());

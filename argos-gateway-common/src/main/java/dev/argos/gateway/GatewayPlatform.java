@@ -17,4 +17,7 @@ public interface GatewayPlatform {
 
     /** Everyone online on the network, by id, with their names. */
     Map<UUID, String> onlinePlayers();
+
+    /** Everyone on a game server right now, by id, with the proxy's name of that server. */
+    Map<UUID, String> currentServers();
 }

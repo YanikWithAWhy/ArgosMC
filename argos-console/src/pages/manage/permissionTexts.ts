@@ -61,7 +61,7 @@ export const DESTRUCTIVE: Partial<Record<Permission, string>> = {
   "punish.revoke_any": "This also undoes punishments of higher ranks, Manager's included.",
   "emergency.switch": "While it is on, staff with Punish in game punish without a case.",
   "catalog.edit": "Every later verdict gives the changed punishments.",
-  "servers.manage": "Revoking a token cuts its server off from the Core at once.",
+  "servers.manage": "A token speaks for its server, so only Manager hands them out.",
   "panoptes.manage": "Panoptes rules act on every player by themselves, up to punishments.",
   "panoptes.commands": "Console commands on the game servers are as good as being an operator there.",
   "waves.manage": "A wave carries out every waiting verdict at once.",

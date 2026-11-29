@@ -10,12 +10,16 @@ import dev.argos.common.PunishmentCache;
 import dev.argos.common.RoleNodeChecker;
 import dev.argos.protocol.EventTypes;
 import dev.argos.protocol.Hello;
+import dev.argos.protocol.rpc.Actions;
 import dev.argos.protocol.rpc.ConnectPlayer;
 import dev.argos.protocol.rpc.KickPlayer;
 import dev.argos.protocol.rpc.Payloads;
+import dev.argos.protocol.rpc.PresenceReport;
+import dev.argos.protocol.rpc.PresenceResult;
 import dev.argos.protocol.rpc.Topics;
 import java.net.InetAddress;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -35,7 +39,11 @@ public final class GatewayRuntime implements AutoCloseable {
             GatewayPlatform platform) {
         this.messages = Messages.load(dataDirectory, logger).withAppeal(config.appeal());
         this.client = new CoreClient(config.connection(), hello, logger, dataDirectory.resolve("event-buffer.json"));
-        client.onWelcome(welcome -> messages.useAppealPage(welcome.appealUrl()));
+        client.onWelcome(welcome -> {
+            messages.useAppealPage(welcome.appealUrl());
+            // After a Core restart it knows nobody's server until they switch; this tells it at once.
+            reportPresence(platform, logger);
+        });
         PunishmentCache cache = new PunishmentCache(dataDirectory.resolve("punishments.json"), logger);
         this.guard = new LoginGuard(cache, messages, config.allowWhenCoreUnknown());
 
@@ -64,6 +72,20 @@ public final class GatewayRuntime implements AutoCloseable {
             ConnectPlayer connect = Payloads.fromJson(json, ConnectPlayer.class);
             platform.connect(connect.playerId(), connect.server());
         });
+    }
+
+    /** Who is on which game server, so the Core can check that a game server speaks only for its own players. */
+    private void reportPresence(GatewayPlatform platform, ArgosLogger logger) {
+        Map<UUID, String> names = platform.onlinePlayers();
+        Map<UUID, String> servers = platform.currentServers();
+        List<PresenceReport.Present> present = names.entrySet().stream()
+                .map(entry -> new PresenceReport.Present(entry.getKey(), entry.getValue(), servers.get(entry.getKey())))
+                .toList();
+        client.request(Actions.PRESENCE, new PresenceReport(present), PresenceResult.class)
+                .exceptionally(error -> {
+                    logger.warn("Could not tell the Argos Core who is online: " + error.getMessage());
+                    return null;
+                });
     }
 
     public void start(String platformName, String platformVersion) {

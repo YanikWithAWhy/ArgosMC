@@ -52,6 +52,7 @@ const ACTION_NAMES: Record<string, string> = {
   server_added: "Added a server",
   server_token_rotated: "Replaced a server token",
   server_revoked: "Revoked a server",
+  server_actor_refused: "Refused a server speaking for someone not on it",
   staff_role_set: "Gave a role",
   staff_role_removed: "Took a role away",
   role_created: "Created a role",

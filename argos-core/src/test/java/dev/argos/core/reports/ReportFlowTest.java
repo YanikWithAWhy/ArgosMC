@@ -78,6 +78,7 @@ class ReportFlowTest extends CoreIntegrationTest {
 
     private ReportResult report(CoreClient agent, TestPlayer reporter, TestPlayer target, String comment)
             throws Exception {
+        onAgent(reporter);
         ReportRequest request = new ReportRequest(reporter.id(), reporter.name(), target.name(), ReportCategories.HACKING,
                 comment, null);
         return agent.request(Actions.REPORT, request, ReportResult.class).get(10, TimeUnit.SECONDS);

@@ -68,8 +68,9 @@ public enum Permission {
     WAVES_MANAGE("waves.manage", "Administration",
             "Switch ban waves on and off, set their schedule, and run a wave early", true),
     AUDIT_VIEW("audit.view", "Administration", "Read the log of every staff action", true),
+    /** A server's token speaks for that server; only the owner role hands them out. */
     SERVERS_MANAGE("servers.manage", "Administration",
-            "Add servers to the network, and replace or revoke their tokens", true),
+            "Add servers to the network, and replace or revoke their tokens", false),
     STATUS_VIEW("status.view", "Administration",
             "See the status page: connected servers, load and recent problems", true),
     PANOPTES_MANAGE("panoptes.manage", "Administration", "Create and change Panoptes rules and word lists", true),

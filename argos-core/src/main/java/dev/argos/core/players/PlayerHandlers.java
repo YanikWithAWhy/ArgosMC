@@ -16,6 +16,8 @@ import dev.argos.protocol.rpc.GotoRequest;
 import dev.argos.protocol.rpc.GotoResult;
 import dev.argos.protocol.rpc.HistoryRequest;
 import dev.argos.protocol.rpc.HistoryResult;
+import dev.argos.protocol.rpc.PresenceReport;
+import dev.argos.protocol.rpc.PresenceResult;
 import dev.argos.protocol.rpc.Topics;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -40,6 +42,35 @@ class PlayerHandlers {
             return new HistoryResult(target.id(), target.name(), target.firstSeen().toEpochMilli(),
                     target.lastSeen().toEpochMilli(), target.playtimeSeconds(), reports.countAgainst(target.id()),
                     cases.openCaseOf(target.id()).orElse(null), punishments.history(target.id()));
+        });
+    }
+
+    /**
+     * Who is where, from the proxy or a standalone server after it (re)connects. Only they may say so: a game server
+     * could otherwise place anyone on itself and speak for them.
+     */
+    @Bean
+    RequestHandler presenceHandler(OnlinePlayers online) {
+        return RequestHandler.of(Actions.PRESENCE, PresenceReport.class, (connection, report) -> {
+            if (!connection.hello().handlesLogins()) {
+                throw new RequestException(ErrorCodes.NO_PERMISSION, "Only the proxy says who is on which server");
+            }
+            boolean standalone = connection.hello().standalone();
+            int known = 0;
+            for (PresenceReport.Present present : report.players()) {
+                if (present == null || present.id() == null) {
+                    continue;
+                }
+                if (standalone) {
+                    online.at(present.id(), connection.server().name());
+                } else if (present.server() != null && !present.server().isBlank()) {
+                    online.at(present.id(), present.server());
+                } else {
+                    online.online(present.id());
+                }
+                known++;
+            }
+            return new PresenceResult(known);
         });
     }
 

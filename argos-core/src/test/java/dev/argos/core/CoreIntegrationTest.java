@@ -53,6 +53,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 public abstract class CoreIntegrationTest {
 
     protected static final String AGENT_TOKEN = "test-token-lobby";
+    /** The name the test agent is registered under, which is also its name in the proxy. */
+    protected static final String AGENT_SERVER = "test-lobby";
     protected static final String GATEWAY_TOKEN = "test-token-proxy";
     protected static final String MANAGEMENT_TOKEN = "test-management-token-0123456789abcdef";
 
@@ -70,6 +72,9 @@ public abstract class CoreIntegrationTest {
 
     @Autowired
     protected RoleRepository roles;
+
+    @Autowired
+    private dev.argos.core.players.OnlinePlayers whereabouts;
 
     private final List<CoreClient> clients = new ArrayList<>();
 
@@ -119,6 +124,12 @@ public abstract class CoreIntegrationTest {
         String name = prefix + id.toString().substring(0, 8);
         players.touch(id, name, Instant.now());
         return new TestPlayer(id, name);
+    }
+
+    /** Puts the player on the test agent's server, as the proxy would report it; the agent may then speak for them. */
+    protected TestPlayer onAgent(TestPlayer player) {
+        whereabouts.at(player.id(), AGENT_SERVER);
+        return player;
     }
 
     /** A player with the role of this name, e.g. one of {@link dev.argos.core.staff.TestRoles}. */

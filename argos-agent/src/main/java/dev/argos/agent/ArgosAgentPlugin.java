@@ -17,6 +17,7 @@ import dev.argos.protocol.Hello;
 import dev.argos.protocol.ProtocolVersion;
 import dev.argos.protocol.PunishmentType;
 import dev.argos.protocol.ServerRole;
+import dev.argos.protocol.rpc.Actions;
 import dev.argos.protocol.rpc.BlackboxReplay;
 import dev.argos.protocol.rpc.BlackboxReplayStart;
 import dev.argos.protocol.rpc.PanoptesPlayer;
@@ -24,6 +25,8 @@ import dev.argos.protocol.rpc.PanoptesRules;
 import dev.argos.protocol.rpc.PanoptesTrigger;
 import dev.argos.protocol.rpc.KickPlayer;
 import dev.argos.protocol.rpc.Payloads;
+import dev.argos.protocol.rpc.PresenceReport;
+import dev.argos.protocol.rpc.PresenceResult;
 import dev.argos.protocol.rpc.PunishmentInfo;
 import dev.argos.protocol.rpc.StaffAlert;
 import dev.argos.protocol.rpc.Topics;
@@ -94,6 +97,10 @@ public final class ArgosAgentPlugin extends JavaPlugin {
         client.onWelcome(welcome -> {
             serverName = welcome.serverName();
             messages.useAppealPage(welcome.appealUrl());
+            if (config.standalone()) {
+                // Without a proxy, this server says who is on it, so the Core knows after its own restart too.
+                sync(this::reportPresence);
+            }
         });
 
         punishments = new PunishmentCache(dataDirectory.resolve("punishments.json"), logger);
@@ -224,6 +231,21 @@ public final class ArgosAgentPlugin extends JavaPlugin {
             client.close();
             client = null;
         }
+    }
+
+    /** Everyone on this standalone server, for the Core's check that a server speaks only for its own players. */
+    private void reportPresence() {
+        var present = getServer().getOnlinePlayers().stream()
+                .map(player -> new PresenceReport.Present(player.getUniqueId(), player.getName(), null))
+                .toList();
+        CoreClient connected = client;
+        if (connected == null) {
+            return;
+        }
+        connected.request(Actions.PRESENCE, new PresenceReport(present), PresenceResult.class).exceptionally(error -> {
+            getLogger().warning("Could not tell the Argos Core who is online: " + error.getMessage());
+            return null;
+        });
     }
 
     /** Runs the task on the main thread; Core callbacks arrive on the connection thread. */

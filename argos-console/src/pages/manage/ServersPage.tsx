@@ -128,7 +128,10 @@ function AddServer({ onCreated }: { onCreated: (token: { name: string; token: st
         </Field>
         <Button type="submit" variant="primary" pending={add.isPending} >Add server</Button>
       </div>
-      <p className="text-[0.8125rem] text-ink-3">As in the proxy config, e.g. lobby</p>
+      <p className="text-[0.8125rem] text-ink-3">
+        For a game server, exactly its name in the proxy config, e.g. lobby from velocity.toml. Argos matches them by
+        name: a game server may only act for players the proxy sees on it.
+      </p>
       {add.isError && !isStepUpCancelled(add.error) ? <ErrorNote error={add.error} /> : null}
     </form>
   );

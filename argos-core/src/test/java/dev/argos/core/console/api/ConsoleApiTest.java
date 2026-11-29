@@ -165,6 +165,7 @@ class ConsoleApiTest extends CoreIntegrationTest {
         assertEquals(challenge, prompt.get().challenge());
         assertFalse(browser.post("/api/auth/in-game/status", Map.of("challenge", challenge)).json().get("done").getAsBoolean());
 
+        onAgent(moderator);
         ConsoleConfirmResult result = agent.request(Actions.CONSOLE_CONFIRM, new ConsoleConfirmRequest(moderator.id(),
                 challenge, number), ConsoleConfirmResult.class).get(10, TimeUnit.SECONDS);
 

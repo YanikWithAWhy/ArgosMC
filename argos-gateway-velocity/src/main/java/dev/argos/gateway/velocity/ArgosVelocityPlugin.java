@@ -101,6 +101,14 @@ public final class ArgosVelocityPlugin implements GatewayPlatform {
         return online;
     }
 
+    @Override
+    public Map<UUID, String> currentServers() {
+        Map<UUID, String> servers = new HashMap<>();
+        proxy.getAllPlayers().forEach(player -> player.getCurrentServer()
+                .ifPresent(server -> servers.put(player.getUniqueId(), server.getServerInfo().getName())));
+        return servers;
+    }
+
     static Component component(String legacyText) {
         return LegacyComponentSerializer.legacySection().deserialize(legacyText);
     }

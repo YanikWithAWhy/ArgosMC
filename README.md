@@ -186,6 +186,11 @@ then works without the web interface.
 
    Later you can do this in the Console under Manage, Servers.
 
+   Register each game server under the name the proxy gives it: the name in `velocity.toml` under `[servers]`, or in
+   BungeeCord's `config.yml` under `servers:` (case does not matter). Argos matches the two by name. A game server may
+   only act for players the proxy sees on it, so with a different name, staff commands there are refused; blackbox
+   replays need the same names too.
+
 2. Put the Core's address (e.g. `wss://argos.example.com/agent`) and the token into
    `plugins/argos/config.properties` on the proxy and `plugins/Argos/config.yml` on each game server.
    A single server without proxy sets `standalone: true` in its `config.yml`. Whether a server is standalone is

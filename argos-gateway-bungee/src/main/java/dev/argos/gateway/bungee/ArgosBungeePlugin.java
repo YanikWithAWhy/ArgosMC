@@ -79,6 +79,17 @@ public final class ArgosBungeePlugin extends Plugin implements GatewayPlatform {
     }
 
     @Override
+    public Map<UUID, String> currentServers() {
+        Map<UUID, String> servers = new HashMap<>();
+        for (ProxiedPlayer player : getProxy().getPlayers()) {
+            if (player.getServer() != null) {
+                servers.put(player.getUniqueId(), player.getServer().getInfo().getName());
+            }
+        }
+        return servers;
+    }
+
+    @Override
     public void connect(UUID playerId, String server) {
         ProxiedPlayer player = getProxy().getPlayer(playerId);
         ServerInfo target = getProxy().getServerInfo(server);

@@ -144,7 +144,8 @@ public class EventIngestor {
                 }
             }
             case EventTypes.SERVER_SWITCH -> {
-                if (data != null && data.has("to")) {
+                // Only the proxy knows where players are; a game server could otherwise place anyone on itself.
+                if (loginServer && data != null && data.has("to")) {
                     online.at(event.playerId(), data.get("to").getAsString());
                 }
             }
