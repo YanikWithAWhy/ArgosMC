@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleHelp, Gavel, ShieldCheck } from "lucide-react";
+import { CircleHelp, Gavel, ShieldCheck, TriangleAlert, Waves } from "lucide-react";
 import { useState, type ComponentType, type FormEvent } from "react";
 import { post } from "../../api/client";
 import { keys, useCatalog } from "../../api/queries";
 import type { CaseDetail, CatalogReason, Resolution, VerdictPreview } from "../../api/types";
-import { formatCatalogLevel, formatDuration, ordinal, RESOLUTION_NAMES } from "../../lib/format";
+import { formatCatalogLevel, formatDateTime, formatDuration, ordinal, RESOLUTION_NAMES } from "../../lib/format";
 import { useUnsavedChanges } from "../../lib/useUnsavedChanges";
 import { useSession } from "../../session/session";
 import { ErrorNote, Well } from "../../ui/bits";
@@ -45,6 +45,7 @@ export function VerdictDialog({ detail, open, onClose }: { detail: CaseDetail; o
   const [resolution, setResolution] = useState<Resolution | null>(null);
   const [reasons, setReasons] = useState<string[]>([]);
   const [ipBan, setIpBan] = useState(false);
+  const [atOnce, setAtOnce] = useState(false);
   const [justification, setJustification] = useState("");
   const id = detail.summary.id;
   const preview = useQuery({
@@ -59,6 +60,7 @@ export function VerdictDialog({ detail, open, onClose }: { detail: CaseDetail; o
       reasons: resolution === "JUSTIFIED" ? reasons : [],
       ipBan: resolution === "JUSTIFIED" && ipBan,
       justification,
+      atOnce: resolution === "JUSTIFIED" && waits && atOnce,
     }),
     onSuccess: (updated) => {
       client.setQueryData(keys.case(id), updated);
@@ -72,6 +74,9 @@ export function VerdictDialog({ detail, open, onClose }: { detail: CaseDetail; o
     "Leave this case? The verdict you started writing will be lost.");
 
   const active = (catalog.data ?? []).filter((reason) => reason.active);
+  // The Core decides; this only says so: waves on, a chosen reason marked, and no security ban to lift.
+  const waits = detail.nextBanWave !== null && !detail.summary.securityBan
+    && active.some((reason) => reason.banWave && reasons.includes(reason.code));
   const banning = reasons.length > 0 && (preview.data ?? []).some((item) => item.kind === "BAN");
   const ready = resolution !== null && justification.trim() !== "" && (resolution !== "JUSTIFIED" || reasons.length > 0);
 
@@ -110,6 +115,33 @@ export function VerdictDialog({ detail, open, onClose }: { detail: CaseDetail; o
           <>
             <ReasonPicker reasons={active} chosen={reasons} onChange={setReasons} />
             <PreviewList items={reasons.length > 0 ? preview.data ?? [] : []} pending={preview.isFetching} />
+            {waits ? (
+              <div className="flex flex-col gap-2 rounded-lg border border-line bg-surface-2/50 p-3">
+                <p className="flex items-start gap-2">
+                  <Waves aria-hidden className="mt-0.5 size-4 shrink-0 text-teal" />
+                  <span>
+                    {atOnce ? "This verdict punishes at once."
+                      : `This verdict waits for the next ban wave, ${formatDateTime(detail.nextBanWave!)}. Until then the `
+                        + "player plays on and sees nothing."}
+                  </span>
+                </p>
+                {can("waves.skip") ? (
+                  <label className="flex cursor-pointer items-start gap-2.5">
+                    <input type="checkbox" checked={atOnce} onChange={(event) => setAtOnce(event.target.checked)}
+                      className="mt-1 accent-[var(--bronze)]" />
+                    <span className="flex flex-col">
+                      <span className="flex items-center gap-1.5">
+                        Punish at once
+                        <TriangleAlert aria-hidden className="size-3.5 text-bronze" />
+                      </span>
+                      <span className="text-[0.8125rem] text-ink-2">
+                        For a player who harms others right now. It tells the player which cheat was seen.
+                      </span>
+                    </span>
+                  </label>
+                ) : null}
+              </div>
+            ) : null}
             {banning && can("punish.ip") ? (
               <label className="flex items-start gap-2.5">
                 <input type="checkbox" checked={ipBan} onChange={(event) => setIpBan(event.target.checked)}

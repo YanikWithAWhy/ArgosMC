@@ -8,7 +8,8 @@ public enum NotificationEvent {
 
     CRITICAL_CASE("critical_case", "Critical cases", "A case reaches the priority Critical"),
     APPEAL("appeal", "New appeals", "A banned or muted player appeals"),
-    PANOPTES("panoptes", "Panoptes", "A Panoptes rule tells staff about a player");
+    PANOPTES("panoptes", "Panoptes", "A Panoptes rule tells staff about a player"),
+    BAN_WAVE("ban_wave", "Ban waves", "A ban wave carries out the verdicts waiting for it");
 
     private final String key;
     private final String label;

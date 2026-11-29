@@ -47,6 +47,7 @@ public class Notifications {
     private static final int COLOR_CRITICAL = 0xB3261E;
     private static final int COLOR_APPEAL = 0x0A6B6B;
     private static final int COLOR_PANOPTES = 0x9A6B12;
+    private static final int COLOR_WAVE = 0x6C69E0;
     private static final Logger log = LoggerFactory.getLogger(Notifications.class);
 
     public record Webhook(long id, String name, String urlHint, Set<NotificationEvent> events, boolean enabled,
@@ -187,6 +188,22 @@ public class Notifications {
         }
         publish(NotificationEvent.PANOPTES, message("Panoptes", quote(text), "/manage/panoptes", COLOR_PANOPTES,
                 fields));
+    }
+
+    /**
+     * A ban wave carried out the verdicts waiting for it.
+     *
+     * @param startedBy who ran it early, or {@code null} for the schedule
+     */
+    public void banWave(int issued, int failed, String startedBy) {
+        Map<String, String> fields = new LinkedHashMap<>();
+        fields.put("Carried out", String.valueOf(issued));
+        if (failed > 0) {
+            fields.put("Left waiting", String.valueOf(failed));
+        }
+        fields.put("Started by", startedBy == null ? "The schedule" : plain(startedBy));
+        publish(NotificationEvent.BAN_WAVE, message("Ban wave", issued == 1 ? "One verdict was carried out."
+                : issued + " verdicts were carried out.", "/manage/waves", COLOR_WAVE, fields));
     }
 
     private void publish(NotificationEvent event, JsonObject message) {

@@ -41,6 +41,16 @@ export function describe(event: CaseEvent): string {
       return `${actor} declined the verdict: ${String(details.reason ?? "")}`;
     case "approval_withdrawn":
       return details.why ? `The waiting verdict was dropped: ${String(details.why)}` : `${actor} withdrew the waiting verdict`;
+    case "wave_queued":
+      return `${actor} decided; the verdict waits for the next ban wave`;
+    case "wave_issued":
+      return details.early ? `${actor} punished at once instead of waiting for the ban wave`
+        : "The ban wave carried out the verdict";
+    case "wave_withdrawn":
+      return details.why ? `The verdict waiting for the ban wave was dropped: ${String(details.why)}`
+        : `${actor} withdrew the verdict waiting for the ban wave`;
+    case "wave_dropped":
+      return `${actor} dropped the verdict of ${String(details.decidedBy ?? "the decider")} from the ban wave`;
     case "evidence_added":
       return details.kind === "LINK" ? `${actor} added a clip` : `${actor} added a screenshot`;
     case "evidence_removed":

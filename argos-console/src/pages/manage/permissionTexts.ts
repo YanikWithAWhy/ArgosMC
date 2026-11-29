@@ -43,6 +43,8 @@ export const PERMISSION_TITLES: Record<Permission, string> = {
   "panoptes.commands": "Run server commands",
   "notifications.manage": "Manage notifications",
   "staff.manage": "Manage staff",
+  "waves.skip": "Punish at once",
+  "waves.manage": "Manage ban waves",
 };
 
 /**
@@ -62,6 +64,7 @@ export const DESTRUCTIVE: Partial<Record<Permission, string>> = {
   "servers.manage": "Revoking a token cuts its server off from the Core at once.",
   "panoptes.manage": "Panoptes rules act on every player by themselves, up to punishments.",
   "panoptes.commands": "Console commands on the game servers are as good as being an operator there.",
+  "waves.manage": "A wave carries out every waiting verdict at once.",
   "staff.manage": "Whoever has it can give any role, their own included; that is why only Manager has it.",
 };
 

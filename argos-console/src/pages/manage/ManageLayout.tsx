@@ -6,6 +6,7 @@ import { useSession } from "../../session/session";
 const PAGES: { to: string; label: string; permission?: Permission; hint: string }[] = [
   { to: "/manage/catalog", label: "Punishment catalogue", hint: "Reasons and their durations" },
   { to: "/manage/emergency", label: "Emergency mode", hint: "/punish in game" },
+  { to: "/manage/waves", label: "Ban waves", permission: "waves.manage", hint: "Verdicts carried out together" },
   { to: "/manage/checks", label: "Anticheat checks", permission: "cases.view", hint: "False alarms per check" },
   { to: "/manage/panoptes", label: "Panoptes (Automation)", permission: "cases.view", hint: "Rules that watch and act" },
   { to: "/manage/audit", label: "Audit log", permission: "audit.view", hint: "All staff actions" },

@@ -6,7 +6,9 @@ import dev.argos.core.cases.CaseRepository.StoredCase;
 import dev.argos.core.cases.CaseService;
 import dev.argos.core.cases.Priority;
 import dev.argos.core.cases.Resolution;
+import dev.argos.core.cases.BanWaveSettings;
 import dev.argos.core.cases.VerdictApprovals;
+import dev.argos.core.cases.WaveVerdicts;
 import dev.argos.core.connections.RequestException;
 import dev.argos.core.console.auth.ConsoleAuth.ConsoleUser;
 import dev.argos.core.players.PlayerDirectory;
@@ -50,13 +52,15 @@ class CaseController {
     private final AdminQueries admin;
     private final AuditLog audit;
     private final VerdictApprovals approvals;
+    private final WaveVerdicts waves;
+    private final BanWaveSettings waveSettings;
     private final Access access;
 
     CaseController(CaseQueries queries, PunishmentQueries punishmentQueries, PunishmentService punishments,
             PlayerQueries playerQueries,
             PlayerProfiles profiles, CaseRepository cases, CaseEvents events, CaseService service,
             PlayerDirectory players, Notes notes, RiskEngine risk, AdminQueries admin, AuditLog audit,
-            VerdictApprovals approvals, Access access) {
+            VerdictApprovals approvals, WaveVerdicts waves, BanWaveSettings waveSettings, Access access) {
         this.queries = queries;
         this.punishmentQueries = punishmentQueries;
         this.punishments = punishments;
@@ -71,6 +75,8 @@ class CaseController {
         this.admin = admin;
         this.audit = audit;
         this.approvals = approvals;
+        this.waves = waves;
+        this.waveSettings = waveSettings;
         this.access = access;
     }
 
@@ -80,7 +86,9 @@ class CaseController {
     record WaitRequest(String waitingFor, Instant until) {
     }
 
-    record VerdictRequest(Resolution resolution, List<String> reasons, Boolean ipBan, String justification) {
+    /** @param atOnce punish now even if the reasons would wait for the ban wave */
+    record VerdictRequest(Resolution resolution, List<String> reasons, Boolean ipBan, String justification,
+            Boolean atOnce) {
     }
 
     /** @param moment the moment the note marks, if it is a mark */
@@ -127,7 +135,24 @@ class CaseController {
                 playerQueries.flagSummary(stored.target(), stored.openedAt().minus(PlayerProfiles.FLAG_SUMMARY),
                         stored.decidedAt()),
                 punishmentQueries.ofCase(user, id), history, caseNotes, approval(user, stored),
-                actions(user, stored, row));
+                actions(user, stored, row), wave(user, stored), waveSettings.next().orElse(null));
+    }
+
+    private Views.WaveVerdict wave(ConsoleUser user, StoredCase stored) {
+        if (!stored.open()) {
+            return null;
+        }
+        return waves.find(stored.id()).map(queued -> {
+            Role role = user.role();
+            List<Views.PreviewItem> items = punishments.preview(stored.target(), queued.reasons()).stream()
+                    .map(p -> new Views.PreviewItem(p.kind().name(), p.length().map(Duration::toSeconds).orElse(null),
+                            p.reasons(), p.offences()))
+                    .toList();
+            return new Views.WaveVerdict(new Views.PlayerRef(queued.decidedBy(), queued.decidedByName()),
+                    queued.decidedAt(), items, queued.ipBan(), queued.justification(), queued.failure(),
+                    user.id().equals(queued.decidedBy()), role.has(Permission.WAVES_SKIP),
+                    role.has(Permission.WAVES_MANAGE));
+        }).orElse(null);
     }
 
     /** What the user may do with the case now, by the same rules the actions themselves check. */
@@ -140,7 +165,7 @@ class CaseController {
         boolean mine = me.equals(stored.assignee());
         boolean nobodys = stored.assignee() == null;
         boolean mayTakeIt = service.mayAssign(role, me, stored, me);
-        boolean mayDecide = role.has(Permission.CASES_DECIDE)
+        boolean mayDecide = !row.awaitingWave() && role.has(Permission.CASES_DECIDE)
                 && (mine || nobodys && role.rules().decideUnassigned() && role.has(Permission.CASES_TAKE))
                 && (!row.securityBan() || role.has(Permission.CASES_SECURITY_BAN));
         return new Views.CaseActions(nobodys && mayTakeIt, !nobodys && !mine && mayTakeIt,
@@ -215,7 +240,31 @@ class CaseController {
     Views.CaseDetail verdict(ConsoleUser user, @PathVariable long id, @RequestBody VerdictRequest request) {
         access.require(user, Permission.CASES_DECIDE);
         service.decide(id, user.id(), request.resolution(), request.reasons(), Boolean.TRUE.equals(request.ipBan()),
-                request.justification());
+                request.justification(), Boolean.TRUE.equals(request.atOnce()));
+        return detail(user, id);
+    }
+
+    /** Carries out a verdict waiting for the ban wave now, for staff allowed to punish at once. */
+    @PostMapping("/cases/{id}/wave/now")
+    Views.CaseDetail punishBeforeWave(ConsoleUser user, @PathVariable long id) {
+        access.require(user, Permission.WAVES_SKIP);
+        service.punishBeforeWave(id, user.id());
+        return detail(user, id);
+    }
+
+    /** Its decider takes back a verdict waiting for the ban wave. */
+    @DeleteMapping("/cases/{id}/wave")
+    Views.CaseDetail withdrawFromWave(ConsoleUser user, @PathVariable long id) {
+        access.require(user, Permission.CASES_DECIDE);
+        service.withdrawFromWave(id, user.id());
+        return detail(user, id);
+    }
+
+    /** Drops a verdict waiting for the ban wave, so the case can be decided again. */
+    @PostMapping("/cases/{id}/wave/drop")
+    Views.CaseDetail dropFromWave(ConsoleUser user, @PathVariable long id) {
+        access.require(user, Permission.WAVES_MANAGE);
+        service.dropFromWave(id, user.id());
         return detail(user, id);
     }
 

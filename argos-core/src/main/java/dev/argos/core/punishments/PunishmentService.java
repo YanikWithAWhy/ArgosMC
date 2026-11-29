@@ -108,8 +108,26 @@ public class PunishmentService {
      */
     private List<PunishmentInfo> issue(UUID actor, Role actorRole, KnownPlayer target, List<String> codes,
             boolean ipBan, String justificationText, PunishmentSource source, Long caseId) {
-        protect(target, actor, actorRole);
         String justification = requireText(justificationText, "a justification");
+        Map<CatalogReason.Kind, List<Offence>> byKind = checked(actor, actorRole, target, codes, ipBan, source);
+        return store(target, byKind, ipBan, justification, actor, actorRole, source, caseId);
+    }
+
+    /**
+     * Runs the checks a verdict's punishments would face now, without issuing anything: for a verdict that waits for
+     * the ban wave, so a wrong one is refused while its decider is still there.
+     */
+    @Transactional(readOnly = true)
+    public void checkVerdict(UUID actor, Role actorRole, KnownPlayer target, List<String> codes, boolean ipBan) {
+        checked(actor, actorRole, target, codes, ipBan, PunishmentSource.CONSOLE);
+        if (ipBan && sessions.latestIpHashId(target.id()).isEmpty()) {
+            throw new RequestException(ErrorCodes.INVALID_REQUEST, "No IP address is known for " + target.name());
+        }
+    }
+
+    private Map<CatalogReason.Kind, List<Offence>> checked(UUID actor, Role actorRole, KnownPlayer target,
+            List<String> codes, boolean ipBan, PunishmentSource source) {
+        protect(target, actor, actorRole);
         Map<CatalogReason.Kind, List<Offence>> byKind = offencesByKind(target, codes);
         if (ipBan) {
             requirePermission(actorRole, Permission.PUNISH_IP);
@@ -128,7 +146,7 @@ public class PunishmentService {
                 }
             }
         }
-        return store(target, byKind, ipBan, justification, actor, actorRole, source, caseId);
+        return byKind;
     }
 
     /**

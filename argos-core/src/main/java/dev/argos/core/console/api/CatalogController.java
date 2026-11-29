@@ -52,16 +52,19 @@ class CatalogController {
     }
 
     /** @param levels one per offence; durations as ISO-8601 like {@code P30D} or {@code PT12H}, or {@code permanent} */
-    /** @param anticheat a justified verdict with this reason confirms the anticheat flags of the case */
+    /**
+     * @param anticheat a justified verdict with this reason confirms the anticheat flags of the case
+     * @param banWave a justified verdict with this reason waits for the next ban wave
+     */
     record ReasonBody(String code, String name, String icon, List<Views.Level> levels, String description,
-            Integer sortOrder, Boolean active, Boolean anticheat) {
+            Integer sortOrder, Boolean active, Boolean anticheat, Boolean banWave) {
     }
 
     @GetMapping
     List<Views.CatalogReason> list(ConsoleUser user) {
         access.require(user, null);
         return jdbc.sql("""
-                SELECT id, code, name, icon, levels, description, sort_order, active, anticheat
+                SELECT id, code, name, icon, levels, description, sort_order, active, anticheat, ban_wave
                 FROM punishment_reasons ORDER BY active DESC, sort_order, code
                 """)
                 .query((rs, row) -> new Views.CatalogReason(rs.getLong("id"), rs.getString("code"),
@@ -70,7 +73,7 @@ class CatalogController {
                                 .map(level -> new Views.Level(level.kind(), level.duration()))
                                 .toList(),
                         rs.getString("description"), rs.getInt("sort_order"), rs.getBoolean("active"),
-                        rs.getBoolean("anticheat")))
+                        rs.getBoolean("anticheat"), rs.getBoolean("ban_wave")))
                 .list();
     }
 
@@ -87,16 +90,17 @@ class CatalogController {
         try {
             jdbc.sql("""
                     INSERT INTO punishment_reasons (code, name, icon, levels, description, sort_order, active,
-                                                    anticheat)
-                    VALUES (?, ?, ?, ?::jsonb, ?, ?, ?, ?)
+                                                    anticheat, ban_wave)
+                    VALUES (?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?)
                     """)
                     .params(code, reason.name(), reason.icon(), reason.levelsJson(), reason.description(), reason.sortOrder(),
-                            body.active() == null || body.active(), Boolean.TRUE.equals(body.anticheat()))
+                            body.active() == null || body.active(), Boolean.TRUE.equals(body.anticheat()),
+                            Boolean.TRUE.equals(body.banWave()))
                     .update();
         } catch (DuplicateKeyException e) {
             throw new RequestException(ErrorCodes.INVALID_REQUEST, "There is a reason with the code " + code + " already");
         }
-        record(user, "catalog_created", code, reason);
+        record(user, "catalog_created", code, reason, body);
         return list(user);
     }
 
@@ -108,15 +112,16 @@ class CatalogController {
         Validated reason = validate(body);
         String code = jdbc.sql("""
                 UPDATE punishment_reasons SET name = ?, icon = ?, levels = ?::jsonb, description = ?, sort_order = ?,
-                                              active = ?, anticheat = ?
+                                              active = ?, anticheat = ?, ban_wave = ?
                 WHERE id = ? RETURNING code
                 """)
                 .params(reason.name(), reason.icon(), reason.levelsJson(), reason.description(), reason.sortOrder(),
-                        body.active() == null || body.active(), Boolean.TRUE.equals(body.anticheat()), id)
+                        body.active() == null || body.active(), Boolean.TRUE.equals(body.anticheat()),
+                        Boolean.TRUE.equals(body.banWave()), id)
                 .query(String.class)
                 .optional()
                 .orElseThrow(() -> new RequestException(ErrorCodes.NOT_FOUND, "There is no such reason"));
-        record(user, "catalog_updated", code, reason);
+        record(user, "catalog_updated", code, reason, body);
         return list(user);
     }
 
@@ -189,10 +194,11 @@ class CatalogController {
         return new CatalogReason.Level(level.kind(), duration.toUpperCase(Locale.ROOT));
     }
 
-    private void record(ConsoleUser user, String action, String code, Validated reason) {
+    private void record(ConsoleUser user, String action, String code, Validated reason, ReasonBody body) {
         JsonObject details = new JsonObject();
         details.addProperty("code", code);
         details.addProperty("levels", reason.summary());
+        details.addProperty("banWave", Boolean.TRUE.equals(body.banWave()));
         audit.record(user.id(), action, null, details);
     }
 }

@@ -23,6 +23,14 @@ public class CaseEvents {
     public static final String APPROVED = "approved";
     public static final String APPROVAL_DECLINED = "approval_declined";
     public static final String APPROVAL_WITHDRAWN = "approval_withdrawn";
+    /** A verdict waits for the next ban wave. */
+    public static final String WAVE_QUEUED = "wave_queued";
+    /** A waiting verdict was carried out, by the wave or earlier by someone allowed to punish at once. */
+    public static final String WAVE_ISSUED = "wave_issued";
+    /** Its decider took a waiting verdict back, or it went with the case changing hands. */
+    public static final String WAVE_WITHDRAWN = "wave_withdrawn";
+    /** Someone who manages ban waves dropped a waiting verdict; the case can be decided again. */
+    public static final String WAVE_DROPPED = "wave_dropped";
 
     private final JdbcClient jdbc;
 

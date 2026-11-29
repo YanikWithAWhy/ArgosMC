@@ -1,9 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Clock, Gavel, Lock, ShieldAlert, UserRound } from "lucide-react";
+import { Clock, Gavel, Lock, ShieldAlert, TriangleAlert, UserRound, Waves } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { del, post } from "../../api/client";
 import { keys } from "../../api/queries";
-import type { Approval, CaseDetail, Resolution } from "../../api/types";
+import type { Approval, CaseDetail, Resolution, WaveVerdict } from "../../api/types";
 import { formatDateTime, formatDuration, RESOLUTION_NAMES } from "../../lib/format";
 import { useSession } from "../../session/session";
 import { isStepUpCancelled, useStepUp } from "../../session/stepUp";
@@ -42,6 +42,9 @@ export function CaseState({ detail }: { detail: CaseDetail }) {
   if (detail.approval) {
     notices.push(<ApprovalNotice key="approval" caseId={summary.id} approval={detail.approval} />);
   }
+  if (detail.wave) {
+    notices.push(<WaveNotice key="wave" caseId={summary.id} wave={detail.wave} next={detail.nextBanWave} />);
+  }
   if (closed) {
     notices.push(<VerdictNotice key="verdict" detail={detail} />);
   } else {
@@ -65,7 +68,7 @@ export function CaseState({ detail }: { detail: CaseDetail }) {
         </Notice>,
       );
     }
-    if (can("cases.decide") && !detail.approval) {
+    if (can("cases.decide") && !detail.approval && !detail.wave) {
       const who = summary.assignee && !mine
         ? `${summary.assignee.name} has this case; only they give the verdict.`
           + (detail.actions.takeOver ? " You can take it over." : "")
@@ -173,6 +176,69 @@ function ApprovalNotice({ caseId, approval }: { caseId: number; approval: Approv
           ) : null}
           {!approval.mine && !approval.mayApprove ? (
             <Meta>Another staff member of at least the same rank who can ban permanently has to approve it.</Meta>
+          ) : null}
+        </div>
+      </Notice>
+    </section>
+  );
+}
+
+/**
+ * A verdict waiting for the next ban wave: what it will issue, when, and what can be done about it before. Punishing
+ * now gives away which cheat was seen, so it carries a warning.
+ */
+function WaveNotice({ caseId, wave, next }: { caseId: number; wave: WaveVerdict; next: string | null }) {
+  const client = useQueryClient();
+  const act = useMutation({
+    mutationFn: (action: () => Promise<CaseDetail>) => action(),
+    onSuccess: (updated) => {
+      client.setQueryData(keys.case(caseId), updated);
+      void client.invalidateQueries({ queryKey: keys.cases });
+      void client.invalidateQueries({ queryKey: keys.waves });
+    },
+  });
+  return (
+    <section id="case-wave" aria-label="Ban wave">
+      <Notice icon={<Waves aria-hidden className="text-teal" />}>
+        <p className="font-semibold">
+          {wave.mine ? "Your verdict waits for the ban wave" : `${wave.decidedBy.name}'s verdict waits for the ban wave`}
+          <span className="font-normal text-ink-2"> · <When at={wave.decidedAt} /></span>
+        </p>
+        <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
+          {wave.punishments.map((item) => (
+            <li key={item.kind}>
+              <span className="font-medium">{item.kind === "BAN" && wave.ipBan ? "IP ban" : item.kind.toLowerCase()}
+                {item.kind === "WARN" ? "" : item.seconds === null ? ", permanent" : `, ${formatDuration(item.seconds)}`}</span>
+              <span className="text-ink-2"> for {item.reasons.join(" and ")}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="whitespace-pre-line break-words text-ink-2">{wave.justification}</p>
+        <Meta>
+          {next ? `The next wave runs ${formatDateTime(next)}. Until then the player plays on and sees nothing.`
+            : "Ban waves are off now; someone who manages them can carry it out or drop it."}
+        </Meta>
+        {wave.failure ? (
+          <p className="flex items-start gap-2 text-[0.875rem] text-bronze">
+            <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+            The last wave left it waiting: {wave.failure}
+          </p>
+        ) : null}
+        {act.isError ? <ErrorNote error={act.error} /> : null}
+        <div className="flex flex-wrap items-center gap-2">
+          {wave.mayPunishNow ? (
+            <Button size="sm" variant="danger" pending={act.isPending}
+              icon={<TriangleAlert aria-hidden className="size-4" />}
+              title="Punishing now tells the player at once which cheat was seen"
+              onClick={() => act.mutate(() => post<CaseDetail>(`/cases/${caseId}/wave/now`))}>Punish now</Button>
+          ) : null}
+          {wave.mine ? (
+            <Button size="sm" variant="quiet" pending={act.isPending}
+              onClick={() => act.mutate(() => del<CaseDetail>(`/cases/${caseId}/wave`))}>Withdraw</Button>
+          ) : null}
+          {wave.mayDrop && !wave.mine ? (
+            <Button size="sm" variant="quiet" pending={act.isPending}
+              onClick={() => act.mutate(() => post<CaseDetail>(`/cases/${caseId}/wave/drop`))}>Drop</Button>
           ) : null}
         </div>
       </Notice>

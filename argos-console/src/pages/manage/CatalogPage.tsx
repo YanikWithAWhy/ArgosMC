@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus, X } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { post, put } from "../../api/client";
-import { keys, useCatalog } from "../../api/queries";
+import { keys, useCatalog, useWaveStatus } from "../../api/queries";
 import type { CatalogReason, Level, ReasonKind } from "../../api/types";
 import { formatCatalogLevel, ordinal } from "../../lib/format";
 import { useSession } from "../../session/session";
@@ -61,6 +61,10 @@ export default function CatalogPage() {
                         {reason.anticheat ? (
                           <span className="ml-2 rounded bg-surface-2 px-1.5 py-0.5 text-xs font-semibold text-ink-2"
                             title="A justified verdict with this reason confirms anticheat flags">cheating</span>
+                        ) : null}
+                        {reason.banWave ? (
+                          <span className="ml-2 rounded bg-teal-soft px-1.5 py-0.5 text-xs font-semibold text-teal"
+                            title="A justified verdict with this reason waits for the next ban wave">ban wave</span>
                         ) : null}
                         <span className="block text-[0.8125rem] text-ink-3">{reason.code}</span>
                         {reason.description ? <span className="block max-w-[52ch] text-[0.8125rem] text-ink-2">{reason.description}</span> : null}
@@ -147,9 +151,11 @@ function ReasonDialog({ reason, onClose }: { reason: CatalogReason | null; onClo
   const [description, setDescription] = useState(reason?.description ?? "");
   const [active, setActive] = useState(reason?.active ?? true);
   const [anticheat, setAnticheat] = useState(reason?.anticheat ?? false);
+  const [banWave, setBanWave] = useState(reason?.banWave ?? false);
+  const waves = useWaveStatus();
   const save = useMutation({
     mutationFn: () => {
-      const body = { code, name, icon, levels: levels.map(toLevel), description, active, anticheat,
+      const body = { code, name, icon, levels: levels.map(toLevel), description, active, anticheat, banWave,
         sortOrder: reason?.sortOrder ?? 100 };
       return guarded(() => reason ? put<CatalogReason[]>(`/catalog/${reason.id}`, body) : post<CatalogReason[]>("/catalog", body));
     },
@@ -255,6 +261,18 @@ function ReasonDialog({ reason, onClose }: { reason: CatalogReason | null; onClo
             <span className="text-[0.8125rem] text-ink-3">
               A justified verdict with it confirms the anticheat checks that flagged the player. Verdicts for other
               reasons do not count for any check.
+            </span>
+          </span>
+        </label>
+        <label className="flex items-start gap-2.5">
+          <input type="checkbox" checked={banWave} onChange={(event) => setBanWave(event.target.checked)}
+            className="mt-1 accent-[var(--teal)]" />
+          <span className="flex flex-col">
+            <span>Waits for the ban wave</span>
+            <span className="text-[0.8125rem] text-ink-3">
+              A justified verdict with it is carried out with the next ban wave instead of at once, so the player
+              cannot tell which cheat was seen.
+              {waves.data && !waves.data.enabled ? " Ban waves are off; set them up under Manage, Ban waves." : ""}
             </span>
           </span>
         </label>

@@ -70,7 +70,7 @@ public final class Views {
     public record CaseRow(long id, PlayerRef player, CaseStatus status, CaseOrigin origin, Priority priority,
             int score, int risk, int urgency, PlayerRef assignee, int reports, int flags, boolean securityBan,
             boolean online, Instant openedAt, Instant decidedAt, Resolution resolution, String waitingFor,
-            Instant waitingUntil, boolean awaitingApproval) {
+            Instant waitingUntil, boolean awaitingApproval, boolean awaitingWave) {
     }
 
     /** What a verdict would issue; {@code seconds} is {@code null} for a permanent punishment and 0 for a warning. */
@@ -94,7 +94,34 @@ public final class Views {
     public record CaseDetail(CaseRow summary, String justification, PlayerRef decidedBy,
             Instant correctableUntil, PlayerProfile player, List<Report> reports, List<CheckSummary> flags,
             List<PunishmentRow> punishments, List<CaseEvent> events, List<Note> notes, Approval approval,
-            CaseActions actions) {
+            CaseActions actions, WaveVerdict wave, Instant nextBanWave) {
+    }
+
+    /**
+     * A verdict waiting for the next ban wave, with what it will issue as things stand.
+     *
+     * @param failure why the last wave could not carry it out, or {@code null}
+     * @param mayPunishNow the viewer may carry it out before the wave
+     * @param mayDrop the viewer manages ban waves and may drop it
+     */
+    public record WaveVerdict(PlayerRef decidedBy, Instant decidedAt, List<PreviewItem> punishments, boolean ipBan,
+            String justification, String failure, boolean mine, boolean mayPunishNow, boolean mayDrop) {
+    }
+
+    /** @param nextAt the next wave; {@code null} while ban waves are off */
+    public record BanWaveSettings(boolean enabled, List<String> days, String from, String to, String zone,
+            Instant nextAt) {
+    }
+
+    public record QueuedVerdict(long caseId, PlayerRef player, PlayerRef decidedBy, Instant decidedAt,
+            List<String> reasons, boolean ipBan, String failure) {
+    }
+
+    /** @param by who started it early; {@code null} for the schedule */
+    public record WaveRun(Instant at, PlayerRef by, String trigger, int issued, int failed) {
+    }
+
+    public record BanWaves(BanWaveSettings settings, List<QueuedVerdict> queue, List<WaveRun> recent) {
     }
 
     /**
@@ -243,8 +270,9 @@ public final class Views {
     /** @param levels what the 1st, 2nd, 3rd... offence brings; the last level repeats */
     /** @param icon name of a Lucide icon, e.g. {@code crosshair}; {@code null} for the default */
     /** @param anticheat a justified verdict with this reason confirms the anticheat flags of the case */
+    /** @param banWave a justified verdict with this reason waits for the next ban wave while waves are on */
     public record CatalogReason(long id, String code, String name, String icon, List<Level> levels, String description,
-            int sortOrder, boolean active, boolean anticheat) {
+            int sortOrder, boolean active, boolean anticheat, boolean banWave) {
     }
 
     public record Account(ConsoleAccounts.Status status, String statusReason, Instant createdAt, Instant approvedAt,

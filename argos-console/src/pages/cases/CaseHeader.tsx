@@ -130,7 +130,8 @@ function CaseActions({ detail }: { detail: CaseDetail }) {
   const resume = useMutation({ mutationFn: () => post<CaseDetail>(`/cases/${id}/resume`), onSuccess: update });
   const reopen = useMutation({ mutationFn: () => post<CaseDetail>(`/cases/${id}/reopen`), onSuccess: update });
   const mayAssign = actions.assign;
-  const awaitingApproval = detail.approval !== null || summary.awaitingApproval;
+  const awaitingApproval = detail.approval !== null || summary.awaitingApproval || detail.wave !== null
+    || summary.awaitingWave;
 
   let next: ReactNode = null;
   if (closed) {

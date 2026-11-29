@@ -27,6 +27,7 @@ const ChecksPage = lazy(() => import("./pages/manage/ChecksPage"));
 const PanoptesPage = lazy(() => import("./pages/manage/PanoptesPage"));
 const StatusPage = lazy(() => import("./pages/manage/StatusPage"));
 const NotificationsPage = lazy(() => import("./pages/manage/NotificationsPage"));
+const BanWavesPage = lazy(() => import("./pages/manage/BanWavesPage"));
 const RuleEditorPage = lazy(() => import("./pages/manage/panoptes/RuleEditor"));
 
 const later = (page: ReactNode) => <Suspense fallback={<div className="p-6"><Loading /></div>}>{page}</Suspense>;
@@ -61,6 +62,7 @@ export const router = createBrowserRouter([
           { path: "servers", element: later(<ServersPage />) },
           { path: "audit", element: later(<AuditPage />) },
           { path: "emergency", element: later(<EmergencyPage />) },
+          { path: "waves", element: later(<BanWavesPage />) },
           { path: "checks", element: later(<ChecksPage />) },
           { path: "status", element: later(<StatusPage />) },
           { path: "notifications", element: later(<NotificationsPage />) },

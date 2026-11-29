@@ -1,4 +1,4 @@
-import { Clock, Lock, UserRound } from "lucide-react";
+import { Clock, Lock, UserRound, Waves } from "lucide-react";
 import type { CaseRow } from "../../api/types";
 import { formatDateTime, RESOLUTION_NAMES } from "../../lib/format";
 import { Chip } from "../../ui/Chip";
@@ -28,6 +28,12 @@ export function CaseChips({ row, withPriority = true }: { row: CaseRow; withPrio
       ) : (
         <Chip tone="outline" title="Nobody works on this case yet">Unassigned</Chip>
       )}
+      {row.awaitingWave ? (
+        <Chip tone="outline" icon={<Waves aria-hidden className="size-3" />}
+          title="A verdict waits for the next ban wave">
+          Ban wave
+        </Chip>
+      ) : null}
       {row.status === "WAITING" ? (
         <Chip tone="p3" icon={<Clock aria-hidden className="size-3" />}
           title={`Waiting for ${row.waitingFor ?? "something"}${row.waitingUntil ? `, until ${formatDateTime(row.waitingUntil)}` : ""}`}>

@@ -50,6 +50,7 @@ public enum Permission {
             "Take back punishments other staff gave, within the role's rank rule", true),
     PUNISH_REVOKE_ANY("punish.revoke_any", "Punishments",
             "Take back any punishment other staff gave, regardless of rank", true),
+    WAVES_SKIP("waves.skip", "Punishments", "Give a verdict at once instead of in the next ban wave", true),
     APPEALS_DECIDE("appeals.decide", "Punishments",
             "Accept or reject appeals; accepting one takes the punishment back", true),
 
@@ -64,6 +65,8 @@ public enum Permission {
             "Change the reasons of the punishment catalogue and their levels", true),
     EMERGENCY_SWITCH("emergency.switch", "Administration",
             "Switch the emergency mode on and off; it ends by itself after 24 hours", true),
+    WAVES_MANAGE("waves.manage", "Administration",
+            "Switch ban waves on and off, set their schedule, and run a wave early", true),
     AUDIT_VIEW("audit.view", "Administration", "Read the log of every staff action", true),
     SERVERS_MANAGE("servers.manage", "Administration",
             "Add servers to the network, and replace or revoke their tokens", true),

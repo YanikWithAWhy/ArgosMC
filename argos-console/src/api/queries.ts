@@ -37,6 +37,8 @@ export const keys = {
   playerCases: (id: string) => ["players", "cases", id] as const,
   punishments: ["punishments"] as const,
   catalog: ["catalog"] as const,
+  waves: ["waves"] as const,
+  waveStatus: ["waves", "status"] as const,
 };
 
 export function useDashboard() {
@@ -150,6 +152,12 @@ export function usePunishments(filter: string, type: PunishmentType | "", q: str
     queryFn: () => get<Page<PunishmentRow>>(`/punishments${query({ filter, type, q, page })}`),
     placeholderData: (previous) => previous,
   });
+}
+
+/** Whether ban waves are on; anyone signed in may ask. */
+export function useWaveStatus() {
+  return useQuery({ queryKey: keys.waveStatus, queryFn: () => get<{ enabled: boolean }>("/waves/status"),
+    staleTime: 60_000 });
 }
 
 export function useCatalog() {

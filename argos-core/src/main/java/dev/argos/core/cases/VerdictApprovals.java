@@ -16,9 +16,12 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class VerdictApprovals {
 
-    /** @param minRank the decider's rank when they asked; approvers need at least this rank */
+    /**
+     * @param minRank the decider's rank when they asked; approvers need at least this rank
+     * @param atOnce once approved, the verdict skips the ban wave its reasons would wait for
+     */
     public record Pending(long caseId, UUID requestedBy, String requestedByName, Instant requestedAt, int minRank,
-            List<String> reasons, boolean ipBan, String justification) {
+            List<String> reasons, boolean ipBan, String justification, boolean atOnce) {
     }
 
     private final JdbcClient jdbc;
@@ -29,23 +32,26 @@ public class VerdictApprovals {
 
     public Optional<Pending> find(long caseId) {
         return jdbc.sql("""
-                SELECT v.case_id, v.requested_by, p.name, v.requested_at, v.min_rank, v.reasons, v.ip_ban, v.justification
+                SELECT v.case_id, v.requested_by, p.name, v.requested_at, v.min_rank, v.reasons, v.ip_ban, v.justification,
+                       v.at_once
                 FROM verdict_approvals v JOIN players p ON p.uuid = v.requested_by
                 WHERE v.case_id = ?
                 """)
                 .param(caseId)
                 .query((rs, row) -> new Pending(rs.getLong("case_id"), rs.getObject("requested_by", UUID.class),
                         rs.getString("name"), Sql.instant(rs, "requested_at"), rs.getInt("min_rank"),
-                        strings(rs.getArray("reasons")), rs.getBoolean("ip_ban"), rs.getString("justification")))
+                        strings(rs.getArray("reasons")), rs.getBoolean("ip_ban"), rs.getString("justification"),
+                        rs.getBoolean("at_once")))
                 .optional();
     }
 
-    void insert(long caseId, UUID requestedBy, int minRank, List<String> reasons, boolean ipBan, String justification) {
+    void insert(long caseId, UUID requestedBy, int minRank, List<String> reasons, boolean ipBan, String justification,
+            boolean atOnce) {
         jdbc.sql("""
-                INSERT INTO verdict_approvals (case_id, requested_by, min_rank, reasons, ip_ban, justification)
-                VALUES (?, ?, ?, ?::text[], ?, ?)
+                INSERT INTO verdict_approvals (case_id, requested_by, min_rank, reasons, ip_ban, justification, at_once)
+                VALUES (?, ?, ?, ?::text[], ?, ?, ?)
                 """)
-                .params(caseId, requestedBy, minRank, array(reasons), ipBan, justification)
+                .params(caseId, requestedBy, minRank, array(reasons), ipBan, justification, atOnce)
                 .update();
     }
 

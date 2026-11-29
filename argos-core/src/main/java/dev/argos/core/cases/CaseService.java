@@ -34,7 +34,9 @@ import org.springframework.transaction.annotation.Transactional;
  * The case workflow: staff take a case, work on it, and close it with a verdict. A justified verdict issues the
  * punishments; any verdict ends a security ban, which a justified one replaces. Whoever decided may change their
  * mind within five minutes: reopening takes the verdict's punishments back and restores the security ban. When the
- * decider's role asks for it, a verdict that bans for good waits until someone else approves it.
+ * decider's role asks for it, a verdict that bans for good waits until someone else approves it. While ban waves are
+ * on, a verdict for a reason the catalogue marks for them waits for the next wave, unless its decider may and chooses
+ * to punish at once.
  */
 @Service
 public class CaseService {
@@ -90,10 +92,13 @@ public class CaseService {
     private final RiskQueue risk;
     private final VerdictApprovals approvals;
     private final StaffAlerts alerts;
+    private final WaveVerdicts waves;
+    private final BanWaveSettings waveSettings;
 
     CaseService(CaseRepository cases, CaseEvents events, PunishmentService punishmentService,
             PunishmentRepository punishments, PunishmentPublisher publisher, PlayerDirectory players,
-            StaffDirectory staff, AuditLog audit, RiskQueue risk, VerdictApprovals approvals, StaffAlerts alerts) {
+            StaffDirectory staff, AuditLog audit, RiskQueue risk, VerdictApprovals approvals, StaffAlerts alerts,
+            WaveVerdicts waves, BanWaveSettings waveSettings) {
         this.cases = cases;
         this.events = events;
         this.punishmentService = punishmentService;
@@ -105,11 +110,16 @@ public class CaseService {
         this.risk = risk;
         this.approvals = approvals;
         this.alerts = alerts;
+        this.waves = waves;
+        this.waveSettings = waveSettings;
     }
 
-    /** @param awaitingApproval the verdict waits for a second person and nothing was issued yet */
+    /**
+     * @param awaitingApproval the verdict waits for a second person and nothing was issued yet
+     * @param awaitingWave the verdict waits for the next ban wave and nothing was issued yet
+     */
     public record Verdict(long caseId, Resolution resolution, List<PunishmentInfo> issued, List<PunishmentInfo> lifted,
-            boolean awaitingApproval) {
+            boolean awaitingApproval, boolean awaitingWave) {
     }
 
     public record Correction(long caseId, List<PunishmentInfo> revoked, List<PunishmentInfo> restored) {
@@ -146,6 +156,11 @@ public class CaseService {
             JsonObject withdrawn = new JsonObject();
             withdrawn.addProperty("why", "The case changed hands");
             events.add(caseId, actor, CaseEvents.APPROVAL_WITHDRAWN, withdrawn);
+        }
+        if (!sameAssignee && waves.delete(caseId)) {
+            JsonObject withdrawn = new JsonObject();
+            withdrawn.addProperty("why", "The case changed hands");
+            events.add(caseId, actor, CaseEvents.WAVE_WITHDRAWN, withdrawn);
         }
         cases.assign(caseId, assignee);
         JsonObject details = new JsonObject();
@@ -259,7 +274,18 @@ public class CaseService {
     @Transactional
     public Verdict decide(long caseId, UUID actor, Resolution resolution, List<String> reasons, boolean ipBan,
             String justification) {
+        return decide(caseId, actor, resolution, reasons, ipBan, justification, false);
+    }
+
+    /** @param atOnce punish now even if the reasons would wait for the ban wave; needs {@link Permission#WAVES_SKIP} */
+    @Transactional
+    public Verdict decide(long caseId, UUID actor, Resolution resolution, List<String> reasons, boolean ipBan,
+            String justification, boolean atOnce) {
         Role role = staff.require(actor, Permission.CASES_DECIDE);
+        if (atOnce && !role.has(Permission.WAVES_SKIP)) {
+            throw new RequestException(ErrorCodes.NO_PERMISSION, "Your role " + role.name()
+                    + " does not allow this: " + Permission.WAVES_SKIP.description().toLowerCase(Locale.ROOT));
+        }
         StoredCase stored = cases.lock(caseId).orElseThrow(() -> notFound(caseId));
         if (!stored.open()) {
             throw new RequestException(ErrorCodes.INVALID_REQUEST, "Case #" + caseId + " is closed already");
@@ -275,6 +301,10 @@ public class CaseService {
         if (approvals.find(caseId).isPresent()) {
             throw new RequestException(ErrorCodes.INVALID_REQUEST,
                     "A verdict waits for a second approval; withdraw it to give another one");
+        }
+        if (waves.find(caseId).isPresent()) {
+            throw new RequestException(ErrorCodes.INVALID_REQUEST,
+                    "A verdict waits for the ban wave; withdraw it to give another one");
         }
         if (resolution == null) {
             throw new RequestException(ErrorCodes.INVALID_REQUEST, "Choose a verdict");
@@ -299,21 +329,120 @@ public class CaseService {
         String text = justification.strip();
         if (resolution == Resolution.JUSTIFIED && role.secondApproval()
                 && punishmentService.bansPermanently(target.id(), codes)) {
-            return requestApproval(caseId, actor, role, target, codes, ipBan, text);
+            return requestApproval(caseId, actor, role, target, codes, ipBan, text, atOnce);
+        }
+        if (resolution == Resolution.JUSTIFIED && joinsWave(codes, securityBans, atOnce)) {
+            return queueForWave(caseId, actor, role, target, codes, ipBan, text);
         }
         return carryOut(caseId, actor, role, target, resolution, codes, ipBan, text, securityBans);
     }
 
+    /**
+     * Whether a justified verdict waits for the next ban wave: waves are on, one of its reasons is marked for them,
+     * nobody chose to punish at once, and the player is not locked by a security ban already, which would leave
+     * nothing to keep quiet.
+     */
+    private boolean joinsWave(List<String> codes, List<Long> securityBans, boolean atOnce) {
+        return !atOnce && securityBans.isEmpty() && waveSettings.current().enabled() && waves.waits(codes);
+    }
+
+    /** Keeps a verdict for the next ban wave, after the checks its punishments would face now. */
+    private Verdict queueForWave(long caseId, UUID actor, Role role, KnownPlayer target, List<String> codes,
+            boolean ipBan, String text) {
+        punishmentService.checkVerdict(actor, role, target, codes, ipBan);
+        waves.insert(caseId, actor, codes, ipBan, text);
+        JsonObject details = new JsonObject();
+        JsonArray reasons = new JsonArray();
+        codes.forEach(reasons::add);
+        details.add("reasons", reasons);
+        details.addProperty("ipBan", ipBan);
+        waveSettings.next().ifPresent(next -> details.addProperty("nextWave", next.toString()));
+        events.add(caseId, actor, CaseEvents.WAVE_QUEUED, details);
+        record(actor, "verdict_queued_for_wave", target.id(), caseId, details);
+        return new Verdict(caseId, Resolution.JUSTIFIED, List.of(), List.of(), false, true);
+    }
+
+    /**
+     * Carries out a verdict that waits for the ban wave, as its decider gave it and under their role as it is now:
+     * for the wave, or earlier for someone allowed to punish at once.
+     *
+     * @param trigger who carried it out early; {@code null} for the wave
+     */
+    @Transactional
+    public Verdict carryOutQueued(long caseId, UUID trigger) {
+        StoredCase stored = cases.lock(caseId).orElseThrow(() -> notFound(caseId));
+        WaveVerdicts.Queued queued = waves.find(caseId).orElseThrow(() -> new RequestException(
+                ErrorCodes.INVALID_REQUEST, "No verdict waits for the ban wave in case #" + caseId));
+        if (!stored.open()) {
+            throw new RequestException(ErrorCodes.INVALID_REQUEST, "Case #" + caseId + " is closed already");
+        }
+        Role deciderRole = staff.roleOf(queued.decidedBy()).orElseThrow(() -> new RequestException(
+                ErrorCodes.INVALID_REQUEST, queued.decidedByName() + " has no staff role any more; drop the verdict "
+                        + "so the case can be decided again"));
+        KnownPlayer target = players.find(stored.target()).orElseThrow();
+        waves.delete(caseId);
+        Verdict verdict = carryOut(caseId, queued.decidedBy(), deciderRole, target, Resolution.JUSTIFIED,
+                queued.reasons(), queued.ipBan(), queued.justification(), punishments.activeSecurityBans(stored.target()));
+        JsonObject details = new JsonObject();
+        details.addProperty("decidedBy", queued.decidedByName());
+        details.addProperty("early", trigger != null);
+        events.add(caseId, trigger, CaseEvents.WAVE_ISSUED, details);
+        if (trigger != null) {
+            record(trigger, "verdict_issued_before_wave", target.id(), caseId, details);
+        }
+        return verdict;
+    }
+
+    /** Punishes now instead of in the wave, for someone allowed to punish at once. */
+    @Transactional
+    public Verdict punishBeforeWave(long caseId, UUID actor) {
+        staff.require(actor, Permission.WAVES_SKIP);
+        return carryOutQueued(caseId, actor);
+    }
+
+    /** The decider takes back their verdict waiting for the wave; the case stays open with them. */
+    @Transactional
+    public void withdrawFromWave(long caseId, UUID actor) {
+        staff.require(actor, Permission.CASES_DECIDE);
+        StoredCase stored = openCase(caseId);
+        WaveVerdicts.Queued queued = queued(caseId);
+        if (!actor.equals(queued.decidedBy())) {
+            throw new RequestException(ErrorCodes.NO_PERMISSION, "Only " + queued.decidedByName()
+                    + " can withdraw their verdict; someone who manages ban waves can drop it");
+        }
+        waves.delete(caseId);
+        events.add(caseId, actor, CaseEvents.WAVE_WITHDRAWN, null);
+        record(actor, "verdict_wave_withdrawn", stored.target(), caseId, null);
+    }
+
+    /** Drops a verdict waiting for the wave, e.g. one whose decider left; the case can be decided again. */
+    @Transactional
+    public void dropFromWave(long caseId, UUID actor) {
+        staff.require(actor, Permission.WAVES_MANAGE);
+        StoredCase stored = openCase(caseId);
+        WaveVerdicts.Queued queued = queued(caseId);
+        waves.delete(caseId);
+        JsonObject details = new JsonObject();
+        details.addProperty("decidedBy", queued.decidedByName());
+        events.add(caseId, actor, CaseEvents.WAVE_DROPPED, details);
+        record(actor, "verdict_wave_dropped", stored.target(), caseId, details);
+    }
+
+    private WaveVerdicts.Queued queued(long caseId) {
+        return waves.find(caseId).orElseThrow(() -> new RequestException(ErrorCodes.INVALID_REQUEST,
+                "No verdict waits for the ban wave in case #" + caseId));
+    }
+
     /** Keeps a verdict that bans for good until someone else approves it, and tells those who may. */
     private Verdict requestApproval(long caseId, UUID actor, Role role, KnownPlayer target, List<String> codes,
-            boolean ipBan, String text) {
+            boolean ipBan, String text, boolean atOnce) {
         if (!role.has(Permission.PUNISH_PERMANENT)) {
             throw new RequestException(ErrorCodes.NO_PERMISSION, "Your role " + role.name()
                     + " does not allow this: " + Permission.PUNISH_PERMANENT.description().toLowerCase(Locale.ROOT));
         }
         int rank = role.effectiveRank();
         int approverRank = role.rules().approvedBy() == RankRule.HIGHER && rank < Integer.MAX_VALUE ? rank + 1 : rank;
-        approvals.insert(caseId, actor, approverRank, codes, ipBan, text);
+        approvals.insert(caseId, actor, approverRank, codes, ipBan, text, atOnce);
         JsonObject details = new JsonObject();
         JsonArray reasons = new JsonArray();
         codes.forEach(reasons::add);
@@ -323,12 +452,13 @@ public class CaseService {
         record(actor, "verdict_approval_requested", target.id(), caseId, details);
         alerts.send(Permission.PUNISH_PERMANENT, "alert.approval", List.of(nameOf(actor), target.name(),
                 String.valueOf(caseId)), null);
-        return new Verdict(caseId, Resolution.JUSTIFIED, List.of(), List.of(), true);
+        return new Verdict(caseId, Resolution.JUSTIFIED, List.of(), List.of(), true, false);
     }
 
     /**
      * Carries out a verdict waiting for approval, as its decider gave it. The approver may ban permanently, has at
-     * least the decider's rank and is someone else.
+     * least the decider's rank and is someone else. If its reasons wait for the ban wave, the approved verdict waits
+     * for it next, unless its decider chose to punish at once.
      */
     @Transactional
     public Verdict approve(long caseId, UUID approver) {
@@ -347,14 +477,17 @@ public class CaseService {
                         + "verdict so the case can be decided again"));
         KnownPlayer target = players.find(stored.target()).orElseThrow();
         approvals.delete(caseId);
-        Verdict verdict = carryOut(caseId, pending.requestedBy(), deciderRole, target, Resolution.JUSTIFIED,
-                pending.reasons(), pending.ipBan(), pending.justification(),
-                punishments.activeSecurityBans(stored.target()));
+        List<Long> securityBans = punishments.activeSecurityBans(stored.target());
         JsonObject details = new JsonObject();
         details.addProperty("decidedBy", pending.requestedByName());
         events.add(caseId, approver, CaseEvents.APPROVED, details);
         record(approver, "verdict_approved", target.id(), caseId, details);
-        return verdict;
+        if (joinsWave(pending.reasons(), securityBans, pending.atOnce())) {
+            return queueForWave(caseId, pending.requestedBy(), deciderRole, target, pending.reasons(), pending.ipBan(),
+                    pending.justification());
+        }
+        return carryOut(caseId, pending.requestedBy(), deciderRole, target, Resolution.JUSTIFIED,
+                pending.reasons(), pending.ipBan(), pending.justification(), securityBans);
     }
 
     /** Turns a waiting verdict down; the case stays open with its decider, who can give another one. */
@@ -438,7 +571,7 @@ public class CaseService {
         }
         lifted.forEach(punishment -> publisher.revoked(actorName, punishment));
         risk.mark(target.id());
-        return new Verdict(caseId, resolution, issued, lifted, false);
+        return new Verdict(caseId, resolution, issued, lifted, false, false);
     }
 
     /**

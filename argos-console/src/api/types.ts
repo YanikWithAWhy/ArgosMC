@@ -7,10 +7,10 @@ export type Permission =
   | "notes.write" | "evidence.add" | "evidence.remove_any"
   | "players.connections" | "players.goto" | "players.moment" | "blackbox.watch"
   | "punish.kick" | "punish.mute" | "punish.security_ban" | "punish.in_game" | "punish.permanent" | "punish.ip"
-  | "punish.revoke" | "punish.revoke_any" | "appeals.decide"
+  | "punish.revoke" | "punish.revoke_any" | "waves.skip" | "appeals.decide"
   | "alerts.reports" | "alerts.punishments" | "alerts.flags" | "alerts.panoptes"
   | "catalog.edit" | "emergency.switch" | "audit.view" | "servers.manage" | "status.view" | "panoptes.manage"
-  | "panoptes.commands" | "notifications.manage"
+  | "panoptes.commands" | "notifications.manage" | "waves.manage"
   | "staff.manage";
 export type Priority = "P1" | "P2" | "P3" | "P4";
 export type CaseStatus = "NEW" | "IN_PROGRESS" | "WAITING" | "CLOSED";
@@ -114,6 +114,8 @@ export interface CaseRow {
   waitingUntil: string | null;
   /** A verdict that bans for good waits for a second person */
   awaitingApproval: boolean;
+  /** A verdict waits for the next ban wave */
+  awaitingWave: boolean;
 }
 
 export interface Report {
@@ -320,6 +322,60 @@ export interface CaseDetail {
   approval: Approval | null;
   /** What the viewer may do with the case now, by the Core's rules */
   actions: CaseActions;
+  /** A verdict waiting for the next ban wave */
+  wave: WaveVerdict | null;
+  /** When the next ban wave runs; null while ban waves are off */
+  nextBanWave: string | null;
+}
+
+export interface WaveVerdict {
+  decidedBy: PlayerRef;
+  decidedAt: string;
+  punishments: VerdictPreview[];
+  ipBan: boolean;
+  justification: string;
+  /** Why the last wave could not carry it out */
+  failure: string | null;
+  mine: boolean;
+  mayPunishNow: boolean;
+  mayDrop: boolean;
+}
+
+export type Weekday = "MONDAY" | "TUESDAY" | "WEDNESDAY" | "THURSDAY" | "FRIDAY" | "SATURDAY" | "SUNDAY";
+
+export interface BanWaveSettings {
+  enabled: boolean;
+  days: Weekday[];
+  /** "18:00" */
+  from: string;
+  to: string;
+  zone: string;
+  nextAt: string | null;
+}
+
+export interface QueuedVerdict {
+  caseId: number;
+  player: PlayerRef;
+  decidedBy: PlayerRef;
+  decidedAt: string;
+  reasons: string[];
+  ipBan: boolean;
+  failure: string | null;
+}
+
+export interface WaveRun {
+  at: string;
+  /** Who started it early; null for the schedule */
+  by: PlayerRef | null;
+  trigger: "schedule" | "manual" | "switched_off" | null;
+  issued: number;
+  failed: number;
+}
+
+export interface BanWaves {
+  settings: BanWaveSettings;
+  queue: QueuedVerdict[];
+  recent: WaveRun[];
 }
 
 export interface CaseActions {
@@ -496,6 +552,8 @@ export interface CatalogReason {
   active: boolean;
   /** A justified verdict with this reason confirms the anticheat flags of the case */
   anticheat: boolean;
+  /** A justified verdict with this reason waits for the next ban wave while waves are on */
+  banWave: boolean;
 }
 
 export interface StaffRow {
