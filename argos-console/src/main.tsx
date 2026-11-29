@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { RouterProvider } from "react-router/dom";
 import { isApiError } from "./api/client";
 import "./app.css";
+import { reloadForUpdate } from "./lib/lazyPage";
 import { applyAppearance, storedAppearance, watchSystemTheme } from "./lib/theme";
 import { router } from "./router";
 import { ME_KEY } from "./session/session";
@@ -44,6 +45,13 @@ const queryClient: QueryClient = new QueryClient({
       retry: (count, error) => !isApiError(error) || (error.status >= 500 && count < 2),
     },
   },
+});
+
+// The files a page needs besides its own are fetched ahead; after an update they may be gone too.
+window.addEventListener("vite:preloadError", (event) => {
+  if (reloadForUpdate()) {
+    event.preventDefault();
+  }
 });
 
 createRoot(document.getElementById("root")!).render(
