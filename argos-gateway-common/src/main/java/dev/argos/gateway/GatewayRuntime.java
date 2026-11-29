@@ -30,13 +30,20 @@ import java.util.UUID;
  */
 public final class GatewayRuntime implements AutoCloseable {
 
+    /** The node without which staff may not use the Console; checked here, not on the game servers. */
+    static final String CONSOLE_ACCESS = "argos.console.access";
+
     private final CoreClient client;
+    private final GatewayPlatform platform;
+    private final boolean consoleAccessCheck;
     private final LoginGuard guard;
     private final Messages messages;
     private final RoleNodeChecker roleNodes;
 
     public GatewayRuntime(Path dataDirectory, GatewayConfig config, Hello hello, ArgosLogger logger,
             GatewayPlatform platform) {
+        this.platform = platform;
+        this.consoleAccessCheck = config.consoleAccessCheck();
         this.messages = Messages.load(dataDirectory, logger).withAppeal(config.appeal());
         this.client = new CoreClient(config.connection(), hello, logger, dataDirectory.resolve("event-buffer.json"));
         client.onWelcome(welcome -> {
@@ -74,6 +81,13 @@ public final class GatewayRuntime implements AutoCloseable {
         });
     }
 
+    /** Whether the player may use the Console, by the proxy's permission plugin; the Core decides what follows. */
+    private void consoleAccess(UUID playerId, JsonObject data) {
+        if (consoleAccessCheck) {
+            data.addProperty("consoleAccess", platform.hasPermission(playerId, CONSOLE_ACCESS));
+        }
+    }
+
     /** Who is on which game server, so the Core can check that a game server speaks only for its own players. */
     private void reportPresence(GatewayPlatform platform, ArgosLogger logger) {
         Map<UUID, String> names = platform.onlinePlayers();
@@ -104,8 +118,9 @@ public final class GatewayRuntime implements AutoCloseable {
 
     public void loggedIn(UUID playerId, String name, InetAddress address, int protocolVersion, String virtualHost) {
         guard.loggedIn(playerId, address);
-        client.send(Events.player(EventTypes.SESSION_START, playerId, name,
-                guard.sessionData(playerId, address, protocolVersion, virtualHost)));
+        JsonObject session = guard.sessionData(playerId, address, protocolVersion, virtualHost);
+        consoleAccess(playerId, session);
+        client.send(Events.player(EventTypes.SESSION_START, playerId, name, session));
         roleNodes.joined(playerId, name);
     }
 
@@ -127,6 +142,7 @@ public final class GatewayRuntime implements AutoCloseable {
             data.addProperty("from", from);
         }
         data.addProperty("to", to);
+        consoleAccess(playerId, data);
         client.send(Events.player(EventTypes.SERVER_SWITCH, playerId, name, data));
         if (from != null) {
             // Permission plugins may give nodes per server.

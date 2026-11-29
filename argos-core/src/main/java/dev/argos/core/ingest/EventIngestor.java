@@ -135,6 +135,7 @@ public class EventIngestor {
                 String ip = removeString(data, "ip");
                 if (loginServer) {
                     startSession(connection, event, data, ip, time);
+                    consoleAccess(event, data, connection.server().name());
                 }
             }
             case EventTypes.SESSION_END -> {
@@ -147,6 +148,7 @@ public class EventIngestor {
                 // Only the proxy knows where players are; a game server could otherwise place anyone on itself.
                 if (loginServer && data != null && data.has("to")) {
                     online.at(event.playerId(), data.get("to").getAsString());
+                    consoleAccess(event, data, data.get("to").getAsString());
                 }
             }
             case EventTypes.PLAYER_JOIN -> {
@@ -189,7 +191,8 @@ public class EventIngestor {
                 }
             }
             case EventTypes.CONSOLE_ACCESS -> {
-                if (data != null && data.has("granted") && data.get("granted").isJsonPrimitive()
+                // From a standalone server; a game server behind a proxy could otherwise lock anyone out.
+                if (loginServer && data != null && data.has("granted") && data.get("granted").isJsonPrimitive()
                         && !data.get("granted").getAsBoolean()) {
                     console.permissionMissing(event.playerId(), connection.server().name());
                 }
@@ -243,6 +246,17 @@ public class EventIngestor {
         online.online(event.playerId());
         if (connection.hello().standalone()) {
             online.at(event.playerId(), connection.server().name());
+        }
+    }
+
+    /**
+     * The proxy reports with a login or a switch whether the player has {@code argos.console.access}; without it, a
+     * staff member's Console account is locked.
+     */
+    private void consoleAccess(Event event, JsonObject data, String server) {
+        if (data != null && data.has("consoleAccess") && data.get("consoleAccess").isJsonPrimitive()
+                && !data.get("consoleAccess").getAsBoolean()) {
+            console.permissionMissing(event.playerId(), server);
         }
     }
 

@@ -20,9 +20,10 @@ allow-when-core-unknown: true
 # proxy's config instead, so a game server cannot switch it on.
 punishments-in-game: false
 
-# Staff members need the permission argos.console.access on this server, or the Core locks their Console account
-# when they join. Permission plugins can take Console access away this way, never give it. Turn this off on
-# servers whose permissions are not maintained, so staff are not locked out by accident.
+# Only for a standalone server: staff members need the permission argos.console.access here, or the Core locks
+# their Console account when they join. Permission plugins can take Console access away this way, never give it;
+# Manager is never locked by it. Behind a proxy, the proxy checks it (console.access-check in its
+# config.properties) and this setting does nothing, so a game server cannot lock anyone out.
 console-access-check: true
 
 # Where banned players can appeal, e.g. a Discord invite or a website. Shown at the bottom of the ban screen;

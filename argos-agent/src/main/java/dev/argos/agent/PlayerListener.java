@@ -51,7 +51,9 @@ public final class PlayerListener implements Listener {
         }
         plugin.client().send(Events.player(EventTypes.PLAYER_JOIN, player.getUniqueId(), player.getName(), null));
         plugin.roster().refresh(player);
-        if (plugin.config().consoleAccessCheck() && plugin.roster().memberOf(player.getUniqueId()).isPresent()) {
+        // Behind a proxy, the proxy checks it; the Core takes it only from servers that check logins.
+        if (plugin.config().standalone() && plugin.config().consoleAccessCheck()
+                && plugin.roster().memberOf(player.getUniqueId()).isPresent()) {
             JsonObject access = new JsonObject();
             access.addProperty("granted", player.hasPermission(ConsoleCommand.PERMISSION));
             plugin.client().send(Events.player(EventTypes.CONSOLE_ACCESS, player.getUniqueId(), player.getName(),

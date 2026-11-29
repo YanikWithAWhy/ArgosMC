@@ -225,9 +225,13 @@ member gets at most three such prompts in 15 minutes, and a wrong number counts 
 `argos.core.console.in-game-confirmation: false` on networks in offline mode, where anyone can join under a staff
 member's name.
 
-Staff need the permission `argos.console.access` (ops have it) on every server they join, or the Core locks their
-Console account: a permission plugin can take Console access away, never give it. Set `console-access-check: false`
-in an Agent's `config.yml` on servers whose permissions you do not maintain.
+Staff need the permission `argos.console.access` (ops have it), or the Core locks their Console account: a permission
+plugin can take Console access away, never give it. The proxy checks it at login and at every server switch, with that
+server as the permission plugin's context, so give the node in the proxy's permission plugin. Game servers behind a
+proxy do not report it, so a compromised game server cannot lock anyone out; a standalone server checks it itself.
+Manager is never locked this way, since that role never comes from a node either. Set `console.access-check=false` in
+the proxy's `config.properties` (or `console-access-check: false` on a standalone server) if its permission plugin
+does not hand out the node.
 
 ## Commands
 

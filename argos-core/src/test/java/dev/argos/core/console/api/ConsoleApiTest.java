@@ -316,18 +316,49 @@ class ConsoleApiTest extends CoreIntegrationTest {
     }
 
     @Test
+    void onlyTheProxyTakesConsoleAccessAwayAndNeverFromManager() throws Exception {
+        TestPlayer moderator = staffMember(TestRoles.MODERATOR);
+        accounts.createActive(moderator.id());
+        TestPlayer manager = staffMember(TestRoles.MANAGER);
+        accounts.createActive(manager.id());
+        CoreClient agent = connected(AGENT_TOKEN, ServerRole.AGENT);
+        CoreClient proxy = connected(GATEWAY_TOKEN, ServerRole.GATEWAY);
+
+        JsonObject denied = new JsonObject();
+        denied.addProperty("granted", false);
+        agent.send(Events.player(EventTypes.CONSOLE_ACCESS, moderator.id(), moderator.name(), denied));
+        agent.send(Events.player(EventTypes.SERVER_SWITCH, moderator.id(), moderator.name(), switchTo(false)));
+        proxy.send(Events.player(EventTypes.SERVER_SWITCH, manager.id(), manager.name(), switchTo(false)));
+        Thread.sleep(2_500);
+
+        assertEquals("ACTIVE", accountStatus(moderator), "a game server behind the proxy cannot lock anyone");
+        assertEquals("ACTIVE", accountStatus(manager), "Manager never comes from a node, so a node cannot take it away");
+
+        proxy.send(Events.player(EventTypes.SERVER_SWITCH, moderator.id(), moderator.name(), switchTo(true)));
+        Thread.sleep(1_500);
+        assertEquals("ACTIVE", accountStatus(moderator), "with the permission nothing happens");
+        proxy.send(Events.player(EventTypes.SERVER_SWITCH, moderator.id(), moderator.name(), switchTo(false)));
+        awaitUntil(() -> "LOCKED".equals(accountStatus(moderator)));
+    }
+
+    /** A switch the proxy reports, with whether the player has {@code argos.console.access} there. */
+    private static JsonObject switchTo(boolean consoleAccess) {
+        JsonObject data = new JsonObject();
+        data.addProperty("to", AGENT_SERVER);
+        data.addProperty("consoleAccess", consoleAccess);
+        return data;
+    }
+
+    @Test
     void losingTheRoleOrThePermissionEndsAccess() throws Exception {
         TestPlayer moderator = staffMember(TestRoles.MODERATOR);
         byte[] secret = accounts.createActive(moderator.id());
         ConsoleHttp browser = new ConsoleHttp(port);
         login(browser, moderator.name(), secret);
 
-        CoreClient agent = connected(AGENT_TOKEN, ServerRole.AGENT);
-        JsonObject access = new JsonObject();
-        access.addProperty("granted", false);
-        agent.send(Events.player(EventTypes.CONSOLE_ACCESS, moderator.id(), moderator.name(), access));
-        awaitUntil(() -> "LOCKED".equals(jdbc.sql("SELECT status FROM console_accounts WHERE staff_uuid = ?")
-                .param(moderator.id()).query(String.class).single()));
+        CoreClient proxy = connected(GATEWAY_TOKEN, ServerRole.GATEWAY);
+        proxy.send(Events.player(EventTypes.SERVER_SWITCH, moderator.id(), moderator.name(), switchTo(false)));
+        awaitUntil(() -> "LOCKED".equals(accountStatus(moderator)));
 
         assertEquals(401, browser.get("/api/me").status());
         ConsoleHttp.Response locked = browser.post("/api/auth/login", Map.of("name", moderator.name(),

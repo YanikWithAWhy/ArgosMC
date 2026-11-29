@@ -53,4 +53,20 @@ class GatewayConfigTest {
         Files.writeString(file, "core.url=ws://localhost:8080/agent\ncore.token=abc\npunishments.in-game=true\n");
         assertTrue(GatewayConfig.load(dataDirectory).inGamePunishments());
     }
+
+    @Test
+    void checksConsoleAccessByDefault() throws Exception {
+        Path file = dataDirectory.resolve(GatewayConfig.FILE_NAME);
+        Files.writeString(file, "core.url=ws://localhost:8080/agent\ncore.token=abc\n");
+        assertTrue(GatewayConfig.load(dataDirectory).consoleAccessCheck(), "a file from before the setting existed");
+
+        Files.writeString(file, "core.url=ws://localhost:8080/agent\ncore.token=abc\nconsole.access-check=false\n");
+        assertFalse(GatewayConfig.load(dataDirectory).consoleAccessCheck());
+    }
+
+    @Test
+    void theDefaultFileExplainsTheConsoleAccessCheck() throws Exception {
+        assertThrows(IllegalArgumentException.class, () -> GatewayConfig.load(dataDirectory));
+        assertTrue(Files.readString(dataDirectory.resolve(GatewayConfig.FILE_NAME)).contains("console.access-check=true"));
+    }
 }

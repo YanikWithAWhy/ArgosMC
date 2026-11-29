@@ -15,9 +15,11 @@ import java.util.Properties;
  * @param inGamePunishments allow {@code /punish} in game at any time, not only in emergency mode. Only the proxy
  *     can switch this on, never a game server behind it.
  * @param appeal where banned players can appeal, shown on the ban screen; blank for none
+ * @param consoleAccessCheck tell the Core whether staff have {@code argos.console.access}, at login and at every server
+ *     switch; without it, the Core locks their Console account. Only the proxy reports this, never a game server.
  */
 public record GatewayConfig(CoreConnectionConfig connection, boolean allowWhenCoreUnknown, boolean inGamePunishments,
-        String appeal) {
+        String appeal, boolean consoleAccessCheck) {
 
     public static final String FILE_NAME = "config.properties";
 
@@ -45,6 +47,12 @@ public record GatewayConfig(CoreConnectionConfig connection, boolean allowWhenCo
             # Where banned players can appeal, e.g. a Discord invite or a website. Shown at the bottom of the ban
             # screen; leave it empty for no such line.
             appeal=
+
+            # Staff need the permission argos.console.access, checked here at login and at every server switch
+            # (with that server as LuckPerms context), or the Core locks their Console account. Permission plugins
+            # can take Console access away this way, never give it. Manager is never locked by it. Set this to
+            # false if this proxy's permission plugin does not hand out argos.console.access.
+            console.access-check=true
             """;
 
     /**
@@ -67,6 +75,7 @@ public record GatewayConfig(CoreConnectionConfig connection, boolean allowWhenCo
                         Boolean.parseBoolean(properties.getProperty("core.allow-insecure", "false").trim())),
                 Boolean.parseBoolean(properties.getProperty("login.allow-when-core-unknown", "true").trim()),
                 Boolean.parseBoolean(properties.getProperty("punishments.in-game", "false").trim()),
-                properties.getProperty("appeal", "").trim());
+                properties.getProperty("appeal", "").trim(),
+                Boolean.parseBoolean(properties.getProperty("console.access-check", "true").trim()));
     }
 }

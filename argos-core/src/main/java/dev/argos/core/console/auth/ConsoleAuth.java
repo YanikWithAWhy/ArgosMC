@@ -660,9 +660,17 @@ public class ConsoleAuth {
         return true;
     }
 
-    /** A server reported that the staff member lacks {@code argos.console.access}; the account is locked. */
+    /**
+     * The proxy, or a standalone server, reported that the player lacks {@code argos.console.access}; a staff member's
+     * account is locked. Never Manager's: that role never comes from a permission node, so a node cannot take it away,
+     * and someone always remains who can unlock the others.
+     */
     @Transactional
     public void permissionMissing(UUID player, String server) {
+        Optional<Role> role = staff.roleOf(player);
+        if (role.isEmpty() || role.get().owner()) {
+            return;
+        }
         if (accounts.lock(player, "No permission argos.console.access on " + server)) {
             sessions.deleteAll(player, null);
             JsonObject details = new JsonObject();
