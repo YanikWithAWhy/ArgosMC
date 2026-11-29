@@ -18,7 +18,7 @@ import org.springframework.stereotype.Repository;
 public class StaffDirectory {
 
     private static final String ROLE_OF = """
-            SELECT r.id, r.name, r.rank, r.permissions, r.owner, r.second_approval
+            SELECT r.id, r.name, r.rank, r.permissions, r.owner, r.second_approval, r.rules::text AS rules
             FROM staff s JOIN staff_roles r ON r.id = s.role_id
             WHERE s.uuid = ? AND s.status = 'ACTIVE'
             """;

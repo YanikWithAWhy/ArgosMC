@@ -302,22 +302,29 @@ public class PunishmentService {
         return info;
     }
 
+    /**
+     * Own punishments within the role's correction window; security bans with the permission to issue them; own ones
+     * later where the role's rules allow it; others' with {@link Permission#PUNISH_REVOKE_ANY}, or with
+     * {@link Permission#PUNISH_REVOKE} and the rank the role's {@link dev.argos.core.staff.RoleRules#revoke()} asks for.
+     */
     public static boolean mayRevoke(UUID actor, Role actorRole, StoredPunishment punishment, Instant now) {
         boolean own = actor.equals(punishment.issuedBy());
-        if (own && !Duration.between(punishment.startsAt(), now).minus(CORRECTION_WINDOW).isPositive()) {
+        Duration window = actorRole.rules().correctionWindow();
+        if (own && !Duration.between(punishment.startsAt(), now).minus(window).isPositive()) {
             return true;
         }
         if (punishment.type() == PunishmentType.SECURITY_BAN) {
             return actorRole.has(Permission.PUNISH_SECURITY_BAN);
         }
+        boolean mayRevoke = actorRole.has(Permission.PUNISH_REVOKE) || actorRole.has(Permission.PUNISH_REVOKE_ANY);
         if (own) {
-            return false;
+            return actorRole.rules().revokeOwnAnytime() && mayRevoke;
         }
         if (actorRole.has(Permission.PUNISH_REVOKE_ANY)) {
             return true;
         }
         return actorRole.has(Permission.PUNISH_REVOKE) && punishment.issuerRank() != null
-                && actorRole.effectiveRank() > punishment.issuerRank();
+                && actorRole.rules().revoke().allows(actorRole.effectiveRank(), punishment.issuerRank());
     }
 
     private static String revokeDeniedMessage(StoredPunishment punishment) {
@@ -361,14 +368,15 @@ public class PunishmentService {
         return byKind;
     }
 
-    /** Staff can only be punished by a higher role, and nobody punishes themselves. */
+    /** Staff are punished by the ranks the punishing role's rules allow, and nobody punishes themselves. */
     private void protect(KnownPlayer target, UUID actor, Role actorRole) {
         if (target.id().equals(actor)) {
             throw new RequestException(ErrorCodes.TARGET_PROTECTED, "You cannot punish yourself");
         }
-        staff.roleOf(target.id()).filter(role -> !actorRole.outranks(role)).ifPresent(role -> {
+        var rule = actorRole.rules().punishStaff();
+        staff.roleOf(target.id()).filter(role -> !rule.allows(actorRole, role)).ifPresent(role -> {
             throw new RequestException(ErrorCodes.TARGET_PROTECTED,
-                    target.name() + " is " + role.name() + " and can only be punished by a higher rank");
+                    target.name() + " is " + role.name() + " and can only be punished by " + rule.phrase());
         });
     }
 

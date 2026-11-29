@@ -53,7 +53,7 @@ class EvidenceController {
     @PostMapping(consumes = "multipart/form-data")
     List<EvidenceView> upload(ConsoleUser user, @PathVariable long caseId, @RequestParam("file") MultipartFile file,
             @RequestParam(value = "caption", required = false) String caption) throws IOException {
-        access.require(user, Permission.CASES_WORK);
+        access.require(user, Permission.EVIDENCE_ADD);
         if (file.getSize() > ImageSanitizer.MAX_BYTES) {
             throw new RequestException(ErrorCodes.INVALID_REQUEST, "Pictures are limited to "
                     + ImageSanitizer.MAX_BYTES / 1024 / 1024 + " MB");
@@ -68,7 +68,7 @@ class EvidenceController {
 
     @PostMapping("/link")
     List<EvidenceView> link(ConsoleUser user, @PathVariable long caseId, @RequestBody LinkRequest request) {
-        access.require(user, Permission.CASES_WORK);
+        access.require(user, Permission.EVIDENCE_ADD);
         evidence.addLink(user.id(), caseId, request.url(), request.caption());
         return views(user, caseId);
     }
@@ -92,7 +92,7 @@ class EvidenceController {
 
     @DeleteMapping("/{id}")
     List<EvidenceView> delete(ConsoleUser user, @PathVariable long caseId, @PathVariable long id) {
-        access.require(user, Permission.CASES_WORK);
+        access.require(user, Permission.CASES_VIEW);
         evidence.delete(user.id(), caseId, id);
         return views(user, caseId);
     }

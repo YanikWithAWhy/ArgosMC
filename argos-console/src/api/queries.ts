@@ -90,9 +90,10 @@ export interface TimeWindow {
  * size of a page (the Core's default if left out, at most 2000).
  */
 export function useTimeline(id: string, kinds: TimelineKind[], window: TimeWindow | null = null,
-  limit: number | null = null) {
+  limit: number | null = null, enabled = true) {
   const kindList = kinds.join(",");
   return useInfiniteQuery({
+    enabled,
     queryKey: keys.timeline(id, kindList, window, limit),
     queryFn: ({ pageParam }) => get<Timeline>(`/players/${id}/timeline${query({
       before: pageParam ?? window?.to,

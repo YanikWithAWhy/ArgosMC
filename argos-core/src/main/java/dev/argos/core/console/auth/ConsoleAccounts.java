@@ -3,6 +3,7 @@ package dev.argos.core.console.auth;
 import dev.argos.core.support.Sql;
 import dev.argos.core.staff.Role;
 import dev.argos.core.staff.RoleRepository;
+import dev.argos.core.staff.RoleRules;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -30,8 +31,8 @@ public class ConsoleAccounts {
 
     private static final String SELECT = """
             SELECT a.staff_uuid, p.name, s.status AS role_status, r.id AS role_id, r.name AS role_name, r.rank,
-                   r.permissions, r.owner, a.status, a.status_reason, a.password_hash, a.totp_secret,
-                   a.totp_last_step, a.created_at, a.approved_at, a.last_login_at
+                   r.permissions, r.owner, r.second_approval, r.rules::text AS rules, a.status, a.status_reason,
+                   a.password_hash, a.totp_secret, a.totp_last_step, a.created_at, a.approved_at, a.last_login_at
             FROM console_accounts a
             JOIN staff s ON s.uuid = a.staff_uuid
             LEFT JOIN staff_roles r ON r.id = s.role_id
@@ -131,7 +132,8 @@ public class ConsoleAccounts {
                 rs.getObject("staff_uuid", UUID.class),
                 rs.getString("name"),
                 hasRole ? new Role(rs.getLong("role_id"), rs.getString("role_name"), rs.getInt("rank"),
-                        RoleRepository.permissionsOf(rs.getArray("permissions")), rs.getBoolean("owner")) : null,
+                        RoleRepository.permissionsOf(rs.getArray("permissions")), rs.getBoolean("owner"),
+                        rs.getBoolean("second_approval"), RoleRules.fromJson(rs.getString("rules"))) : null,
                 Status.valueOf(rs.getString("status")),
                 rs.getString("status_reason"),
                 rs.getString("password_hash"),

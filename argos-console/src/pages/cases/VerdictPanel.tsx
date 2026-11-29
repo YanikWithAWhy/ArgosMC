@@ -38,7 +38,8 @@ const LEGEND = "mb-2 text-[0.8125rem] font-medium";
  * did and why. A justified verdict shows the punishments it will issue before anything happens.
  */
 export function VerdictDialog({ detail, open, onClose }: { detail: CaseDetail; open: boolean; onClose: () => void }) {
-  const { can } = useSession();
+  const { me, can } = useSession();
+  const minutes = me.rules.correctionMinutes;
   const client = useQueryClient();
   const catalog = useCatalog();
   const [resolution, setResolution] = useState<Resolution | null>(null);
@@ -83,7 +84,8 @@ export function VerdictDialog({ detail, open, onClose }: { detail: CaseDetail; o
 
   return (
     <Dialog open={open} onClose={onClose} size="wide" title={`Verdict on case #${id}`}
-      description={`${detail.player.name}. After closing, you have five minutes to change the verdict.`}>
+      description={`${detail.player.name}. ${minutes === 0 ? "A verdict stays as it is once given."
+        : `After closing, you have ${minutes === 1 ? "one minute" : `${minutes} minutes`} to change the verdict.`}`}>
       <form onSubmit={submit} className="flex flex-col gap-6">
         <fieldset className="m-0 grid gap-2 border-0 p-0 sm:grid-cols-3">
           <legend className={LEGEND}>Was the case justified?</legend>

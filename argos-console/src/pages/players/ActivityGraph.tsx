@@ -1,15 +1,19 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowRightLeft, ChevronLeft, ChevronRight, Clapperboard, Crosshair, Flag, Gavel, Inbox, LogIn, LogOut, Maximize2,
-  MessageSquare, MessageSquareWarning, Minus, Plus, ShieldAlert, ShieldBan, Skull, StickyNote, Terminal, X,
-  type LucideIcon,
+  ArrowRightLeft, Bookmark, ChevronLeft, ChevronRight, Clapperboard, Crosshair, Flag, Gavel, Inbox, LogIn, LogOut,
+  Maximize2, MessageSquare, MessageSquareWarning, Minus, Plus, ShieldAlert, ShieldBan, Skull, StickyNote, Terminal,
+  UserRound, Users, X as CloseIcon, type LucideIcon,
 } from "lucide-react";
 import {
-  useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject,
+  useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode,
+  type RefObject,
 } from "react";
 import { Link } from "react-router";
-import { useTimeline, type TimeWindow } from "../../api/queries";
-import type { TimelineEntry, TimelineKind } from "../../api/types";
+import { post } from "../../api/client";
+import { keys, usePlayerSearch, useTimeline, type TimeWindow } from "../../api/queries";
+import type { Note, PlayerRef, TimelineEntry, TimelineKind } from "../../api/types";
 import { formatDateTime, formatDuration } from "../../lib/format";
+import { useSession } from "../../session/session";
 import { ErrorNote, Facts, Loading, TextButton } from "../../ui/bits";
 import { Button } from "../../ui/Button";
 import { Recording, useRecordings, type BlackboxSummary } from "../cases/BlackboxSection";
@@ -17,15 +21,17 @@ import { Recording, useRecordings, type BlackboxSummary } from "../cases/Blackbo
 /*
  * What a player did, as a chain of nodes in a window: each event a round node with its icon, from left to right in
  * time and linked by arrows in the order it happened. Nodes too close for one line move up or down; where even that
- * is not enough they gather into one node that zooms in when clicked. Dashed arcs link what belongs together: a report
- * to the case it opened, the case to its verdict and punishment, a flag to its blackbox recording. Long stretches
- * without anything are cut short to a narrow "…". The bar under the nodes shows the server the player was on, the
- * scrollbar under that the whole stretch: drag its window to move, its edges to zoom. A click on a node shows
- * everything about it in the side panel.
+ * is not enough they gather into one node that zooms in when clicked. The players an event involves (who reported, who
+ * was killed) hang from it as small nodes of their own. Dashed arcs link what belongs together: a report to the case it
+ * opened, the case to its verdict and punishment, a flag to its blackbox recording. Long stretches without anything are
+ * cut short to a narrow "…". The bar under the nodes shows the server the player was on, the scrollbar under that the
+ * whole stretch: drag its window to move, its edges to zoom. A click on a node shows everything about it in the side
+ * panel, where a moment can be marked for the team. A second player can join the window in a band of their own, on the
+ * same time, to compare the two.
  */
 
 export type GroupId = "sessions" | "chat" | "commands" | "game" | "flags" | "reports" | "recordings" | "punishments"
-  | "cases";
+  | "cases" | "people";
 
 export interface ActivityGroup {
   id: GroupId;
@@ -42,10 +48,12 @@ export const GROUPS: ActivityGroup[] = [
   { id: "game", label: "In game", kinds: ["game", "kill"], color: "var(--viz-game)" },
   { id: "flags", label: "Flags", kinds: ["flag"], color: "var(--viz-flags)" },
   { id: "reports", label: "Reports", kinds: ["report", "reported"], color: "var(--viz-reports)" },
-  // Not a kind of the timeline but something to act on, so it wears the colour of actions.
+  // Not kinds of the timeline: recordings are something to act on and wear the colour of actions, the players
+  // involved are people, in plain ink.
   { id: "recordings", label: "Recordings", kinds: [], color: "var(--teal)" },
   { id: "punishments", label: "Punishments", kinds: ["punishment"], color: "var(--viz-punishments)" },
   { id: "cases", label: "Cases and notes", kinds: ["case", "note"], color: "var(--viz-cases)" },
+  { id: "people", label: "Players involved", kinds: [], color: "var(--ink-2)" },
 ];
 
 const GROUP_OF = Object.fromEntries(GROUPS.flatMap((group) => group.kinds.map((kind) => [kind, group]))) as
@@ -70,6 +78,9 @@ const ICONS: Record<TimelineKind, LucideIcon> = {
 
 /** The icon of a timeline entry, here and in the list. */
 export function iconOf(entry: TimelineEntry): LucideIcon {
+  if (entry.kind === "note" && entry.data.mark) {
+    return Bookmark;
+  }
   return entry.kind === "game" && entry.data.type === "teleport" ? ArrowRightLeft : ICONS[entry.kind];
 }
 
@@ -109,6 +120,7 @@ const K_MAX = 0.08;
 /** Nodes: their size, how far apart they must be on one line, and the lines they may move to. */
 const NODE = 30;
 const RADIUS = NODE / 2;
+const PERSON = 24;
 const SPACING = NODE + 8;
 const ROW = 58;
 const ROWS = [0, -1, 1, -2, 2];
@@ -116,6 +128,10 @@ const MARKER_ROW = 16;
 const AXIS = 34;
 const SERVER_BAR = 22;
 const SCROLLBAR = 26;
+/** Room for the name of each player when two share the window. */
+const BAND_LABEL = 26;
+/** Two events of two players count as one thing when they are this close. */
+const SAME_MOMENT = 2 * SECOND;
 const TICK_STEPS = [SECOND, 5 * SECOND, 10 * SECOND, 30 * SECOND, MINUTE, 2 * MINUTE, 5 * MINUTE, 10 * MINUTE,
   15 * MINUTE, 30 * MINUTE, HOUR, 2 * HOUR, 3 * HOUR, 6 * HOUR, 12 * HOUR, DAY, 2 * DAY, 7 * DAY];
 
@@ -268,6 +284,8 @@ const sameDay = (a: number, b: number) => new Date(a).toDateString() === new Dat
 
 interface GraphNode {
   key: number;
+  /** Whose activity: 0 for the player of the window, 1 for the one compared with. */
+  band: number;
   group: ActivityGroup;
   icon: LucideIcon;
   at: number;
@@ -287,9 +305,9 @@ const textOf = (entry: TimelineEntry) => [entry.title, entry.detail,
   typeof entry.data.server === "string" ? entry.data.server : "",
   (entry.data.player as { name?: string } | undefined)?.name ?? ""].filter(Boolean).join(" ").toLowerCase();
 
-/** What fits under a node: the message of chat and commands, the cheat of a flag, the title otherwise. */
+/** What fits under a node: the message of chat and commands, the text of a mark, the cheat of a flag, else the title. */
 function labelOf(entry: TimelineEntry): string {
-  if (entry.kind === "chat" || entry.kind === "command") {
+  if (entry.kind === "chat" || entry.kind === "command" || (entry.kind === "note" && entry.data.mark)) {
     return entry.detail ?? entry.title;
   }
   if (entry.kind === "flag") {
@@ -298,7 +316,8 @@ function labelOf(entry: TimelineEntry): string {
   return entry.title;
 }
 
-function nodesOf(entries: TimelineEntry[], recordings: BlackboxSummary[], range: Range): GraphNode[] {
+function nodesOf(entries: TimelineEntry[], recordings: BlackboxSummary[], range: Range, band: number):
+  Omit<GraphNode, "key">[] {
   const nodes: Omit<GraphNode, "key">[] = [];
   for (const entry of entries) {
     const group = GROUP_OF[entry.kind];
@@ -307,17 +326,17 @@ function nodesOf(entries: TimelineEntry[], recordings: BlackboxSummary[], range:
     }
     const at = Date.parse(entry.at);
     if (entry.kind === "session") {
-      nodes.push({ group, icon: LogIn, at, title: "Joined the network", label: "Joined", detail: entry.detail, text:
-        `joined session ${textOf(entry)}`, entry });
+      nodes.push({ band, group, icon: LogIn, at, title: "Joined the network", label: "Joined", detail: entry.detail,
+        text: `joined session ${textOf(entry)}`, entry });
       const ended = typeof entry.data.endedAt === "string" ? Date.parse(entry.data.endedAt) : null;
       if (ended !== null && ended <= range.to) {
-        nodes.push({ group, icon: LogOut, at: ended, title: "Left the network", label: "Left",
+        nodes.push({ band, group, icon: LogOut, at: ended, title: "Left the network", label: "Left",
           detail: entry.detail ? `after ${entry.detail}` : null, text: `left session ${textOf(entry)}`, entry, ending: true });
       }
       continue;
     }
-    nodes.push({ group, icon: iconOf(entry), at, title: entry.title, label: labelOf(entry), detail: entry.detail,
-      text: textOf(entry), entry });
+    nodes.push({ band, group, icon: iconOf(entry), at, title: entry.title, label: labelOf(entry), detail: entry.detail,
+      text: `${entry.kind === "note" && entry.data.mark ? "mark " : ""}${textOf(entry)}`, entry });
   }
   for (const recording of recordings) {
     const cause = recording.trigger === "flag" ? "flagged" : "reported";
@@ -329,10 +348,30 @@ function nodesOf(entries: TimelineEntry[], recordings: BlackboxSummary[], range:
         : "The minute before",
       data: { server: recording.server },
     };
-    nodes.push({ group: RECORDINGS, icon: Clapperboard, at: Date.parse(recording.at), title: entry.title,
+    nodes.push({ band, group: RECORDINGS, icon: Clapperboard, at: Date.parse(recording.at), title: entry.title,
       label: "Recording", detail: entry.detail, text: `recording blackbox ${textOf(entry)}`, entry, recording });
   }
-  return nodes.sort((a, b) => a.at - b.at).map((node, key) => ({ ...node, key }));
+  return nodes;
+}
+
+/** The other player of an event: who reported, who was reported, killed or killing. */
+function personOf(node: GraphNode): PlayerRef | null {
+  if (node.recording || node.ending) {
+    return null;
+  }
+  const player = node.entry.data.player as { id?: unknown; name?: unknown } | undefined;
+  return player && typeof player.id === "string" && typeof player.name === "string"
+    ? { id: player.id, name: player.name } : null;
+}
+
+function roleOf(node: GraphNode): string {
+  switch (node.entry.kind) {
+    case "report": return "Reporter";
+    case "reported": return "Reported player";
+    case "kill": return "Victim";
+    case "game": return "Killer";
+    default: return "Player";
+  }
 }
 
 /** What belongs together: a report and its case, the case and its verdict and punishments, a flag and its recording. */
@@ -374,11 +413,33 @@ function relationsOf(nodes: GraphNode[]): [number, number][] {
     }
     const kind = node.recording.trigger === "flag" ? "flag" : "report";
     const cause = nodes.filter((other) => !other.recording && other.entry.kind === kind
-      && other.entry.data.server === node.recording!.server && other.at <= node.at + 2 * SECOND
+      && other.entry.data.server === node.recording!.server && other.at <= node.at + SAME_MOMENT
       && other.at >= node.at - MINUTE)
       .sort((a, b) => Math.abs(node.at - a.at) - Math.abs(node.at - b.at))[0];
     if (cause) {
       pairs.push([cause.key, node.key]);
+    }
+  }
+  return pairs;
+}
+
+/** The same thing seen from both players: a report one made about the other, a kill and the death it caused. */
+function linksBetween(nodes: GraphNode[], subjects: PlayerRef[]): [number, number][] {
+  if (subjects.length < 2) {
+    return [];
+  }
+  const second = nodes.filter((node) => node.band === 1 && personOf(node)?.id === subjects[0]!.id);
+  const pairs: [number, number][] = [];
+  for (const node of nodes) {
+    if (node.band !== 0 || personOf(node)?.id !== subjects[1]!.id) {
+      continue;
+    }
+    const id = node.entry.data.id;
+    const match = second.find((other) => id !== undefined && other.entry.data.id === id)
+      ?? second.filter((other) => Math.abs(other.at - node.at) <= SAME_MOMENT)
+        .sort((a, b) => Math.abs(a.at - node.at) - Math.abs(b.at - node.at))[0];
+    if (match) {
+      pairs.push([node.key, match.key]);
     }
   }
   return pairs;
@@ -433,29 +494,47 @@ function useWidth(ref: RefObject<HTMLElement | null>): number {
 
 const FIELD = "min-w-0 max-w-full rounded-md border border-line-strong bg-surface px-2 py-1 text-[0.8125rem] text-ink";
 
-interface Placed {
-  node: GraphNode;
-  /** More than one where nodes were too close to show apart. */
-  members: GraphNode[];
+/** Where something sits on its line, with the room to its neighbours for the label. */
+interface Spot {
   x: number;
   y: number;
-  /** Room to the nodes before and after on the same line, for the label. */
   before: number;
   after: number;
 }
 
+interface Placed extends Spot {
+  node: GraphNode;
+  /** More than one where nodes were too close to show apart. */
+  members: GraphNode[];
+}
+
+/** A player an event involves, hanging from the event's node. */
+interface Satellite extends Spot {
+  event: GraphNode;
+  person: PlayerRef;
+  role: string;
+  /** Where the event's node is. */
+  eventY: number;
+}
+
+type Hover = { placed: Placed } | { satellite: Satellite };
+
 /**
  * @param around the stretch loaded first, e.g. the two weeks before a case up to its verdict
+ * @param caseId the case the window is shown in; marks set here belong to it
  * @param hidden the groups switched off, here and in the list under it
  * @param onShowInList shows the list under the window around a moment
  */
-export function ActivityGraph({ playerId, around, markers = [], hidden, onToggle, onMoment, onShowInList }: {
+export function ActivityGraph({ playerId, playerName, caseId, around, markers = [], hidden, onToggle, onMoment,
+  onShowInList }: {
   playerId: string;
+  playerName: string;
+  caseId?: number;
   around: Range;
   markers?: GraphMarker[];
   hidden: GroupId[];
   onToggle: (id: GroupId) => void;
-  onMoment: (entry: TimelineEntry) => void;
+  onMoment: (entry: TimelineEntry, player: PlayerRef) => void;
   onShowInList: (at: number) => void;
 }) {
   const presets = useMemo(() => {
@@ -469,18 +548,53 @@ export function ActivityGraph({ playerId, around, markers = [], hidden, onToggle
   const stretch = useMemo<TimeWindow>(() => ({
     from: new Date(range.from).toISOString(), to: new Date(range.to).toISOString(),
   }), [range]);
+
+  // The player of the window, and the one compared with.
+  const [other, setOther] = useState<PlayerRef | null>(null);
+  const subjects = useMemo<PlayerRef[]>(() => [{ id: playerId, name: playerName }, ...(other ? [other] : [])],
+    [playerId, playerName, other]);
   const timeline = useTimeline(playerId, [], stretch, LIMIT);
   const recordings = useRecordings(playerId, stretch.from, stretch.to);
+  const otherTimeline = useTimeline(other?.id ?? playerId, [], stretch, LIMIT, other !== null);
+  const otherRecordings = useRecordings(other?.id ?? playerId, stretch.from, stretch.to, other !== null);
   const [now] = useState(() => Date.now());
-  const nodes = useMemo(() => nodesOf(timeline.data?.pages.flatMap((page) => page.entries) ?? [],
-    recordings.data ?? [], range), [timeline.data, recordings.data, range]);
-  const relations = useMemo(() => relationsOf(nodes), [nodes]);
-  const spans = useMemo(() => serverSpans(nodes, Math.min(now, range.to)), [nodes, now, range.to]);
-  const shown = useMemo(() => nodes.filter((node) => !hidden.includes(node.group.id)), [nodes, hidden]);
+  const nodes = useMemo(() => [
+    ...nodesOf(timeline.data?.pages.flatMap((page) => page.entries) ?? [], recordings.data ?? [], range, 0),
+    ...(other ? nodesOf(otherTimeline.data?.pages.flatMap((page) => page.entries) ?? [], otherRecordings.data ?? [],
+      range, 1) : []),
+  ].sort((a, b) => a.at - b.at).map((node, key) => ({ ...node, key })),
+  [timeline.data, recordings.data, otherTimeline.data, otherRecordings.data, other, range]);
+  const bands = subjects.length;
+  const relations = useMemo(() => [
+    ...relationsOf(nodes.filter((node) => node.band === 0)),
+    ...relationsOf(nodes.filter((node) => node.band === 1)),
+  ], [nodes]);
+  const links = useMemo(() => linksBetween(nodes, subjects), [nodes, subjects]);
+  const spans = useMemo(() => Array.from({ length: bands }, (_, band) =>
+    serverSpans(nodes.filter((node) => node.band === band), Math.min(now, range.to))), [nodes, bands, now, range.to]);
+  const serverAt = (band: number, at: number) =>
+    spans[band]?.find((span) => span.from <= at && at <= span.to)?.server ?? null;
+  const serverOf = (node: GraphNode) =>
+    typeof node.entry.data.server === "string" ? node.entry.data.server : serverAt(node.band, node.at);
+
+  // Only one server: the events elsewhere go; those of no server, like notes and verdicts, stay.
+  const [serverFilter, setServerFilter] = useState("");
+  const servers = useMemo(() => [...new Set([...spans.flat().map((span) => span.server),
+    ...nodes.flatMap((node) => typeof node.entry.data.server === "string" ? [node.entry.data.server] : [])])].sort(),
+  [spans, nodes]);
+  const showPeople = !hidden.includes("people");
+  const shown = nodes.filter((node) => !hidden.includes(node.group.id)
+    && (serverFilter === "" || [null, serverFilter].includes(serverOf(node))));
   const marks = useMemo(() => markers.map((marker) => ({ ...marker, t: Date.parse(marker.at) }))
     .filter((marker) => marker.t >= range.from && marker.t <= range.to), [markers, range]);
+  const shownTimes = shown.map((node) => node.at).join(",");
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the times stand for the nodes shown
   const pieces = useMemo(() => piecesOf([...shown.map((node) => node.at), ...marks.map((marker) => marker.t)]),
-    [shown, marks]);
+    [shownTimes, marks]);
+  const people = nodes.filter((node) => {
+    const person = personOf(node);
+    return person !== null && !subjects.some((subject) => subject.id === person.id);
+  }).length;
   const counts = useMemo(() => {
     const result = new Map<GroupId, number>();
     for (const node of nodes) {
@@ -510,46 +624,72 @@ export function ActivityGraph({ playerId, around, markers = [], hidden, onToggle
   const fitT = (x: number) => timeOf(fitLayout, x - fitOffset);
 
   const [selected, setSelected] = useState<number | null>(null);
-  const [hover, setHover] = useState<Placed | null>(null);
+  const [selectedPerson, setSelectedPerson] = useState<Satellite | null>(null);
+  const [hover, setHover] = useState<Hover | null>(null);
   const [query, setQuery] = useState("");
   const [matchIndex, setMatchIndex] = useState(-1);
+  const [comparing, setComparing] = useState(false);
   const needle = query.trim().toLowerCase();
-  const matches = useMemo(() => needle ? shown.filter((node) => node.text.includes(needle)) : [], [shown, needle]);
-  const matched = useMemo(() => new Set(matches.map((node) => node.key)), [matches]);
+  const matches = needle ? shown.filter((node) => node.text.includes(needle)) : [];
+  const matched = new Set(matches.map((node) => node.key));
   const selectedNode = selected === null ? undefined : nodes[selected];
   const announce = useId();
   const arrow = useId();
 
   const top = (marks.length > 0 ? MARKER_ROW : 0) + AXIS;
-  const rowY = (row: number) => top + 10 + (row + 2) * ROW + RADIUS;
-  const serverY = rowY(2) + RADIUS + 26;
-  const height = serverY + SERVER_BAR + 6;
+  const label = bands > 1 ? BAND_LABEL : 0;
+  const bandHeight = label + 10 + ROWS.length * ROW + 26 + SERVER_BAR + 10;
+  const rowY = (row: number, band: number) => top + band * bandHeight + label + 10 + (row + 2) * ROW + RADIUS;
+  const serverY = (band: number) => rowY(2, band) + RADIUS + 26;
+  const height = top + bands * bandHeight;
 
-  // Placing the nodes: on the middle line where there is room, else one line up or down, else into the node before.
+  // Placing the nodes, band by band: on the middle line where there is room, else one line up or down, else into
+  // the node before. The players an event involves go on a free line next to it.
   const placed: Placed[] = [];
+  const satellites: Satellite[] = [];
   const indexOf = new Map<number, number>();
   if (width > 0) {
-    const lastOnRow = new Map<number, number>();
-    const previousOnRow = new Map<number, Placed>();
-    for (const node of shown) {
-      const x = X(node.at);
-      const row = ROWS.find((candidate) => (lastOnRow.get(candidate) ?? -Infinity) + SPACING <= x);
-      if (row === undefined && placed.length > 0) {
-        placed.at(-1)!.members.push(node);
-        indexOf.set(node.key, placed.length - 1);
-        continue;
+    for (let band = 0; band < bands; band++) {
+      const lastOnRow = new Map<number, number>();
+      const previousOnRow = new Map<number, Spot>();
+      const take = (row: number, x: number, spot: Spot) => {
+        const previous = previousOnRow.get(row);
+        if (previous) {
+          previous.after = x - previous.x;
+          spot.before = x - previous.x;
+        }
+        lastOnRow.set(row, x);
+        previousOnRow.set(row, spot);
+      };
+      const free = (row: number, x: number) => ROWS.includes(row) && (lastOnRow.get(row) ?? -Infinity) + SPACING <= x;
+      const start = placed.length;
+      for (const node of shown) {
+        if (node.band !== band) {
+          continue;
+        }
+        const x = X(node.at);
+        const row = ROWS.find((candidate) => free(candidate, x));
+        if (row === undefined && placed.length > start) {
+          placed.at(-1)!.members.push(node);
+          indexOf.set(node.key, placed.length - 1);
+          continue;
+        }
+        const line = row ?? 0;
+        const item: Placed = { node, members: [node], x, y: rowY(line, band), before: Infinity, after: Infinity };
+        take(line, x, item);
+        indexOf.set(node.key, placed.length);
+        placed.push(item);
+        const person = showPeople ? personOf(node) : null;
+        if (person && !subjects.some((subject) => subject.id === person.id)) {
+          const near = (line <= 0 ? [line - 1, line + 1] : [line + 1, line - 1]).find((candidate) => free(candidate, x));
+          if (near !== undefined) {
+            const satellite: Satellite = { event: node, person, role: roleOf(node), x, y: rowY(near, band),
+              eventY: item.y, before: Infinity, after: Infinity };
+            take(near, x, satellite);
+            satellites.push(satellite);
+          }
+        }
       }
-      const line = row ?? 0;
-      const previous = previousOnRow.get(line);
-      if (previous) {
-        previous.after = x - previous.x;
-      }
-      const item: Placed = { node, members: [node], x, y: rowY(line), before: previous ? x - previous.x : Infinity,
-        after: Infinity };
-      lastOnRow.set(line, x);
-      previousOnRow.set(line, item);
-      indexOf.set(node.key, placed.length);
-      placed.push(item);
     }
   }
   const inView = (x: number, margin = 60) => x >= -margin && x <= width + margin;
@@ -575,8 +715,13 @@ export function ActivityGraph({ playerId, around, markers = [], hidden, onToggle
     setView({ k: Math.min(K_MAX, Math.max(k, width / (20 * MINUTE))), center: clampTime(at) });
   }
 
-  function pick(node: GraphNode | undefined) {
+  function select(node: GraphNode | undefined) {
     setSelected(node?.key ?? null);
+    setSelectedPerson(null);
+  }
+
+  function pick(node: GraphNode | undefined) {
+    select(node);
     if (node && !inView(X(node.at), -40)) {
       goTo(node.at);
     }
@@ -596,14 +741,14 @@ export function ActivityGraph({ playerId, around, markers = [], hidden, onToggle
     }
     const next = (matchIndex + direction + matches.length) % matches.length;
     setMatchIndex(next);
-    setSelected(matches[next]!.key);
+    select(matches[next]);
     goTo(matches[next]!.at);
   }
 
   /** A node standing for several: zoom in on them until they stand apart. */
   function open(item: Placed) {
     if (item.members.length === 1) {
-      setSelected(item.node.key);
+      select(item.node);
       return;
     }
     const from = item.members[0]!.at;
@@ -611,6 +756,13 @@ export function ActivityGraph({ playerId, around, markers = [], hidden, onToggle
     const spread = Math.max(SECOND, to - from);
     const wanted = (item.members.length * SPACING) / (ROWS.length * spread);
     setView({ k: Math.min(K_MAX, Math.max(k * 2, wanted)), center: clampTime((from + to) / 2) });
+  }
+
+  function compareWith(player: PlayerRef | null) {
+    setOther(player && player.id !== playerId ? player : null);
+    setComparing(false);
+    setSelected(null);
+    setSelectedPerson(null);
   }
 
   const drag = useRef<{ x: number; centerX: number; moved: boolean } | null>(null);
@@ -639,16 +791,16 @@ export function ActivityGraph({ playerId, around, markers = [], hidden, onToggle
   }, []);
 
   function onKey(event: KeyboardEvent<HTMLDivElement>) {
-    const keys: Record<string, () => void> = {
+    const keyActions: Record<string, () => void> = {
       ArrowRight: () => event.shiftKey ? pan(width * 0.3) : step(1),
       ArrowLeft: () => event.shiftKey ? pan(-width * 0.3) : step(-1),
       "+": () => zoomAt(1.6),
       "=": () => zoomAt(1.6),
       "-": () => zoomAt(1 / 1.6),
       "0": () => setView(null),
-      Escape: () => setSelected(null),
+      Escape: () => select(undefined),
     };
-    const action = keys[event.key];
+    const action = keyActions[event.key];
     if (action) {
       event.preventDefault();
       action();
@@ -689,11 +841,11 @@ export function ActivityGraph({ playerId, around, markers = [], hidden, onToggle
       }
     });
   }
-  const bands = layout.pieces.flatMap((piece, index) => clipped(piece, k)
-    ? [[offset + layout.lefts[index]!, offset + layout.lefts[index]! + CAP] as const] : []);
+  const gapBands = layout.pieces.flatMap((piece, index) => clipped(piece, k)
+    ? [{ left: offset + layout.lefts[index]!, piece }] : []);
   const clear = (x: number, text: string) => {
     const right = x + 3 + text.length * 6.5;
-    return !bands.some(([left, end]) => x + 3 < end && right > left);
+    return !gapBands.some(({ left }) => x + 3 < left + CAP && right > left);
   };
   let lastMarkLabel = -Infinity;
   const markLines = marks.map((marker) => {
@@ -707,11 +859,16 @@ export function ActivityGraph({ playerId, around, markers = [], hidden, onToggle
 
   const visibleFrom = width > 0 ? T(0) : first;
   const visibleTo = width > 0 ? T(width) : last;
-  const landmarks = shown.filter((node) => node.recording || (!node.ending && LANDMARK_KINDS.has(node.entry.kind)))
-    .slice(-30);
-  const related = selectedNode ? relations.flatMap(([a, b]) => a === selectedNode.key ? [b] : b === selectedNode.key ? [a] : [])
+  const landmarks = shown.filter((node) => node.recording || (!node.ending && LANDMARK_KINDS.has(node.entry.kind))
+    || (node.entry.kind === "note" && node.entry.data.mark)).slice(-30);
+  const related = selectedNode ? [...relations, ...links]
+    .flatMap(([a, b]) => a === selectedNode.key ? [b] : b === selectedNode.key ? [a] : [])
     .map((key) => nodes[key]!).filter((node) => !hidden.includes(node.group.id)) : [];
-  const serverAt = (at: number) => spans.find((span) => span.from <= at && at <= span.to)?.server ?? null;
+  const subjectOf = (node: GraphNode) => subjects[node.band] ?? subjects[0]!;
+  const loading = timeline.isPending || (other !== null && otherTimeline.isPending);
+  const fetching = timeline.isFetching || (other !== null && otherTimeline.isFetching);
+  const error = timeline.error ?? (other ? otherTimeline.error : null);
+  const more = timeline.hasNextPage || (other !== null && otherTimeline.hasNextPage);
 
   // The scrollbar: the whole stretch, the window of what is shown, and its edges to zoom with.
   const thumbLeft = view ? Math.max(0, fitX(visibleFrom)) : 0;
@@ -761,7 +918,7 @@ export function ActivityGraph({ playerId, around, markers = [], hidden, onToggle
             const [kind, value] = event.target.value.split(":");
             if (kind === "node") {
               const node = nodes[Number(value)];
-              setSelected(node?.key ?? null);
+              select(node);
               if (node) {
                 goTo(node.at);
               }
@@ -770,16 +927,18 @@ export function ActivityGraph({ playerId, around, markers = [], hidden, onToggle
             }
           }}>
           <option value="">Jump to…</option>
-          {shown.length > 0 ? <option value={`node:${shown[0]!.key}`}>The first thing</option> : null}
+          {shown.length > 0 ? <option value={`node:${shown[0]!.key}`}>The first event</option> : null}
           {markLines.map((marker) => (
             <option key={`${marker.label}-${marker.at}`} value={`time:${marker.t}`}>
               {marker.label}, {shortStamp.format(marker.t)}
             </option>
           ))}
           {landmarks.map((node) => (
-            <option key={node.key} value={`node:${node.key}`}>{node.title}, {shortStamp.format(node.at)}</option>
+            <option key={node.key} value={`node:${node.key}`}>
+              {bands > 1 ? `${subjectOf(node).name}: ` : ""}{node.title}, {shortStamp.format(node.at)}
+            </option>
           ))}
-          {shown.length > 0 ? <option value={`node:${shown.at(-1)!.key}`}>The latest thing</option> : null}
+          {shown.length > 0 ? <option value={`node:${shown.at(-1)!.key}`}>The latest event</option> : null}
         </select>
         <label className="flex items-center">
           <span className="sr-only">Go to a time</span>
@@ -791,6 +950,11 @@ export function ActivityGraph({ playerId, around, markers = [], hidden, onToggle
               }
             }} />
         </label>
+        <select aria-label="Server" value={serverFilter} className={FIELD} disabled={servers.length === 0}
+          onChange={(event) => { setServerFilter(event.target.value); select(undefined); }}>
+          <option value="">All servers</option>
+          {servers.map((server) => <option key={server} value={server}>{server}</option>)}
+        </select>
         <span className="flex items-center gap-0.5">
           <Button size="sm" variant="quiet" aria-label="Move back" onClick={() => pan(-width * 0.6)}
             icon={<ChevronLeft aria-hidden className="size-4" />} />
@@ -804,15 +968,28 @@ export function ActivityGraph({ playerId, around, markers = [], hidden, onToggle
             icon={<Maximize2 aria-hidden className="size-4" />}>Fit</Button>
         </span>
         <select aria-label="Time range" value={presetIndex} className={FIELD}
-          onChange={(event) => { setPresetIndex(Number(event.target.value)); setView(null); setSelected(null); }}>
+          onChange={(event) => { setPresetIndex(Number(event.target.value)); setView(null); select(undefined); }}>
           {presets.map((preset, index) => <option key={preset.label} value={index}>{preset.label}</option>)}
         </select>
+        {other ? (
+          <span className="flex items-center gap-1 rounded-full border border-line-strong py-0.5 pl-2.5 pr-1 text-[0.8125rem]">
+            <Users aria-hidden className="size-3.5 text-ink-3" />
+            Compared with <span className="font-medium">{other.name}</span>
+            <Button size="sm" variant="quiet" aria-label={`Stop comparing with ${other.name}`} onClick={() => compareWith(null)}
+              className="min-h-6 px-1" icon={<CloseIcon aria-hidden className="size-3.5" />} />
+          </span>
+        ) : (
+          <Button size="sm" variant="quiet" aria-expanded={comparing} onClick={() => setComparing(!comparing)}
+            icon={<Users aria-hidden className="size-4" />}>Compare with a player</Button>
+        )}
       </div>
+      {comparing && !other ? <ComparePicker playerId={playerId} onPick={compareWith} onClose={() => setComparing(false)} /> : null}
 
       <p className="text-[0.8125rem] text-ink-2">
         <span className="font-semibold text-ink">{shown.length.toLocaleString("en-GB")}</span>
         {shown.length === 1 ? " event" : " events"}
         {shown.length > 0 ? `, ${shortStamp.format(shown[0]!.at)} – ${shortStamp.format(shown.at(-1)!.at)}` : ""}
+        {serverFilter ? <span className="text-ink-3"> · only {serverFilter} and events of no server</span> : null}
         {view && shown.length > 0
           ? <span className="text-ink-3"> · showing {shortStamp.format(visibleFrom)} – {shortStamp.format(visibleTo)}</span>
           : null}
@@ -824,12 +1001,12 @@ export function ActivityGraph({ playerId, around, markers = [], hidden, onToggle
             <div ref={canvas} tabIndex={0} role="group" onKeyDown={onKey} aria-describedby={announce}
               aria-label="Player activity as nodes in time. The arrow keys go from one event to the next, with Shift they move along; plus and minus zoom, 0 shows everything."
               className={`relative overflow-hidden focus-visible:outline-2 focus-visible:-outline-offset-2
-                focus-visible:outline-[var(--focus)] ${timeline.isFetching ? "opacity-70" : ""}`}
+                focus-visible:outline-[var(--focus)] ${fetching ? "opacity-70" : ""}`}
               style={{ height }}>
-              {width === 0 || timeline.isPending ? (
+              {width === 0 || loading ? (
                 <div className="flex h-full items-center justify-center"><Loading label="Loading the player’s activity…" /></div>
-              ) : timeline.isError ? (
-                <div className="p-4"><ErrorNote error={timeline.error} /></div>
+              ) : error ? (
+                <div className="p-4"><ErrorNote error={error} /></div>
               ) : (
                 <>
                   <svg aria-hidden width={width} height={height}
@@ -852,7 +1029,7 @@ export function ActivityGraph({ playerId, around, markers = [], hidden, onToggle
                     }}
                     onPointerUp={() => {
                       if (drag.current && !drag.current.moved) {
-                        setSelected(null);
+                        select(undefined);
                       }
                       drag.current = null;
                     }}
@@ -864,21 +1041,26 @@ export function ActivityGraph({ playerId, around, markers = [], hidden, onToggle
                         <path d="M0,0.5L7.5,4L0,7.5Z" fill="var(--line-strong)" />
                       </marker>
                     </defs>
-                    <line x1={0} x2={width} y1={rowY(0)} y2={rowY(0)} stroke="var(--line)" strokeDasharray="2 6" />
-                    {bands.map(([left], index) => {
-                      const piece = layout.pieces.filter((candidate) => clipped(candidate, k))[index]!;
-                      return (
-                        <g key={`gap-${piece.start}`}>
-                          <rect x={left} y={top - 18} width={CAP} height={serverY - top + 14} fill="var(--surface-2)" />
-                          <text x={left + CAP / 2} y={top - 7} textAnchor="middle" fontSize={10} fill="var(--ink-3)">
-                            … {formatDuration(Math.round((piece.end - piece.start + 2 * PAD) / 1000))}
-                          </text>
-                        </g>
-                      );
-                    })}
+                    {Array.from({ length: bands }, (_, band) => (
+                      <g key={`band-${band}`}>
+                        {band > 0 ? (
+                          <line x1={0} x2={width} y1={top + band * bandHeight + 0.5} y2={top + band * bandHeight + 0.5}
+                            stroke="var(--line-strong)" />
+                        ) : null}
+                        <line x1={0} x2={width} y1={rowY(0, band)} y2={rowY(0, band)} stroke="var(--line)" strokeDasharray="2 6" />
+                      </g>
+                    ))}
+                    {gapBands.map(({ left, piece }) => (
+                      <g key={`gap-${piece.start}`}>
+                        <rect x={left} y={top - 18} width={CAP} height={height - top + 18} fill="var(--surface-2)" />
+                        <text x={left + CAP / 2} y={top - 7} textAnchor="middle" fontSize={10} fill="var(--ink-3)">
+                          … {formatDuration(Math.round((piece.end - piece.start + 2 * PAD) / 1000))}
+                        </text>
+                      </g>
+                    ))}
                     {ticks.map((tick) => (
                       <g key={tick.x}>
-                        <line x1={Math.round(tick.x) + 0.5} x2={Math.round(tick.x) + 0.5} y1={top - 4} y2={serverY - 6}
+                        <line x1={Math.round(tick.x) + 0.5} x2={Math.round(tick.x) + 0.5} y1={top - 4} y2={height}
                           stroke="var(--line)" strokeOpacity={0.6} />
                         {tick.date ? (
                           <text x={tick.x + 3} y={top - AXIS + 12} fontSize={11} fontWeight={600} fill="var(--ink-2)">
@@ -895,7 +1077,7 @@ export function ActivityGraph({ playerId, around, markers = [], hidden, onToggle
                     {markLines.map((marker) => !inView(marker.x) ? null : (
                       <g key={`${marker.label}-${marker.at}`}>
                         <line x1={Math.round(marker.x) + 0.5} x2={Math.round(marker.x) + 0.5} y1={MARKER_ROW - 2}
-                          y2={serverY - 6} stroke="var(--ink-2)" strokeOpacity={0.7} />
+                          y2={height} stroke="var(--ink-2)" strokeOpacity={0.7} />
                         {marker.show ? (
                           <text x={marker.x > width - 90 ? marker.x - 4 : marker.x + 4} y={MARKER_ROW - 5} fontSize={11}
                             fontWeight={600} fill="var(--ink-2)" textAnchor={marker.x > width - 90 ? "end" : "start"}>
@@ -904,10 +1086,11 @@ export function ActivityGraph({ playerId, around, markers = [], hidden, onToggle
                         ) : null}
                       </g>
                     ))}
-                    {/* The order things happened in. */}
+                    {/* The order things happened in, for each player on their own. */}
                     {placed.map((item, index) => {
                       const next = placed[index + 1];
-                      if (!next || (!inView(item.x) && !inView(next.x) && Math.sign(item.x) === Math.sign(next.x - width))) {
+                      if (!next || next.node.band !== item.node.band
+                        || (!inView(item.x) && !inView(next.x) && Math.sign(item.x) === Math.sign(next.x - width))) {
                         return null;
                       }
                       const dx = next.x - item.x;
@@ -925,6 +1108,13 @@ export function ActivityGraph({ playerId, around, markers = [], hidden, onToggle
                           opacity={needle && !matched.has(item.node.key) && !matched.has(next.node.key) ? 0.3 : 1} />
                       );
                     })}
+                    {/* The players an event involves, on a short stalk. */}
+                    {satellites.map((satellite) => !inView(satellite.x) ? null : (
+                      <line key={`stalk-${satellite.event.key}`} x1={satellite.x} x2={satellite.x}
+                        y1={satellite.eventY + Math.sign(satellite.y - satellite.eventY) * (RADIUS + 1)}
+                        y2={satellite.y - Math.sign(satellite.y - satellite.eventY) * (PERSON / 2 + 1)}
+                        stroke="var(--ink-3)" strokeWidth={1.5} />
+                    ))}
                     {/* What belongs together. */}
                     {relations.map(([a, b]) => {
                       const from = indexOf.get(a);
@@ -938,33 +1128,54 @@ export function ActivityGraph({ playerId, around, markers = [], hidden, onToggle
                         return null;
                       }
                       const lift = Math.min(90, 26 + Math.abs(end.x - start.x) / 6);
-                      const highlight = selectedNode && (selectedNode.key === a || selectedNode.key === b);
+                      const lit = selectedNode && (selectedNode.key === a || selectedNode.key === b);
                       return (
-                        <path key={`rel-${a}-${b}`} fill="none" strokeWidth={highlight ? 2 : 1.5} strokeDasharray="5 4"
-                          stroke={highlight ? "var(--focus)" : "var(--ink-3)"}
+                        <path key={`rel-${a}-${b}`} fill="none" strokeWidth={lit ? 2 : 1.5} strokeDasharray="5 4"
+                          stroke={lit ? "var(--focus)" : "var(--ink-3)"}
                           d={`M${start.x},${start.y - RADIUS}C${start.x},${Math.min(start.y, end.y) - lift} ${end.x},${Math.min(start.y, end.y) - lift} ${end.x},${end.y - RADIUS}`} />
                       );
                     })}
-                    {/* Labels under the nodes, where there is room. */}
-                    {placed.map((item) => {
-                      if (!inView(item.x) || item.members.length > 1) {
+                    {/* The same thing seen from both players. */}
+                    {links.map(([a, b]) => {
+                      const from = indexOf.get(a);
+                      const to = indexOf.get(b);
+                      if (from === undefined || to === undefined) {
                         return null;
                       }
-                      // Centred under the node, so no wider than the room to either neighbour: labels never meet.
-                      const room = Math.min(150, item.before, item.after) - 6;
-                      const chars = Math.floor(room / 6);
+                      const start = placed[from]!;
+                      const end = placed[to]!;
+                      if (!inView(start.x, width) && !inView(end.x, width)) {
+                        return null;
+                      }
+                      const lit = selectedNode && (selectedNode.key === a || selectedNode.key === b);
+                      return (
+                        <line key={`link-${a}-${b}`} x1={start.x} y1={start.y + RADIUS} x2={end.x} y2={end.y - RADIUS}
+                          stroke="var(--teal)" strokeWidth={lit ? 2.5 : 1.5} strokeDasharray="6 4" />
+                      );
+                    })}
+                    {/* Labels under the nodes, where there is room: centred, so no wider than the room to either side. */}
+                    {[...placed.filter((item) => item.members.length === 1).map((item) => ({ spot: item as Spot,
+                      key: `label-${item.node.key}`, text: item.node.label, below: RADIUS + 13,
+                      faded: needle !== "" && !matched.has(item.node.key) })),
+                    ...satellites.map((satellite) => ({ spot: satellite as Spot, key: `name-${satellite.event.key}`,
+                      text: satellite.person.name, below: PERSON / 2 + 12,
+                      faded: needle !== "" && !matched.has(satellite.event.key) }))].map(({ spot, key, text, below, faded }) => {
+                      if (!inView(spot.x)) {
+                        return null;
+                      }
+                      const chars = Math.floor((Math.min(150, spot.before, spot.after) - 6) / 6);
                       if (chars < 5) {
                         return null;
                       }
-                      const text = item.node.label.length > chars ? `${item.node.label.slice(0, chars - 1)}…` : item.node.label;
                       return (
-                        <text key={`label-${item.node.key}`} x={item.x} y={item.y + RADIUS + 13} fontSize={11}
-                          textAnchor="middle" fill="var(--ink-2)"
-                          opacity={needle && !matched.has(item.node.key) ? 0.3 : 1}>{text}</text>
+                        <text key={key} x={spot.x} y={spot.y + below} fontSize={11} textAnchor="middle" fill="var(--ink-2)"
+                          opacity={faded ? 0.3 : 1}>
+                          {text.length > chars ? `${text.slice(0, chars - 1)}…` : text}
+                        </text>
                       );
                     })}
-                    {/* The server the client was on. */}
-                    {spans.map((span) => {
+                    {/* The server the client was on, for each player. */}
+                    {spans.map((bandSpans, band) => bandSpans.map((span) => {
                       const left = Math.max(-4, X(span.from));
                       const right = Math.min(width + 4, X(span.to));
                       if (right < 0 || left > width || right - left < 2) {
@@ -972,36 +1183,52 @@ export function ActivityGraph({ playerId, around, markers = [], hidden, onToggle
                       }
                       const textX = Math.max(left, 0) + 8;
                       const fits = right - textX > span.server.length * 6.5 + 4;
+                      const off = serverFilter !== "" && span.server !== serverFilter;
                       return (
-                        <g key={`server-${span.from}`}>
-                          <rect x={left + 1} y={serverY} width={Math.max(1, right - left - 2)} height={SERVER_BAR - 4} rx={4}
-                            fill="var(--surface-3)" />
+                        <g key={`server-${band}-${span.from}`} opacity={off ? 0.35 : 1}>
+                          <rect x={left + 1} y={serverY(band)} width={Math.max(1, right - left - 2)} height={SERVER_BAR - 4}
+                            rx={4} fill="var(--surface-3)" />
                           {fits ? (
-                            <text x={textX} y={serverY + 13} fontSize={11} fill="var(--ink-2)" fontWeight={600}>
+                            <text x={textX} y={serverY(band) + 13} fontSize={11} fill="var(--ink-2)" fontWeight={600}>
                               {span.server}
                             </text>
                           ) : null}
                         </g>
                       );
-                    })}
+                    }))}
                     {shown.length === 0 ? (
-                      <text x={width / 2} y={rowY(0)} textAnchor="middle" fontSize={13} fill="var(--ink-3)">
+                      <text x={width / 2} y={rowY(0, 0)} textAnchor="middle" fontSize={13} fill="var(--ink-3)">
                         Nothing recorded in this stretch.
                       </text>
                     ) : null}
                   </svg>
+                  {bands > 1 ? subjects.map((subject, band) => (
+                    <span key={subject.id} style={{ top: top + band * bandHeight + 6 }}
+                      className="absolute left-2 z-10 flex items-center gap-1.5 rounded-full border border-line bg-surface px-2 py-0.5
+                        text-[0.75rem] font-semibold text-ink-2">
+                      <UserRound aria-hidden className="size-3.5" />
+                      {subject.name}
+                    </span>
+                  )) : null}
                   {placed.map((item) => inView(item.x, RADIUS) ? (
-                    <NodeButton key={item.node.key} item={item} selected={item.members.some((member) => member.key === selected)}
+                    <NodeButton key={item.node.key} item={item}
+                      selected={item.members.some((member) => member.key === selected)}
                       faded={needle !== "" && !item.members.some((member) => matched.has(member.key))}
                       matched={item.members.some((member) => matched.has(member.key))}
-                      onOpen={() => open(item)} onHover={(on) => setHover(on ? item : null)} />
+                      onOpen={() => open(item)} onHover={(on) => setHover(on ? { placed: item } : null)} />
                   ) : null)}
-                  {hover ? <Peek item={hover} width={width} /> : null}
+                  {satellites.map((satellite) => inView(satellite.x, PERSON) ? (
+                    <PersonButton key={`person-${satellite.event.key}`} satellite={satellite}
+                      selected={selectedPerson?.event.key === satellite.event.key}
+                      onOpen={() => { setSelected(null); setSelectedPerson(satellite); }}
+                      onHover={(on) => setHover(on ? { satellite } : null)} />
+                  ) : null)}
+                  {hover ? <Peek hover={hover} width={width} /> : null}
                 </>
               )}
             </div>
           </div>
-          {width > 0 && shown.length > 0 && !timeline.isPending ? (
+          {width > 0 && shown.length > 0 && !loading ? (
             <svg aria-hidden width={width} height={SCROLLBAR} className="block touch-pan-y select-none border-t border-line"
               onPointerDown={(event) => {
                 event.currentTarget.setPointerCapture(event.pointerId);
@@ -1036,8 +1263,8 @@ export function ActivityGraph({ playerId, around, markers = [], hidden, onToggle
               onPointerCancel={() => { scroll.current = null; }}>
               <rect x={0} y={0} width={width} height={SCROLLBAR} fill="var(--surface-2)" />
               {shown.map((node) => (
-                <rect key={node.key} x={fitX(node.at) - 0.75} y={7} width={1.5} height={SCROLLBAR - 14}
-                  fill={node.group.color} />
+                <rect key={node.key} x={fitX(node.at) - 0.75} y={node.band === 0 ? 7 : 13}
+                  height={bands > 1 ? 6 : SCROLLBAR - 14} width={1.5} fill={node.group.color} />
               ))}
               <rect x={thumbLeft + 1} y={3} width={Math.max(10, thumbRight - thumbLeft - 2)} height={SCROLLBAR - 6} rx={5}
                 fill="var(--teal)" fillOpacity={0.14} stroke="var(--teal)" strokeWidth={1.5} className="cursor-grab" />
@@ -1059,27 +1286,47 @@ export function ActivityGraph({ playerId, around, markers = [], hidden, onToggle
         <aside aria-label="About the event" className="flex shrink-0 flex-col border-t border-line bg-surface
           lg:w-80 lg:border-l lg:border-t-0">
           {selectedNode ? (
-            <Detail node={selectedNode} server={serverAt(selectedNode.at)} related={related}
-              onClose={() => setSelected(null)} onMoment={onMoment} onShowInList={() => onShowInList(selectedNode.at)}
-              onStep={step} onPick={(node) => { setSelected(node.key); goTo(node.at); }} />
+            <Detail key={selectedNode.key} node={selectedNode} subject={subjectOf(selectedNode)} compared={bands > 1}
+              server={serverAt(selectedNode.band, selectedNode.at)} related={related}
+              markUrl={caseId !== undefined && selectedNode.band === 0 ? `/cases/${caseId}/notes`
+                : `/players/${subjectOf(selectedNode).id}/notes`}
+              caseId={caseId} onClose={() => select(undefined)}
+              onMoment={(entry) => onMoment(entry, subjectOf(selectedNode))}
+              onShowInList={() => onShowInList(selectedNode.at)} onStep={step}
+              onPick={(node) => { select(node); goTo(node.at); }} />
+          ) : selectedPerson ? (
+            <PersonDetail satellite={selectedPerson} shown={other?.id === selectedPerson.person.id}
+              onClose={() => setSelectedPerson(null)} onCompare={() => compareWith(selectedPerson.person)}
+              onPickEvent={() => select(selectedPerson.event)} />
           ) : (
             <div className="flex flex-col gap-2 p-4 text-[0.8125rem] text-ink-3">
               <p className="font-medium text-ink-2">Click a node to see everything about it.</p>
               <p>Drag the window to move along; hold Ctrl and use the wheel, double-click, or pull the edges of the bar
                 at the bottom to zoom. A node with a number holds several that were too close together: click it to zoom
                 in on them.</p>
-              <p>Arrows show the order things happened in; dashed arcs link related events, like a report and its
-                case. The grey bar under the nodes is the server the player was on.</p>
+              <p>Arrows show the order of events; dashed arcs link related events, like a report and its case. The small
+                round nodes are the players an event involves. The grey bar under the nodes is the server of each
+                moment.</p>
+              <p>An event can be marked for the team in the panel here, and a second player shown next to this one with
+                “Compare with a player”.</p>
             </div>
           )}
         </aside>
       </div>
 
-      {timeline.hasNextPage ? (
+      {more ? (
         <p className="text-[0.8125rem] text-ink-2">
           This shows the latest {nodes.length.toLocaleString("en-GB")} events of the stretch.{" "}
-          <TextButton disabled={timeline.isFetchingNextPage} onClick={() => void timeline.fetchNextPage()}>
-            {timeline.isFetchingNextPage ? "Loading…" : "Load older ones"}
+          <TextButton disabled={timeline.isFetchingNextPage || otherTimeline.isFetchingNextPage}
+            onClick={() => {
+              if (timeline.hasNextPage) {
+                void timeline.fetchNextPage();
+              }
+              if (other && otherTimeline.hasNextPage) {
+                void otherTimeline.fetchNextPage();
+              }
+            }}>
+            {timeline.isFetchingNextPage || otherTimeline.isFetchingNextPage ? "Loading…" : "Load older ones"}
           </TextButton>
         </p>
       ) : null}
@@ -1087,6 +1334,7 @@ export function ActivityGraph({ playerId, around, markers = [], hidden, onToggle
       <div role="group" aria-label="Show in the window and in the list" className="flex flex-wrap gap-1.5">
         {GROUPS.map((group) => {
           const on = !hidden.includes(group.id);
+          const count = group.id === "people" ? people : counts.get(group.id) ?? 0;
           return (
             <button key={group.id} type="button" aria-pressed={on} onClick={() => onToggle(group.id)}
               className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[0.8125rem] transition-colors
@@ -1095,11 +1343,51 @@ export function ActivityGraph({ playerId, around, markers = [], hidden, onToggle
                 <circle cx={5} cy={5} r={4.25} fill={on ? group.color : "none"} stroke={group.color} strokeWidth={1.5} />
               </svg>
               {group.label}
-              <span className="text-ink-3">{(counts.get(group.id) ?? 0).toLocaleString("en-GB")}</span>
+              <span className="text-ink-3">{count.toLocaleString("en-GB")}</span>
             </button>
           );
         })}
       </div>
+    </div>
+  );
+}
+
+/** Choosing the player to compare with: names that start with the text typed. */
+function ComparePicker({ playerId, onPick, onClose }: {
+  playerId: string;
+  onPick: (player: PlayerRef) => void;
+  onClose: () => void;
+}) {
+  const [text, setText] = useState("");
+  const search = usePlayerSearch(text.trim());
+  const results = (search.data ?? []).filter((row) => row.id !== playerId).slice(0, 8);
+  return (
+    <div className="flex flex-col gap-2 rounded-md border border-line bg-surface-2/60 p-3">
+      <div className="flex items-center gap-2">
+        <label className="flex min-w-0 flex-1 items-center gap-2">
+          <span className="text-[0.8125rem] text-ink-2">Player to compare with</span>
+          <input type="search" autoFocus value={text} onChange={(event) => setText(event.target.value)}
+            placeholder="Name" className={`${FIELD} min-w-0 flex-1`}
+            onKeyDown={(event) => { if (event.key === "Escape") onClose(); }} />
+        </label>
+        <Button size="sm" variant="quiet" aria-label="Close" onClick={onClose} icon={<CloseIcon aria-hidden className="size-4" />} />
+      </div>
+      {search.isError ? <ErrorNote error={search.error} /> : results.length === 0 ? (
+        <p className="text-[0.8125rem] text-ink-3">{search.isPending ? "Searching…" : "No player of that name."}</p>
+      ) : (
+        <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
+          {results.map((row) => (
+            <li key={row.id}>
+              <button type="button" onClick={() => onPick({ id: row.id, name: row.name })}
+                className="inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-surface px-2.5 py-1
+                  text-[0.8125rem] hover:bg-surface-2">
+                <UserRound aria-hidden className="size-3.5 text-ink-3" />
+                {row.name}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
@@ -1143,50 +1431,102 @@ function NodeButton({ item, selected, faded, matched, onOpen, onHover }: {
   );
 }
 
-/** What is under the pointer, next to it. */
-function Peek({ item, width }: { item: Placed; width: number }) {
-  const many = item.members.length > 1;
-  const left = Math.min(Math.max(0, item.x + RADIUS + 8), Math.max(0, width - 248));
+/** A player an event involves: smaller, in plain ink, with a person's icon. */
+function PersonButton({ satellite, selected, onOpen, onHover }: {
+  satellite: Satellite;
+  selected: boolean;
+  onOpen: () => void;
+  onHover: (on: boolean) => void;
+}) {
   return (
-    <div aria-hidden style={{ left, top: Math.max(4, item.y - RADIUS - 8) }}
+    <button type="button" aria-pressed={selected} aria-label={`${satellite.role}: ${satellite.person.name}`}
+      style={{ left: satellite.x - PERSON / 2, top: satellite.y - PERSON / 2, width: PERSON, height: PERSON }}
+      onClick={(event) => { event.stopPropagation(); onOpen(); }}
+      onPointerDown={(event) => event.stopPropagation()}
+      onPointerEnter={() => onHover(true)} onPointerLeave={() => onHover(false)}
+      onFocus={() => onHover(true)} onBlur={() => onHover(false)}
+      className={`absolute grid place-items-center rounded-full border-2 border-ink-3 bg-surface text-ink-2
+        transition-shadow hover:z-10 hover:shadow-[0_0_0_3px_var(--surface),0_0_0_5px_var(--ink-3)] focus-visible:outline-2
+        focus-visible:outline-offset-2 focus-visible:outline-[var(--focus)]
+        ${selected ? "z-10 shadow-[0_0_0_3px_var(--surface),0_0_0_5px_var(--focus)]" : ""}`}>
+      <UserRound aria-hidden className="size-3.5" strokeWidth={2.25} />
+    </button>
+  );
+}
+
+/** What is under the pointer, next to it. */
+function Peek({ hover, width }: { hover: Hover; width: number }) {
+  const spot: Spot = "placed" in hover ? hover.placed : hover.satellite;
+  const radius = "placed" in hover ? RADIUS : PERSON / 2;
+  const left = Math.min(Math.max(0, spot.x + radius + 8), Math.max(0, width - 248));
+  let content: ReactNode;
+  if ("satellite" in hover) {
+    const { satellite } = hover;
+    content = (
+      <>
+        <p className="font-semibold">{satellite.person.name}</p>
+        <p className="text-ink-2">{satellite.role} · {satellite.event.title}</p>
+        <p className="text-ink-3">Click for their file, or to show them next to this player.</p>
+      </>
+    );
+  } else {
+    const item = hover.placed;
+    const many = item.members.length > 1;
+    content = (
+      <>
+        <p className="font-semibold tabular-nums">
+          {secondLabel.format(item.node.at)}
+          {many ? `–${secondLabel.format(item.members.at(-1)!.at)}` : ""}
+          <span className="font-normal text-ink-3"> · {shortDay.format(item.node.at)}</span>
+        </p>
+        {many ? (
+          <p className="text-ink-2">{item.members.length} events close together. Click to zoom in.</p>
+        ) : (
+          <>
+            <p className="text-ink-2">{item.node.title}</p>
+            {item.node.detail && item.node.detail !== item.node.title
+              ? <p className="line-clamp-2 break-words text-ink-3">{item.node.detail}</p> : null}
+          </>
+        )}
+      </>
+    );
+  }
+  return (
+    <div aria-hidden style={{ left, top: Math.max(4, spot.y - radius - 8) }}
       className="pointer-events-none absolute z-20 w-60 rounded-md border border-line bg-surface px-3 py-2
         text-[0.8125rem] shadow-lg">
-      <p className="font-semibold tabular-nums">
-        {secondLabel.format(item.node.at)}
-        {many ? `–${secondLabel.format(item.members.at(-1)!.at)}` : ""}
-        <span className="font-normal text-ink-3"> · {shortDay.format(item.node.at)}</span>
-      </p>
-      {many ? (
-        <p className="text-ink-2">{item.members.length} events close together. Click to zoom in.</p>
-      ) : (
-        <>
-          <p className="text-ink-2">{item.node.title}</p>
-          {item.node.detail && item.node.detail !== item.node.title
-            ? <p className="line-clamp-2 break-words text-ink-3">{item.node.detail}</p> : null}
-        </>
-      )}
+      {content}
     </div>
   );
 }
 
-/** Everything about the node picked, and where to go from it. */
-function Detail({ node, server, related, onClose, onMoment, onShowInList, onStep, onPick }: {
+/** Everything about the node picked, where to go from it, and a mark for the team. */
+function Detail({ node, subject, compared, server, related, markUrl, caseId, onClose, onMoment, onShowInList, onStep,
+  onPick }: {
   node: GraphNode;
+  subject: PlayerRef;
+  compared: boolean;
   server: string | null;
   related: GraphNode[];
+  markUrl: string;
+  caseId?: number;
   onClose: () => void;
   onMoment: (entry: TimelineEntry) => void;
   onShowInList: () => void;
   onStep: (direction: 1 | -1) => void;
   onPick: (node: GraphNode) => void;
 }) {
+  const { can } = useSession();
   const { entry } = node;
   const data = entry.data;
   const Icon = node.icon;
   const where = typeof data.server === "string" ? data.server : server;
-  const other = data.player as { id?: string; name?: string } | undefined;
-  const caseId = typeof data.caseId === "number" ? data.caseId : null;
+  const other = personOf(node);
+  const linkedCase = typeof data.caseId === "number" ? data.caseId : null;
   const facts: [ReactNode, ReactNode][] = [["Time", fullStamp.format(node.at)]];
+  if (compared) {
+    facts.push(["Player", subject.name]);
+  }
   if (where) {
     facts.push(["Server", where]);
   }
@@ -1215,7 +1555,7 @@ function Detail({ node, server, related, onClose, onMoment, onShowInList, onStep
       facts.push(["Ends", formatDateTime(data.endsAt)]);
     }
     if (typeof data.source === "string") {
-      facts.push(["From", data.source.toLowerCase().replace(/_/g, " ")]);
+      facts.push(["Source", data.source.toLowerCase().replace(/_/g, " ")]);
     }
   }
   if (entry.kind === "session") {
@@ -1229,6 +1569,9 @@ function Detail({ node, server, related, onClose, onMoment, onShowInList, onStep
       facts.push(["Length", entry.detail]);
     }
   }
+  if (entry.kind === "note" && data.mark && typeof data.writtenAt === "string") {
+    facts.push(["Written", formatDateTime(data.writtenAt)]);
+  }
   if (typeof data.by === "string") {
     facts.push(["By", data.by]);
   }
@@ -1241,10 +1584,10 @@ function Detail({ node, server, related, onClose, onMoment, onShowInList, onStep
           <Icon aria-hidden className="size-4" strokeWidth={2.25} />
         </span>
         <div className="flex min-w-0 flex-1 flex-col">
-          <span className="text-[0.75rem] text-ink-3">{node.group.label}</span>
+          <span className="text-[0.75rem] text-ink-3">{compared ? `${subject.name} · ` : ""}{node.group.label}</span>
           <p className="break-words font-semibold">{node.title}</p>
         </div>
-        <Button size="sm" variant="quiet" aria-label="Close" onClick={onClose} icon={<X aria-hidden className="size-4" />} />
+        <Button size="sm" variant="quiet" aria-label="Close" onClick={onClose} icon={<CloseIcon aria-hidden className="size-4" />} />
       </div>
       {node.recording ? (
         <ul className="m-0 list-none p-0"><Recording item={node.recording} /></ul>
@@ -1255,9 +1598,9 @@ function Detail({ node, server, related, onClose, onMoment, onShowInList, onStep
       ) : null}
       <Facts items={facts} />
       <p className="flex flex-wrap gap-x-3 gap-y-1 text-[0.8125rem]">
-        {other?.id ? <Link to={`/players/${other.id}`} className="link">{other.name}</Link> : null}
-        {caseId !== null ? <Link to={`/cases/${caseId}`} className="link">Case #{caseId}</Link> : null}
-        {where && MOMENT_KINDS.has(entry.kind) ? (
+        {other ? <Link to={`/players/${other.id}?tab=activity`} className="link">{other.name}</Link> : null}
+        {linkedCase !== null ? <Link to={`/cases/${linkedCase}`} className="link">Case #{linkedCase}</Link> : null}
+        {where && MOMENT_KINDS.has(entry.kind) && can("players.moment") ? (
           <button type="button" onClick={() => onMoment(entry)} className="link text-left">Around this moment</button>
         ) : null}
         <button type="button" onClick={onShowInList} className="link text-left">Show in the list below</button>
@@ -1282,6 +1625,9 @@ function Detail({ node, server, related, onClose, onMoment, onShowInList, onStep
           </ul>
         </div>
       ) : null}
+      {entry.kind === "note" && data.mark ? null : (
+        <MarkForm url={markUrl} at={node.at} player={subject} caseId={caseId} />
+      )}
       <div className="flex items-center gap-1 border-t border-line pt-2">
         <Button size="sm" variant="quiet" onClick={() => onStep(-1)} icon={<ChevronLeft aria-hidden className="size-4" />}>
           Earlier
@@ -1290,6 +1636,99 @@ function Detail({ node, server, related, onClose, onMoment, onShowInList, onStep
           Later <ChevronRight aria-hidden className="size-4" />
         </Button>
       </div>
+    </div>
+  );
+}
+
+/** A mark on the moment of an event: a note with that moment, for the team, shown in the window at that moment. */
+function MarkForm({ url, at, player, caseId }: { url: string; at: number; player: PlayerRef; caseId?: number }) {
+  const { can } = useSession();
+  const client = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [body, setBody] = useState("");
+  const id = useId();
+  const save = useMutation({
+    mutationFn: () => post<Note>(url, { body, moment: new Date(at).toISOString() }),
+    onSuccess: () => {
+      setBody("");
+      setOpen(false);
+      void client.invalidateQueries({ queryKey: keys.players });
+      if (caseId !== undefined) {
+        void client.invalidateQueries({ queryKey: keys.case(caseId) });
+      }
+    },
+  });
+  if (!can("notes.write")) {
+    return null;
+  }
+  if (!open) {
+    return (
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <Button size="sm" variant="secondary" icon={<Bookmark aria-hidden className="size-4" />}
+          onClick={() => setOpen(true)}>Mark this moment</Button>
+        {save.isSuccess ? <span role="status" className="text-[0.8125rem] text-ink-2">Marked for the team.</span> : null}
+      </div>
+    );
+  }
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (body.trim()) {
+      save.mutate();
+    }
+  }
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-2 rounded-md border border-line bg-surface-2/60 p-3">
+      <label htmlFor={id} className="text-[0.8125rem] font-medium">
+        Mark at {secondLabel.format(at)} on {player.name}
+      </label>
+      <textarea id={id} value={body} onChange={(event) => setBody(event.target.value)} rows={2} maxLength={4000} autoFocus
+        placeholder="e.g. aims through the wall here" className={`${FIELD} w-full`} />
+      <p className="text-[0.75rem] text-ink-3">A note for the staff with this moment. The player never sees it.</p>
+      {save.isError ? <ErrorNote error={save.error} /> : null}
+      <div className="flex gap-2">
+        <Button size="sm" type="submit" variant="primary" pending={save.isPending} disabled={!body.trim()}>Save mark</Button>
+        <Button size="sm" variant="quiet" onClick={() => setOpen(false)}>Cancel</Button>
+      </div>
+    </form>
+  );
+}
+
+/** A player an event involves: their part in it, their file, or their activity next to this player's. */
+function PersonDetail({ satellite, shown, onClose, onCompare, onPickEvent }: {
+  satellite: Satellite;
+  shown: boolean;
+  onClose: () => void;
+  onCompare: () => void;
+  onPickEvent: () => void;
+}) {
+  const { person, role, event } = satellite;
+  return (
+    <div className="flex flex-col gap-3 p-4">
+      <div className="flex items-start gap-3">
+        <span className="grid size-9 shrink-0 place-items-center rounded-full border-2 border-ink-3 bg-surface text-ink-2">
+          <UserRound aria-hidden className="size-4" strokeWidth={2.25} />
+        </span>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <span className="text-[0.75rem] text-ink-3">{role}</span>
+          <p className="break-words font-semibold">{person.name}</p>
+        </div>
+        <Button size="sm" variant="quiet" aria-label="Close" onClick={onClose} icon={<CloseIcon aria-hidden className="size-4" />} />
+      </div>
+      <button type="button" onClick={onPickEvent}
+        className="flex items-center gap-2 rounded-md border border-line px-3 py-2 text-left text-[0.8125rem] hover:bg-surface-2">
+        <event.icon aria-hidden className="size-4 shrink-0" style={{ color: event.group.color }} />
+        <span className="min-w-0 flex-1">{event.title}</span>
+        <span className="shrink-0 text-ink-3 tabular-nums">{secondLabel.format(event.at)}</span>
+      </button>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="primary" icon={<Users aria-hidden className="size-4" />} disabled={shown}
+          onClick={onCompare}>{shown ? "Shown in this window" : "Show in this window"}</Button>
+        <Link to={`/players/${person.id}?tab=activity`} className="link self-center text-[0.8125rem]">Open player file</Link>
+      </div>
+      <p className="text-[0.75rem] text-ink-3">
+        Shown in this window, their activity runs in a band of its own on the same time, and what concerns both of
+        them is linked across.
+      </p>
     </div>
   );
 }

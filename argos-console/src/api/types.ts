@@ -2,8 +2,10 @@
 
 /** What a staff role allows, see dev.argos.core.staff.Permission. */
 export type Permission =
-  | "cases.view" | "cases.work" | "cases.assign" | "cases.decide_security_ban" | "score.breakdown"
-  | "players.connections" | "players.goto"
+  | "cases.view" | "cases.take" | "cases.hold" | "cases.decide" | "cases.assign" | "cases.take_over"
+  | "cases.correct_others" | "cases.decide_security_ban" | "score.breakdown"
+  | "notes.write" | "evidence.add" | "evidence.remove_any"
+  | "players.connections" | "players.goto" | "players.moment" | "blackbox.watch"
   | "punish.kick" | "punish.mute" | "punish.security_ban" | "punish.in_game" | "punish.permanent" | "punish.ip"
   | "punish.revoke" | "punish.revoke_any" | "appeals.decide"
   | "alerts.reports" | "alerts.punishments" | "alerts.flags" | "alerts.panoptes"
@@ -40,9 +42,42 @@ export interface Me {
   /** Manager, who has every permission */
   owner: boolean;
   permissions: Permission[];
+  /** How the own role's permissions are weighed */
+  rules: RoleRules;
   stepUpUntil: string | null;
   sessionExpiresAt: string;
 }
+
+/** How the rank of the one acting compares with the other's, see dev.argos.core.staff.RankRule. */
+export type RankRule = "HIGHER" | "SAME_OR_HIGHER" | "ANY";
+
+/** How a role's permissions are weighed where ranks or timing matter, see dev.argos.core.staff.RoleRules. */
+export interface RoleRules {
+  correctionMinutes: number;
+  correctOthers: RankRule;
+  revoke: RankRule;
+  revokeOwnAnytime: boolean;
+  handTo: RankRule;
+  takeOverFrom: RankRule;
+  punishStaff: RankRule;
+  approvedBy: RankRule;
+  decideUnassigned: boolean;
+  answerOwnAppeals: boolean;
+}
+
+/** The rules Argos always had, for a new role. */
+export const DEFAULT_RULES: RoleRules = {
+  correctionMinutes: 5,
+  correctOthers: "HIGHER",
+  revoke: "HIGHER",
+  revokeOwnAnytime: false,
+  handTo: "SAME_OR_HIGHER",
+  takeOverFrom: "ANY",
+  punishStaff: "HIGHER",
+  approvedBy: "SAME_OR_HIGHER",
+  decideUnassigned: false,
+  answerOwnAppeals: true,
+};
 
 export interface Emergency {
   since: string;
@@ -247,6 +282,8 @@ export interface Note {
   author: PlayerRef;
   body: string;
   caseId: number | null;
+  /** The moment of the player's activity a mark points at; null for a plain note. */
+  moment: string | null;
   createdAt: string;
 }
 
@@ -281,6 +318,17 @@ export interface CaseDetail {
   events: CaseEvent[];
   notes: Note[];
   approval: Approval | null;
+  /** What the viewer may do with the case now, by the Core's rules */
+  actions: CaseActions;
+}
+
+export interface CaseActions {
+  take: boolean;
+  takeOver: boolean;
+  giveBack: boolean;
+  assign: boolean;
+  hold: boolean;
+  decide: boolean;
 }
 
 export interface Approval {
@@ -490,6 +538,7 @@ export interface RoleView extends RoleRef {
   node: string | null;
   /** Permanent bans by this role wait for a second person */
   secondApproval: boolean;
+  rules: RoleRules;
 }
 
 export interface PermissionView {

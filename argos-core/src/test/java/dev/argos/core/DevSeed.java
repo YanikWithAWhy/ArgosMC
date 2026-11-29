@@ -192,6 +192,20 @@ class DevSeed {
             event(lobby, "player_join", player.getKey(), player.getValue(), start.plusSeconds(offset + 1), null);
             offset += 20;
         }
+        // A trip to survival and back, so the activity window has a second server to show and to filter by.
+        long survival = jdbc.sql("SELECT id FROM servers WHERE name = 'survival'").query(Long.class).single();
+        JsonObject there = new JsonObject();
+        there.addProperty("from", "lobby");
+        there.addProperty("to", "survival");
+        event(gateway, "server_switch", blaze, "BlazeRunner_07", now.minus(Duration.ofMinutes(30)), there);
+        chat(survival, blaze, "BlazeRunner_07", now.minus(Duration.ofMinutes(28)), "anyone trading diamonds?");
+        JsonObject home = new JsonObject();
+        home.addProperty("command", "/home");
+        event(survival, "command", blaze, "BlazeRunner_07", now.minus(Duration.ofMinutes(26)), home);
+        JsonObject back = new JsonObject();
+        back.addProperty("from", "survival");
+        back.addProperty("to", "lobby");
+        event(gateway, "server_switch", blaze, "BlazeRunner_07", now.minus(Duration.ofMinutes(20)), back);
         chat(lobby, pixel, "PixelPirate", now.minus(Duration.ofMinutes(16)), "anyone up for pvp at spawn?");
         chat(lobby, blaze, "BlazeRunner_07", now.minus(Duration.ofMinutes(15)), "sure, come");
         chat(lobby, notch, "NotchFan2011", now.minus(Duration.ofMinutes(14)), "discord.gg/totally-free-ranks");

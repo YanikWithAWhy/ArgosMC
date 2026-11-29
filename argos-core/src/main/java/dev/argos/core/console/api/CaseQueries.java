@@ -181,14 +181,15 @@ class CaseQueries {
 
     List<Views.Note> notes(UUID player) {
         return jdbc.sql("""
-                SELECT n.id, n.author_uuid, a.name AS author_name, n.body, n.case_id, n.created_at
+                SELECT n.id, n.author_uuid, a.name AS author_name, n.body, n.case_id, n.moment, n.created_at
                 FROM notes n JOIN players a ON a.uuid = n.author_uuid
                 WHERE n.player_uuid = ? ORDER BY n.created_at DESC LIMIT 100
                 """)
                 .param(player)
                 .query((rs, row) -> new Views.Note(rs.getLong("id"),
                         new Views.PlayerRef(rs.getObject("author_uuid", UUID.class), rs.getString("author_name")),
-                        rs.getString("body"), rs.getObject("case_id", Long.class), Sql.instant(rs, "created_at")))
+                        rs.getString("body"), rs.getObject("case_id", Long.class), Sql.instant(rs, "moment"),
+                        Sql.instant(rs, "created_at")))
                 .list();
     }
 

@@ -110,15 +110,14 @@ function NeighbourLink({ id, label, children }: { id: number | undefined; label:
  * notices under the bar, not here.
  */
 function CaseActions({ detail }: { detail: CaseDetail }) {
-  const { me, can } = useSession();
+  const { me } = useSession();
   const client = useQueryClient();
   const [deciding, setDeciding] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const [assigning, setAssigning] = useState(false);
-  const { summary } = detail;
+  const { summary, actions } = detail;
   const id = summary.id;
   const closed = summary.status === "CLOSED";
-  const mine = summary.assignee?.id === me.id;
   const secondsLeft = useSecondsUntil(closed ? detail.correctableUntil : null);
   const update = (updated: CaseDetail) => {
     client.setQueryData(keys.case(id), updated);
@@ -130,27 +129,23 @@ function CaseActions({ detail }: { detail: CaseDetail }) {
   });
   const resume = useMutation({ mutationFn: () => post<CaseDetail>(`/cases/${id}/resume`), onSuccess: update });
   const reopen = useMutation({ mutationFn: () => post<CaseDetail>(`/cases/${id}/reopen`), onSuccess: update });
-  if (!can("cases.work")) {
-    return null;
-  }
-  const mayAssign = can("cases.assign");
-  const mayDecide = !summary.securityBan || can("cases.decide_security_ban");
+  const mayAssign = actions.assign;
   const awaitingApproval = detail.approval !== null || summary.awaitingApproval;
 
   let next: ReactNode = null;
   if (closed) {
-    if (secondsLeft > 0 && detail.decidedBy?.id === me.id) {
+    if (secondsLeft > 0) {
       next = <Button size="sm" variant="primary" pending={reopen.isPending} onClick={() => reopen.mutate()}>Change verdict</Button>;
     }
   } else if (!awaitingApproval) {
-    if (mine) {
-      next = mayDecide ? (
+    if (actions.decide) {
+      next = (
         <Button size="sm" variant="primary" icon={<Gavel aria-hidden className="size-4" />}
           onClick={() => setDeciding(true)}>Give verdict</Button>
-      ) : null;
-    } else if (!summary.assignee) {
+      );
+    } else if (actions.take) {
       next = <Button size="sm" variant="primary" pending={assign.isPending} onClick={() => assign.mutate(me.id)}>Take case</Button>;
-    } else if (mayAssign) {
+    } else if (actions.takeOver && summary.assignee) {
       next = (
         <Button size="sm" variant="primary" pending={assign.isPending} onClick={() => assign.mutate(me.id)}>
           Take over from {summary.assignee.name}
@@ -158,20 +153,23 @@ function CaseActions({ detail }: { detail: CaseDetail }) {
       );
     }
   }
+  if (!next && !actions.giveBack && !mayAssign && !actions.hold) {
+    return null;
+  }
   const error = assign.error ?? resume.error ?? reopen.error;
   return (
     <div className="flex w-full flex-col items-start gap-2 sm:ml-auto sm:w-auto sm:items-end">
       <div className="flex flex-wrap items-center gap-1.5 sm:justify-end">
         {closed ? null : (
           <>
-            {mine ? (
+            {actions.giveBack ? (
               <Button size="sm" variant="quiet" pending={assign.isPending} onClick={() => assign.mutate(null)}>Give back</Button>
             ) : null}
             {mayAssign ? (
               <Button size="sm" variant="quiet" icon={<UserRoundPlus aria-hidden className="size-4" />}
                 onClick={() => setAssigning(true)}>Assign to…</Button>
             ) : null}
-            {summary.status === "WAITING" ? (
+            {!actions.hold ? null : summary.status === "WAITING" ? (
               <Button size="sm" variant="quiet" pending={resume.isPending} onClick={() => resume.mutate()}>Take off hold</Button>
             ) : (
               <Button size="sm" variant="quiet" onClick={() => setWaiting(true)}>Put on hold</Button>

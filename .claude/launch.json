@@ -7,7 +7,7 @@
       "runtimeArgs": [
         ":argos-core:bootTestRun",
         "--console=plain",
-        "--args=--server.port=8095"
+        "--args=--server.port=8095 --management.server.port=8096"
       ],
       "port": 8095,
       "autoPort": false

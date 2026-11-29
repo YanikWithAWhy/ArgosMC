@@ -5,6 +5,7 @@ import dev.argos.core.console.auth.ConsoleAuth.ConsoleUser;
 import dev.argos.core.staff.Permission;
 import dev.argos.core.staff.Role;
 import dev.argos.core.staff.RoleRepository;
+import dev.argos.core.staff.RoleRules;
 import dev.argos.core.staff.RoleService;
 import dev.argos.core.staff.RoleSettings;
 import dev.argos.core.staff.RoleSync;
@@ -47,7 +48,8 @@ class RoleController {
      * @param node the part after argos.role.; empty takes the name, absent keeps the current one
      * @param secondApproval whether the role's permanent bans need a second person; absent keeps it
      */
-    record RoleRequest(String name, List<String> permissions, String node, Boolean secondApproval) {
+    record RoleRequest(String name, List<String> permissions, String node, Boolean secondApproval,
+            RoleRules.Changes rules) {
     }
 
     record SourceRequest(RoleSettings.Source source) {
@@ -69,7 +71,8 @@ class RoleController {
     @Transactional
     Views.Roles create(ConsoleUser user, @RequestBody RoleRequest request, HttpServletRequest http) {
         access.requireCode(user, Permission.STAFF_MANAGE, http);
-        service.create(user.id(), request.name(), request.permissions(), request.node(), request.secondApproval());
+        service.create(user.id(), request.name(), request.permissions(), request.node(), request.secondApproval(),
+                request.rules());
         sync.publish(false);
         return roles();
     }
@@ -80,7 +83,7 @@ class RoleController {
             HttpServletRequest http) {
         access.requireCode(user, Permission.STAFF_MANAGE, http);
         service.update(user.id(), id, request.name(), request.permissions(), request.node(),
-                request.secondApproval());
+                request.secondApproval(), request.rules());
         sync.publish(false);
         return roles();
     }
@@ -142,6 +145,6 @@ class RoleController {
     private Views.RoleView view(Role role) {
         return new Views.RoleView(role.id(), role.name(), role.rank(), role.owner(),
                 role.effectivePermissions().stream().map(Permission::key).sorted().toList(), roles.members(role.id()),
-                roles.node(role.id()).orElse(null), role.secondApproval());
+                roles.node(role.id()).orElse(null), role.secondApproval(), role.rules());
     }
 }

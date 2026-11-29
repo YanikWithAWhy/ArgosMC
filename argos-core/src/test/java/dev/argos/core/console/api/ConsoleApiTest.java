@@ -50,6 +50,9 @@ class ConsoleApiTest extends CoreIntegrationTest {
     @Autowired
     dev.argos.core.punishments.PunishmentService punishmentService;
 
+    @Autowired
+    dev.argos.core.cases.CaseService caseService;
+
     @Test
     void setupWaitsForApprovalThenLoginWorks() throws Exception {
         TestPlayer manager = staffMember(TestRoles.MANAGER);
@@ -87,7 +90,7 @@ class ConsoleApiTest extends CoreIntegrationTest {
         login(browser, moderator.name(), TestAccounts.code(secret, 1));
         ConsoleHttp.Response me = browser.get("/api/me");
         assertEquals("Moderator", me.json().get("role").getAsString());
-        assertTrue(me.json().getAsJsonArray("permissions").contains(new JsonPrimitive("cases.work")));
+        assertTrue(me.json().getAsJsonArray("permissions").contains(new JsonPrimitive("cases.decide")));
         assertFalse(me.json().getAsJsonArray("permissions").contains(new JsonPrimitive("staff.manage")));
         assertEquals("no_permission", browser.get("/api/staff").code());
     }
@@ -363,6 +366,33 @@ class ConsoleApiTest extends CoreIntegrationTest {
     }
 
     @Test
+    void theConsoleWeighsActionsByTheRulesOfTheOwnRole() throws Exception {
+        long roleId = jdbc.sql("""
+                INSERT INTO staff_roles (name, rank, permissions, rules) VALUES (?, ?, ?::text[], ?::jsonb) RETURNING id
+                """)
+                .params("Rules " + java.util.UUID.randomUUID().toString().substring(0, 8),
+                        -3_000_000 - java.util.concurrent.ThreadLocalRandom.current().nextInt(100_000) * 10,
+                        "{cases.view,cases.take,cases.decide,cases.correct_others}",
+                        "{\"correctionMinutes\":12,\"correctOthers\":\"ANY\"}")
+                .query(Long.class)
+                .single();
+        TestPlayer corrector = staffMember(roles.find(roleId).orElseThrow());
+        byte[] secret = accounts.createActive(corrector.id());
+        TestPlayer admin = staffMember(TestRoles.ADMIN);
+        long caseId = cases.openOrCreate(player("Api").id());
+        caseService.assign(caseId, admin.id(), admin.id());
+        caseService.decide(caseId, admin.id(), dev.argos.core.cases.Resolution.UNCLEAR, List.of(), false,
+                "nothing found");
+        ConsoleHttp browser = new ConsoleHttp(port);
+        login(browser, corrector.name(), secret);
+
+        assertEquals(12, browser.get("/api/me").json().getAsJsonObject("rules").get("correctionMinutes").getAsInt(),
+                "the session's role has the role's own rules");
+        assertFalse(browser.get("/api/cases/" + caseId).json().get("correctableUntil").isJsonNull(),
+                "a higher rank's verdict, where the rule says any rank");
+    }
+
+    @Test
     void onlyManagersManageStaff() throws Exception {
         TestPlayer manager = staffMember(TestRoles.MANAGER);
         byte[] adminSecret = accounts.createActive(manager.id());
@@ -439,11 +469,11 @@ class ConsoleApiTest extends CoreIntegrationTest {
                 "roles in use stay");
 
         ConsoleHttp.Response updated = browser.put("/api/roles/" + id, Map.of("name", name,
-                "permissions", List.of("cases.view", "cases.work")), freshCode(manager, secret));
+                "permissions", List.of("cases.view", "cases.take")), freshCode(manager, secret));
         assertEquals(200, updated.status(), updated.body().toString());
-        assertTrue(staff.roleOf(member.id()).orElseThrow().has(dev.argos.core.staff.Permission.CASES_WORK));
+        assertTrue(staff.roleOf(member.id()).orElseThrow().has(dev.argos.core.staff.Permission.CASES_TAKE));
         assertTrue(staff.active().stream().filter(s -> s.id().equals(member.id())).findFirst().orElseThrow()
-                .has("cases.work"), "servers get the new permissions with the next sync");
+                .has("cases.take"), "servers get the new permissions with the next sync");
 
         // New roles start at the bottom; put this one on top, below Manager.
         int rank = roleNamed(updated, name).get("rank").getAsInt();

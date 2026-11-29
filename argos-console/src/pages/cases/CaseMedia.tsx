@@ -32,7 +32,7 @@ export function CaseMedia({ caseId, open, recordings, evidence }: {
 }) {
   const { can } = useSession();
   const [adding, setAdding] = useState<"image" | "link" | null>(null);
-  const mayAdd = open && can("cases.work");
+  const mayAdd = open && can("evidence.add");
   const recorded = recordings.data ?? [];
   const added = evidence.data ?? [];
   return (

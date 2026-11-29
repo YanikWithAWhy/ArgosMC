@@ -11,6 +11,7 @@ import dev.argos.core.punishments.PunishmentService;
 import dev.argos.core.servers.Tokens;
 import dev.argos.core.staff.Permission;
 import dev.argos.core.staff.StaffAlerts;
+import dev.argos.core.staff.StaffDirectory;
 import dev.argos.core.support.Sql;
 import dev.argos.protocol.PunishmentType;
 import dev.argos.protocol.rpc.AppealRequest;
@@ -82,11 +83,13 @@ public class AppealService {
     private final AuditLog audit;
     private final CoreProperties properties;
     private final Notifications notifications;
+    private final StaffDirectory staff;
     private final Map<String, Deque<Instant>> requests = new ConcurrentHashMap<>();
 
     AppealService(JdbcClient jdbc, PunishmentService punishments, PunishmentRepository stored,
             PunishmentPublisher publisher, StaffAlerts alerts, AuditLog audit, CoreProperties properties,
-            Notifications notifications) {
+            Notifications notifications, StaffDirectory staff) {
+        this.staff = staff;
         this.jdbc = jdbc;
         this.punishments = punishments;
         this.stored = stored;
@@ -167,13 +170,21 @@ public class AppealService {
             throw new RequestException(ErrorCodes.INVALID_REQUEST, "Keep the internal note under " + MAX_REPLY
                     + " characters");
         }
-        record Open(long punishmentId, UUID player) {
+        record Open(long punishmentId, UUID player, UUID issuedBy) {
         }
-        Open open = jdbc.sql("SELECT punishment_id, player_uuid FROM appeals WHERE id = ? AND status = 'OPEN' FOR UPDATE")
+        Open open = jdbc.sql("""
+                SELECT a.punishment_id, a.player_uuid, p.issued_by FROM appeals a JOIN punishments p ON p.id = a.punishment_id
+                WHERE a.id = ? AND a.status = 'OPEN' FOR UPDATE OF a
+                """)
                 .param(appealId)
-                .query((rs, row) -> new Open(rs.getLong("punishment_id"), rs.getObject("player_uuid", UUID.class)))
+                .query((rs, row) -> new Open(rs.getLong("punishment_id"), rs.getObject("player_uuid", UUID.class),
+                        rs.getObject("issued_by", UUID.class)))
                 .optional()
                 .orElseThrow(() -> new RequestException(ErrorCodes.NOT_FOUND, "There is no open appeal #" + appealId));
+        if (actor.equals(open.issuedBy()) && !staff.requireStaff(actor).rules().answerOwnAppeals()) {
+            throw new RequestException(ErrorCodes.NO_PERMISSION,
+                    "Someone else answers appeals against your own punishments");
+        }
         if (accept) {
             boolean revoked = jdbc.sql("SELECT revoked_at IS NOT NULL FROM punishments WHERE id = ?")
                     .param(open.punishmentId()).query(Boolean.class).single();

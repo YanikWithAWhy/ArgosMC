@@ -1,4 +1,5 @@
 import type { CaseDetail, CaseEvent, Note } from "../../api/types";
+import { formatSeconds } from "../../lib/format";
 import { EmptyLine, Meta, When } from "../../ui/bits";
 import { NoteForm } from "../players/Notes";
 import { describe } from "./CaseHistory";
@@ -30,7 +31,10 @@ export function CaseFeed({ detail }: { detail: CaseDetail }) {
               <span aria-hidden className="absolute -left-[1.6rem] top-3 size-2.5 rounded-full bg-teal" />
               <div className="flex flex-col gap-1 rounded-md border border-line bg-surface-2 px-3 py-2.5">
                 <p className="whitespace-pre-line break-words">{entry.note.body}</p>
-                <Meta>Note by {entry.note.author.name}, <When at={entry.at} /></Meta>
+                <Meta>
+                  {entry.note.moment ? <>Mark at {formatSeconds(entry.note.moment)} by </> : "Note by "}
+                  {entry.note.author.name}, <When at={entry.at} />
+                </Meta>
               </div>
             </li>
           ))}

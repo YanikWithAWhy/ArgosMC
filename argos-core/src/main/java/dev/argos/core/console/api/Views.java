@@ -7,6 +7,7 @@ import dev.argos.core.cases.Priority;
 import dev.argos.core.cases.Resolution;
 import dev.argos.core.console.auth.ConsoleAccounts;
 import dev.argos.core.punishments.PunishmentSource;
+import dev.argos.core.staff.RoleRules;
 import dev.argos.core.staff.RoleSettings;
 import dev.argos.protocol.PunishmentType;
 import dev.argos.protocol.ServerRole;
@@ -28,8 +29,9 @@ public final class Views {
     }
 
     /** @param permissions the keys of {@link dev.argos.core.staff.Permission}s the user has */
+    /** @param rules how the own role's permissions are weighed, e.g. the correction window */
     public record Me(UUID id, String name, String role, int rank, boolean owner, List<String> permissions,
-            Instant stepUpUntil, Instant sessionExpiresAt) {
+            RoleRules rules, Instant stepUpUntil, Instant sessionExpiresAt) {
     }
 
     public record RoleRef(long id, String name, int rank, boolean owner) {
@@ -38,7 +40,7 @@ public final class Views {
     /** A staff role with what it allows; {@code owner} is Manager, which always has every permission. */
     /** @param node the part of its permission node after argos.role.; none for Manager */
     public record RoleView(long id, String name, int rank, boolean owner, List<String> permissions, int members,
-            String node, boolean secondApproval) {
+            String node, boolean secondApproval, RoleRules rules) {
     }
 
     public record PermissionView(String key, String group, String description, boolean assignable) {
@@ -91,7 +93,25 @@ public final class Views {
     /** @param correctableUntil set while the user may still change the verdict */
     public record CaseDetail(CaseRow summary, String justification, PlayerRef decidedBy,
             Instant correctableUntil, PlayerProfile player, List<Report> reports, List<CheckSummary> flags,
-            List<PunishmentRow> punishments, List<CaseEvent> events, List<Note> notes, Approval approval) {
+            List<PunishmentRow> punishments, List<CaseEvent> events, List<Note> notes, Approval approval,
+            CaseActions actions) {
+    }
+
+    /**
+     * What the viewer may do with the case right now, by their permissions and their role's rules; the Console
+     * shows the buttons by it and keeps no rules of its own.
+     *
+     * @param take take the case nobody has
+     * @param takeOver take over the case someone else has
+     * @param giveBack give back the case they have
+     * @param assign hand the case to someone else
+     * @param hold put the case on hold, or take it off hold
+     * @param decide give the verdict
+     */
+    public record CaseActions(boolean take, boolean takeOver, boolean giveBack, boolean assign, boolean hold,
+            boolean decide) {
+
+        static final CaseActions NONE = new CaseActions(false, false, false, false, false, false);
     }
 
     public record Report(long id, PlayerRef reporter, String category, String comment, String server,
@@ -142,7 +162,8 @@ public final class Views {
     public record CaseEvent(long id, Instant at, PlayerRef actor, String kind, @JsonRawValue String details) {
     }
 
-    public record Note(long id, PlayerRef author, String body, Long caseId, Instant createdAt) {
+    /** @param moment the moment of the player's activity the note marks; {@code null} for a plain note */
+    public record Note(long id, PlayerRef author, String body, Long caseId, Instant moment, Instant createdAt) {
     }
 
     public record PunishmentRow(long id, PlayerRef player, PunishmentType type, List<String> reasons,

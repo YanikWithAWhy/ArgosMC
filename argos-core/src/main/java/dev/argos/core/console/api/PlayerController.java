@@ -64,7 +64,8 @@ class PlayerController {
         this.access = access;
     }
 
-    record NoteRequest(String body) {
+    /** @param moment the moment the note marks, if it is a mark */
+    record NoteRequest(String body, Instant moment) {
     }
 
     record SecurityBanBody(String justification) {
@@ -150,10 +151,10 @@ class PlayerController {
 
     @PostMapping("/{id}/notes")
     Views.Note note(ConsoleUser user, @PathVariable UUID id, @RequestBody NoteRequest request) {
-        access.require(user, Permission.CASES_WORK);
+        access.require(user, Permission.NOTES_WRITE);
         queries.basics(id).orElseThrow(() -> new RequestException(ErrorCodes.UNKNOWN_PLAYER,
                 "This player has never been on the network"));
-        Views.Note note = notes.add(id, user.id(), user.name(), request.body(), null);
+        Views.Note note = notes.add(id, user.id(), user.name(), request.body(), null, request.moment());
         JsonObject details = new JsonObject();
         details.addProperty("note", note.id());
         audit.record(user.id(), "note_added", id, details);

@@ -43,6 +43,13 @@ public class RoleService {
     /** New roles start below all others, so they never outrank anyone until moved up. */
     @Transactional
     public Role create(UUID actor, String name, Collection<String> permissionKeys, String node, Boolean secondApproval) {
+        return create(actor, name, permissionKeys, node, secondApproval, null);
+    }
+
+    /** @param rules how the role's permissions are weighed; {@code null} for the rules Argos always had */
+    @Transactional
+    public Role create(UUID actor, String name, Collection<String> permissionKeys, String node, Boolean secondApproval,
+            RoleRules.Changes rules) {
         staff.require(actor, Permission.STAFF_MANAGE);
         String cleanName = name(name, null);
         Set<Permission> permissions = permissions(permissionKeys);
@@ -52,10 +59,13 @@ public class RoleService {
         long id = roles.create(cleanName, rank, permissions, cleanNode);
         boolean approval = Boolean.TRUE.equals(secondApproval);
         roles.secondApproval(id, approval);
+        RoleRules chosen = RoleRules.DEFAULTS.with(rules);
+        roles.rules(id, chosen);
         JsonObject details = details(cleanName);
         details.addProperty("node", RoleNodes.PREFIX + cleanNode);
         details.add("permissions", keys(permissions));
         details.addProperty("secondApproval", approval);
+        details.add("rules", chosen.toJson());
         audit.record(actor, "role_created", null, details);
         return roles.find(id).orElseThrow();
     }
@@ -67,6 +77,13 @@ public class RoleService {
      */
     public Role update(UUID actor, long id, String name, Collection<String> permissionKeys, String node,
             Boolean secondApproval) {
+        return update(actor, id, name, permissionKeys, node, secondApproval, null);
+    }
+
+    /** @param rules changes to how the role's permissions are weighed; {@code null} keeps them */
+    @Transactional
+    public Role update(UUID actor, long id, String name, Collection<String> permissionKeys, String node,
+            Boolean secondApproval, RoleRules.Changes rules) {
         staff.require(actor, Permission.STAFF_MANAGE);
         Role role = editable(id);
         String cleanName = name(name, id);
@@ -77,9 +94,14 @@ public class RoleService {
         if (secondApproval != null) {
             roles.secondApproval(id, secondApproval);
         }
+        RoleRules changed = role.rules().with(rules);
+        roles.rules(id, changed);
         JsonObject details = details(cleanName);
         if (secondApproval != null && secondApproval != role.secondApproval()) {
             details.addProperty("secondApproval", secondApproval);
+        }
+        if (!changed.equals(role.rules())) {
+            details.add("rules", changed.toJson());
         }
         if (!cleanName.equals(role.name())) {
             details.addProperty("from", role.name());

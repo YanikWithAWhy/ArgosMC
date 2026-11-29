@@ -6,13 +6,21 @@ import static dev.argos.core.staff.Permission.ALERTS_PUNISHMENTS;
 import static dev.argos.core.staff.Permission.ALERTS_REPORTS;
 import static dev.argos.core.staff.Permission.APPEALS_DECIDE;
 import static dev.argos.core.staff.Permission.AUDIT_VIEW;
+import static dev.argos.core.staff.Permission.BLACKBOX_WATCH;
 import static dev.argos.core.staff.Permission.CASES_ASSIGN;
+import static dev.argos.core.staff.Permission.CASES_DECIDE;
+import static dev.argos.core.staff.Permission.CASES_HOLD;
 import static dev.argos.core.staff.Permission.CASES_SECURITY_BAN;
+import static dev.argos.core.staff.Permission.CASES_TAKE;
+import static dev.argos.core.staff.Permission.CASES_TAKE_OVER;
 import static dev.argos.core.staff.Permission.CASES_VIEW;
-import static dev.argos.core.staff.Permission.CASES_WORK;
+import static dev.argos.core.staff.Permission.EVIDENCE_ADD;
+import static dev.argos.core.staff.Permission.EVIDENCE_REMOVE_ANY;
+import static dev.argos.core.staff.Permission.NOTES_WRITE;
 import static dev.argos.core.staff.Permission.PANOPTES_MANAGE;
 import static dev.argos.core.staff.Permission.PLAYERS_CONNECTIONS;
 import static dev.argos.core.staff.Permission.PLAYERS_GOTO;
+import static dev.argos.core.staff.Permission.PLAYERS_MOMENT;
 import static dev.argos.core.staff.Permission.PUNISH_IN_GAME;
 import static dev.argos.core.staff.Permission.PUNISH_IP;
 import static dev.argos.core.staff.Permission.PUNISH_KICK;
@@ -30,12 +38,13 @@ import java.util.Set;
 /** The roles a fresh database starts with, as the migration creates them. */
 public final class TestRoles {
 
-    private static final Set<Permission> SUPPORTER_PERMISSIONS = EnumSet.of(CASES_VIEW, ALERTS_REPORTS,
-            ALERTS_PUNISHMENTS);
-    private static final Set<Permission> MODERATOR_PERMISSIONS = with(SUPPORTER_PERMISSIONS, CASES_WORK, PLAYERS_GOTO,
-            PUNISH_KICK, PUNISH_MUTE, PUNISH_IN_GAME, ALERTS_FLAGS, ALERTS_PANOPTES);
+    private static final Set<Permission> SUPPORTER_PERMISSIONS = EnumSet.of(CASES_VIEW, BLACKBOX_WATCH, PLAYERS_MOMENT,
+            ALERTS_REPORTS, ALERTS_PUNISHMENTS);
+    private static final Set<Permission> MODERATOR_PERMISSIONS = with(SUPPORTER_PERMISSIONS, CASES_TAKE, CASES_HOLD,
+            CASES_DECIDE, NOTES_WRITE, EVIDENCE_ADD, PLAYERS_GOTO, PUNISH_KICK, PUNISH_MUTE, PUNISH_IN_GAME, ALERTS_FLAGS,
+            ALERTS_PANOPTES);
     private static final Set<Permission> SENIOR_MODERATOR_PERMISSIONS = with(MODERATOR_PERMISSIONS, CASES_ASSIGN,
-            CASES_SECURITY_BAN, PUNISH_SECURITY_BAN, PUNISH_PERMANENT, PUNISH_IP, PUNISH_REVOKE, APPEALS_DECIDE);
+            CASES_TAKE_OVER, EVIDENCE_REMOVE_ANY, CASES_SECURITY_BAN, PUNISH_SECURITY_BAN, PUNISH_PERMANENT, PUNISH_IP, PUNISH_REVOKE, APPEALS_DECIDE);
     private static final Set<Permission> ADMIN_PERMISSIONS = with(SENIOR_MODERATOR_PERMISSIONS, SCORE_BREAKDOWN,
             PLAYERS_CONNECTIONS, PUNISH_REVOKE_ANY, AUDIT_VIEW, PANOPTES_MANAGE, STATUS_VIEW);
 

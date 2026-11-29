@@ -19,7 +19,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 /** Roles whose permanent bans need a second person: such a verdict waits until someone else approves it. */
 class SecondApprovalTest extends CoreIntegrationTest {
 
-    private static final String PERMISSIONS = "{cases.view,cases.work,punish.permanent}";
+    private static final String PERMISSIONS = "{cases.view,cases.take,cases.decide,punish.permanent}";
 
     @Autowired
     CaseService service;

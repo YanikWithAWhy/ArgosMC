@@ -2,6 +2,7 @@ import { ChevronDown } from "lucide-react";
 import { useId, useMemo, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { useCase } from "../../api/queries";
+import { useSession } from "../../session/session";
 import type { CaseDetail, Report } from "../../api/types";
 import { formatTime, REPORT_CATEGORIES } from "../../lib/format";
 import {
@@ -125,7 +126,7 @@ function CaseTabs({ detail, back }: { detail: CaseDetail; back: Back }) {
             onClose={() => setMoment(null)} />
         </div>
       ) : tab === "activity" ? (
-        <Timeline playerId={player.id} playerName={player.name} around={around} markers={markers} />
+        <Timeline playerId={player.id} playerName={player.name} caseId={summary.id} around={around} markers={markers} />
       ) : (
         <CaseFeed detail={detail} />
       )}
@@ -135,6 +136,8 @@ function CaseTabs({ detail, back }: { detail: CaseDetail; back: Back }) {
 
 /** One report: what kind, who sent it and what they wrote, with what the server recorded at that moment. */
 function ReportItem({ report, back, onMoment }: { report: Report; back: Back; onMoment: (server: string) => void }) {
+  const { can } = useSession();
+  const moment = report.server && can("players.moment") ? report.server : null;
   const [logOpen, setLogOpen] = useState(false);
   const logId = useId();
   const snapshot = (report.evidence as { target?: Snapshot } | null)?.target;
@@ -151,7 +154,7 @@ function ReportItem({ report, back, onMoment }: { report: Report; back: Back; on
       </div>
       {report.comment ? <p className="break-words">“{report.comment}”</p> : null}
       <Meta>{report.server ? <>On the {report.server} server, </> : null}<When at={report.createdAt} /></Meta>
-      {snapshot || report.server ? (
+      {snapshot || moment ? (
         <ItemActions>
           {snapshot ? (
             <TextButton aria-expanded={logOpen} aria-controls={logId} onClick={() => setLogOpen(!logOpen)}>
@@ -159,8 +162,8 @@ function ReportItem({ report, back, onMoment }: { report: Report; back: Back; on
               <ChevronDown aria-hidden className={`size-4 transition-transform ${logOpen ? "rotate-180" : ""}`} />
             </TextButton>
           ) : null}
-          {report.server ? (
-            <TextButton onClick={() => onMoment(report.server!)}>Around this moment</TextButton>
+          {moment ? (
+            <TextButton onClick={() => onMoment(moment)}>Around this moment</TextButton>
           ) : null}
         </ItemActions>
       ) : null}

@@ -902,4 +902,108 @@
       transform: translateY(6px);
     }
   }
+
+  /*
+   * The role editor: rules that unfold under a permission, panels that come in row by row, a row that lights up when
+   * switched, and the bar that rises with the first change and nudges when a change would be left behind.
+   */
+  .unfold {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transition: grid-template-rows 280ms cubic-bezier(0.2, 0, 0, 1), opacity 180ms ease;
+  }
+
+  .unfold > div {
+    min-height: 0;
+    overflow: hidden;
+    /* Room for focus rings, which the clipping would cut off. */
+    margin: -4px;
+    padding: 4px;
+  }
+
+  .unfold-open {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    transition: grid-template-rows 280ms cubic-bezier(0.2, 0, 0, 1), opacity 240ms ease 60ms;
+  }
+
+  .panel-in > * {
+    animation: panel-in 260ms cubic-bezier(0.2, 0, 0, 1) both;
+  }
+
+  .panel-in > :nth-child(2) { animation-delay: 25ms; }
+  .panel-in > :nth-child(3) { animation-delay: 50ms; }
+  .panel-in > :nth-child(4) { animation-delay: 75ms; }
+  .panel-in > :nth-child(5) { animation-delay: 100ms; }
+  .panel-in > :nth-child(6) { animation-delay: 125ms; }
+  .panel-in > :nth-child(7) { animation-delay: 150ms; }
+  .panel-in > :nth-child(n + 8) { animation-delay: 175ms; }
+
+  @keyframes panel-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+
+  .row-flash {
+    animation: row-flash 750ms ease-out;
+  }
+
+  .row-flash-warn {
+    animation: row-flash-warn 1100ms ease-out;
+  }
+
+  @keyframes row-flash {
+    from {
+      background: color-mix(in srgb, var(--teal) 16%, transparent);
+    }
+    to {
+      background: transparent;
+    }
+  }
+
+  @keyframes row-flash-warn {
+    from {
+      background: color-mix(in srgb, var(--bronze) 24%, transparent);
+    }
+    to {
+      background: transparent;
+    }
+  }
+
+  .switch-warn.switch-on {
+    background: var(--bronze);
+  }
+
+  .warn-wiggle {
+    animation: warn-wiggle 520ms ease-in-out;
+  }
+
+  @keyframes warn-wiggle {
+    20% { transform: rotate(-12deg) scale(1.15); }
+    45% { transform: rotate(10deg) scale(1.15); }
+    70% { transform: rotate(-5deg); }
+  }
+
+  .topic-indicator {
+    transition: transform 300ms cubic-bezier(0.3, 1.2, 0.4, 1), width 300ms cubic-bezier(0.2, 0, 0, 1),
+      height 300ms cubic-bezier(0.2, 0, 0, 1), opacity 160ms ease;
+  }
+
+  .bar-rise {
+    animation: bar-rise 320ms cubic-bezier(0.2, 0.9, 0.3, 1.15);
+  }
+
+  @keyframes bar-rise {
+    from {
+      opacity: 0;
+      transform: translateY(18px) scale(0.98);
+    }
+  }
+
+  .bar-nudge {
+    animation: code-shake 380ms ease-in-out;
+  }
 }

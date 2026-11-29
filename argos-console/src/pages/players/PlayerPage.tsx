@@ -162,7 +162,7 @@ function PlayerActions({ profile }: { profile: PlayerProfile }) {
     },
   });
   const securityBan = profile.activePunishments.find((punishment) => punishment.type === "SECURITY_BAN");
-  const mayOpen = can("cases.work") && !profile.openCase;
+  const mayOpen = can("cases.take") && !profile.openCase;
   const mayLock = can("punish.security_ban") && !securityBan && !profile.staffRole;
   if (!mayOpen && !mayLock && !securityBan?.mayRevoke) {
     return null;

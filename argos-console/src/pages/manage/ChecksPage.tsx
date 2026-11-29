@@ -169,7 +169,7 @@ function Unreviewed({ check }: { check: CheckStats }) {
             <span className="text-[0.8125rem] text-ink-2">
               {entry.flags} {entry.flags === 1 ? "flag" : "flags"}, last <When at={entry.lastAt} />
             </span>
-            {can("cases.work") ? (
+            {can("cases.take") ? (
               <Button size="sm" className="ml-auto" pending={open.isPending && open.variables === entry.player.id}
                 onClick={() => open.mutate(entry.player.id)}>
                 Open a review case

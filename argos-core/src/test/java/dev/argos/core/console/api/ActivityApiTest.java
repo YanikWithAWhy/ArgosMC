@@ -123,6 +123,31 @@ class ActivityApiTest extends CoreIntegrationTest {
                 "a limit above the most is capped, not refused");
     }
 
+    @Test
+    void aMarkStandsAtTheMomentItMarks() throws Exception {
+        TestPlayer target = player("Marked");
+        ConsoleHttp browser = loggedIn(TestRoles.MODERATOR);
+        Instant moment = Instant.now().minusSeconds(600).truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
+        String notes = "/api/players/" + target.id() + "/notes";
+
+        ConsoleHttp.Response added = browser.post(notes, Map.of("body", "aims through the wall here",
+                "moment", moment.toString()));
+
+        assertEquals(200, added.status(), added.body().toString());
+        assertEquals(moment, Instant.parse(added.json().get("moment").getAsString()));
+        assertEquals(200, browser.post(notes, Map.of("body", "plain note")).status());
+        JsonArray entries = browser.get("/api/players/" + target.id() + "/timeline?kinds=note").json()
+                .getAsJsonArray("entries");
+        assertEquals(2, entries.size());
+        JsonObject mark = entries.get(1).getAsJsonObject();
+        assertEquals(moment, Instant.parse(mark.get("at").getAsString()), "the mark stands at its moment");
+        assertTrue(mark.get("title").getAsString().startsWith("Mark by"), mark.toString());
+        assertTrue(mark.getAsJsonObject("data").get("mark").getAsBoolean());
+        assertFalse(entries.get(0).getAsJsonObject().getAsJsonObject("data").get("mark").getAsBoolean());
+        assertEquals("invalid_request", browser.post(notes, Map.of("body", "later",
+                "moment", Instant.now().plusSeconds(3600).toString())).code(), "no marks in the future");
+    }
+
     private static String encode(Instant instant) {
         return URLEncoder.encode(instant.toString(), StandardCharsets.UTF_8);
     }

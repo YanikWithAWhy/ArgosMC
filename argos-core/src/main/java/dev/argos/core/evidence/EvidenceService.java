@@ -112,16 +112,16 @@ public class EvidenceService {
 
     @Transactional
     public void delete(UUID actor, long caseId, long id) {
-        Role role = staff.require(actor, Permission.CASES_WORK);
+        Role role = staff.requireStaff(actor);
         StoredCase stored = cases.find(caseId).orElseThrow(() -> notFound(caseId));
         UUID addedBy = jdbc.sql("SELECT added_by FROM case_evidence WHERE id = ? AND case_id = ?")
                 .params(id, caseId)
                 .query(UUID.class)
                 .optional()
                 .orElseThrow(() -> new RequestException(ErrorCodes.NOT_FOUND, "There is no such evidence"));
-        if (!actor.equals(addedBy) && !role.has(Permission.CASES_ASSIGN)) {
-            throw new RequestException(ErrorCodes.NO_PERMISSION, "Only whoever added it, or staff allowed to hand "
-                    + "cases over, can remove it");
+        if (actor.equals(addedBy) ? !role.has(Permission.EVIDENCE_ADD) : !role.has(Permission.EVIDENCE_REMOVE_ANY)) {
+            throw new RequestException(ErrorCodes.NO_PERMISSION, "Only whoever added it, or staff allowed to remove "
+                    + "others' evidence, can remove it");
         }
         jdbc.sql("DELETE FROM case_evidence WHERE id = ?").param(id).update();
         JsonObject details = new JsonObject();
@@ -131,13 +131,13 @@ public class EvidenceService {
         audit.record(actor, "evidence_removed", stored.target(), details);
     }
 
-    /** Whether the actor may remove this piece: they added it, or they may hand cases over. */
+    /** Whether the actor may remove this piece: they added it and may add evidence, or they may remove others'. */
     public boolean mayDelete(Role role, UUID actor, Item item) {
-        return role.has(Permission.CASES_WORK) && (actor.equals(item.addedBy()) || role.has(Permission.CASES_ASSIGN));
+        return actor.equals(item.addedBy()) ? role.has(Permission.EVIDENCE_ADD) : role.has(Permission.EVIDENCE_REMOVE_ANY);
     }
 
     private StoredCase openCase(UUID actor, long caseId) {
-        staff.require(actor, Permission.CASES_WORK);
+        staff.require(actor, Permission.EVIDENCE_ADD);
         StoredCase stored = cases.find(caseId).orElseThrow(() -> notFound(caseId));
         if (!stored.open()) {
             throw new RequestException(ErrorCodes.INVALID_REQUEST, "Case #" + caseId + " is closed");

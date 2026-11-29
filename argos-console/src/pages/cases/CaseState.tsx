@@ -65,10 +65,10 @@ export function CaseState({ detail }: { detail: CaseDetail }) {
         </Notice>,
       );
     }
-    if (can("cases.work") && !detail.approval) {
+    if (can("cases.decide") && !detail.approval) {
       const who = summary.assignee && !mine
         ? `${summary.assignee.name} has this case; only they give the verdict.`
-          + (can("cases.assign") ? " You can take it over." : "")
+          + (detail.actions.takeOver ? " You can take it over." : "")
         : mine && summary.securityBan && !can("cases.decide_security_ban")
           ? "Your role cannot decide cases with a security ban. Give the case back, or assign it to someone who can."
           : null;
@@ -92,7 +92,6 @@ const RESOLUTION_TONES: Record<Resolution, string> = {
 
 /** A closed case: its verdict, and while it is fresh, how long it can still be changed. */
 function VerdictNotice({ detail }: { detail: CaseDetail }) {
-  const { me } = useSession();
   const secondsLeft = useSecondsUntil(detail.correctableUntil);
   const resolution = detail.summary.resolution;
   const decider = detail.decidedBy;
@@ -108,10 +107,9 @@ function VerdictNotice({ detail }: { detail: CaseDetail }) {
       {detail.justification ? <p className="whitespace-pre-line break-words text-ink-2">{detail.justification}</p> : null}
       {secondsLeft > 0 ? (
         <Meta>
-          {decider?.id === me.id
-            ? `You can change the verdict for another ${minutesAndSeconds(secondsLeft)} min with Change verdict above. `
-              + "Changing it takes back the punishments it gave."
-            : `${decider?.name ?? "Whoever decided"} can still change the verdict for ${minutesAndSeconds(secondsLeft)} min.`}
+          {/* The Core sets the time only for a viewer who may change the verdict, the decider or another by the rules. */}
+          You can change the verdict for another {minutesAndSeconds(secondsLeft)} min with Change verdict above.
+          Changing it takes back the punishments it gave.
         </Meta>
       ) : null}
     </Notice>

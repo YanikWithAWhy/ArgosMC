@@ -2,9 +2,10 @@ import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { SESSION_KINDS, useSessionEntries, useSessions, useTimeline, type TimeWindow } from "../../api/queries";
-import type { SessionSummary, TimelineEntry, TimelineKind } from "../../api/types";
+import type { PlayerRef, SessionSummary, TimelineEntry, TimelineKind } from "../../api/types";
 import { formatDate, formatDateTime, formatDuration, formatSeconds, formatTime } from "../../lib/format";
 import { Empty, ErrorNote, Loading, TextButton } from "../../ui/bits";
+import { useSession } from "../../session/session";
 import { Button } from "../../ui/Button";
 import { ActivityGraph, GROUPS, iconOf, MOMENT_KINDS, type GraphMarker, type GroupId, type Range } from "./ActivityGraph";
 import { MomentDialog, type Moment } from "./MomentDialog";
@@ -33,9 +34,11 @@ type View = "sessions" | "all";
  * @param around what the window loads first, e.g. the two weeks before a case; the last 30 days if left out
  * @param markers moments to mark across the window, e.g. when the case was opened
  */
-export function Timeline({ playerId, playerName, initialView = "sessions", around, markers }: {
+export function Timeline({ playerId, playerName, caseId, initialView = "sessions", around, markers }: {
   playerId: string;
   playerName: string;
+  /** The case the timeline is shown in; marks set in the window belong to it. */
+  caseId?: number;
   initialView?: View;
   around?: Range;
   markers?: GraphMarker[];
@@ -54,16 +57,16 @@ export function Timeline({ playerId, playerName, initialView = "sessions", aroun
     ? { from: new Date(zoom.from).toISOString(), to: new Date(zoom.to).toISOString() } : null;
   const toggle = (id: GroupId) =>
     setHidden((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id]);
-  const openMoment = (entry: TimelineEntry) => {
+  const openMoment = (entry: TimelineEntry, player: PlayerRef = { id: playerId, name: playerName }) => {
     const server = typeof entry.data.server === "string" ? entry.data.server : null;
     if (server) {
-      setMoment({ server, at: entry.at, playerId, playerName });
+      setMoment({ server, at: entry.at, playerId: player.id, playerName: player.name });
     }
   };
   return (
     <div className="flex flex-col gap-4">
-      <ActivityGraph playerId={playerId} around={around ?? lastMonth} markers={markers} hidden={hidden} onToggle={toggle}
-        onMoment={openMoment} onShowInList={showInList} />
+      <ActivityGraph playerId={playerId} playerName={playerName} caseId={caseId} around={around ?? lastMonth}
+        markers={markers} hidden={hidden} onToggle={toggle} onMoment={openMoment} onShowInList={showInList} />
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <div role="group" aria-label="Show the timeline" className="flex w-fit rounded-md border border-line-strong p-0.5">
         {([["sessions", "By session"], ["all", "Everything"]] as const).map(([value, label]) => (
@@ -266,6 +269,7 @@ function TimelineItem({ entry, onMoment, seconds = false }: {
   onMoment: (entry: TimelineEntry) => void;
   seconds?: boolean;
 }) {
+  const { can } = useSession();
   const Icon = iconOf(entry);
   const caseId = typeof entry.data.caseId === "number" ? entry.data.caseId : null;
   const server = typeof entry.data.server === "string" ? entry.data.server : null;
@@ -291,7 +295,7 @@ function TimelineItem({ entry, onMoment, seconds = false }: {
           {entry.kind === "flag" ? <FlagMeta data={entry.data} /> : null}
           {other?.id ? <Link to={`/players/${other.id}`} className="link">{other.name}</Link> : null}
           {caseId !== null ? <Link to={`/cases/${caseId}`} className="link">case #{caseId}</Link> : null}
-          {server && MOMENT_KINDS.has(entry.kind) ? (
+          {server && MOMENT_KINDS.has(entry.kind) && can("players.moment") ? (
             <button type="button" onClick={() => onMoment(entry)} className="link text-left">
               Around this moment
             </button>

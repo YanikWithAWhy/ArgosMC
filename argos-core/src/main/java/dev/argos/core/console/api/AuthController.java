@@ -108,8 +108,8 @@ class AuthController {
     private static Views.Me me(ConsoleUser user, Instant stepUpUntil, Instant sessionExpiresAt) {
         Role role = user.role();
         return new Views.Me(user.id(), user.name(), role.name(), role.rank(), role.owner(),
-                role.effectivePermissions().stream().map(Permission::key).sorted().toList(), stepUpUntil,
-                sessionExpiresAt);
+                role.effectivePermissions().stream().map(Permission::key).sorted().toList(), role.rules(),
+                stepUpUntil, sessionExpiresAt);
     }
 
     private static String userAgent(HttpServletRequest request) {

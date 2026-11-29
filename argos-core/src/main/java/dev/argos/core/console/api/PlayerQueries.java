@@ -257,9 +257,10 @@ class PlayerQueries {
         }
         if (kinds.contains("note")) {
             entries.addAll(jdbc.sql("""
-                    SELECT n.id, n.body, n.case_id, n.created_at, a.name AS author FROM notes n
-                    JOIN players a ON a.uuid = n.author_uuid
-                    WHERE n.player_uuid = ? AND n.created_at < ? ORDER BY n.created_at DESC LIMIT ?
+                    SELECT n.id, n.body, n.case_id, n.created_at, n.moment, COALESCE(n.moment, n.created_at) AS at,
+                           a.name AS author
+                    FROM notes n JOIN players a ON a.uuid = n.author_uuid
+                    WHERE n.player_uuid = ? AND COALESCE(n.moment, n.created_at) < ? ORDER BY at DESC LIMIT ?
                     """)
                     .params(id, Sql.utc(before), fetch)
                     .query((rs, row) -> {
@@ -267,8 +268,12 @@ class PlayerQueries {
                         data.put("id", rs.getLong("id"));
                         data.put("caseId", rs.getObject("case_id", Long.class));
                         data.put("by", rs.getString("author"));
-                        return new Views.TimelineEntry("note", Sql.instant(rs, "created_at"),
-                                "Note by " + rs.getString("author"), rs.getString("body"), data);
+                        // A mark stands at the moment it marks; when it was written is kept with it.
+                        boolean mark = rs.getObject("moment") != null;
+                        data.put("mark", mark);
+                        data.put("writtenAt", Sql.instant(rs, "created_at"));
+                        return new Views.TimelineEntry("note", Sql.instant(rs, "at"),
+                                (mark ? "Mark by " : "Note by ") + rs.getString("author"), rs.getString("body"), data);
                     })
                     .list());
         }

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { get, post, query } from "../../api/client";
 import { formatDateTime } from "../../lib/format";
 import { ErrorNote, Loading } from "../../ui/bits";
+import { useSession } from "../../session/session";
 import { Button } from "../../ui/Button";
 
 export interface BlackboxSummary {
@@ -37,8 +38,9 @@ interface BlackboxRecording {
 }
 
 /** The player's blackbox recordings between two moments: the minute before each flag or report. */
-export function useRecordings(playerId: string, from: string, to: string | null) {
+export function useRecordings(playerId: string, from: string, to: string | null, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: ["blackbox", playerId, from, to],
     queryFn: () => get<BlackboxSummary[]>(`/players/${playerId}/blackbox${query({ from, to })}`),
   });
@@ -64,6 +66,7 @@ interface ReplayState {
 
 /** One recording: what set it off, preparing and watching it in game, and its hits. */
 export function Recording({ item }: { item: BlackboxSummary }) {
+  const { can } = useSession();
   const [showHits, setShowHits] = useState(false);
   const client = useQueryClient();
   const key = ["blackbox", "replay", item.id];
@@ -97,7 +100,7 @@ export function Recording({ item }: { item: BlackboxSummary }) {
               {showHits ? "Hide hits" : `${item.hits} ${item.hits === 1 ? "hit" : "hits"}`}
             </Button>
           ) : null}
-          {ready ? (
+          {!can("blackbox.watch") ? null : ready ? (
             <Button size="sm" variant="primary" icon={<Gamepad2 aria-hidden className="size-4" />}
               pending={watch.isPending} onClick={() => watch.mutate()}>Watch in game</Button>
           ) : (

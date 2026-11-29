@@ -12,7 +12,9 @@ import dev.argos.core.punishments.PunishmentRepository;
 import dev.argos.core.punishments.PunishmentService;
 import dev.argos.core.risk.RiskQueue;
 import dev.argos.core.staff.Permission;
+import dev.argos.core.staff.RankRule;
 import dev.argos.core.staff.Role;
+import dev.argos.core.staff.RoleRules;
 import dev.argos.core.staff.StaffAlerts;
 import dev.argos.core.staff.StaffDirectory;
 import dev.argos.protocol.rpc.ErrorCodes;
@@ -37,7 +39,42 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class CaseService {
 
+    /** The correction window of a role nobody changed; each role sets its own in {@link RoleRules}. */
     public static final Duration CORRECTION_WINDOW = PunishmentService.CORRECTION_WINDOW;
+
+    /** Until when the actor may still change the verdict of this closed case, if at all. */
+    public Optional<Instant> correctableUntil(Role role, UUID actor, StoredCase stored) {
+        Instant now = Instant.now();
+        return correctionDenied(role, actor, stored, now) == null
+                ? Optional.of(stored.decidedAt().plus(role.rules().correctionWindow())) : Optional.empty();
+    }
+
+    /** Why the actor may not change this verdict now, or {@code null} if they may. */
+    private String correctionDenied(Role role, UUID actor, StoredCase stored, Instant now) {
+        if (stored.open() || stored.decidedAt() == null) {
+            return "Case #" + stored.id() + " is open";
+        }
+        boolean own = actor.equals(stored.decidedBy());
+        if (own && !role.has(Permission.CASES_DECIDE)) {
+            return "Your role " + role.name() + " does not allow deciding cases";
+        }
+        if (!own) {
+            if (!role.has(Permission.CASES_CORRECT_OTHERS)) {
+                return "Only whoever decided a case may reopen it";
+            }
+            RankRule rule = role.rules().correctOthers();
+            Optional<Role> decider = stored.decidedBy() == null ? Optional.empty() : staff.roleOf(stored.decidedBy());
+            if (decider.isPresent() && !rule.allows(role, decider.get())) {
+                return "Changing " + nameOf(stored.decidedBy()) + "'s verdict needs " + rule.phrase() + " than theirs";
+            }
+        }
+        long minutes = role.rules().correctionMinutes();
+        if (now.isAfter(stored.decidedAt().plus(role.rules().correctionWindow()))) {
+            return minutes == 0 ? "Your role cannot change a verdict once it is given; revoke its punishments instead"
+                    : "A verdict can only be changed within " + minutes + " minutes; revoke its punishments instead";
+        }
+        return null;
+    }
     /** The longest a case may be parked; after that it is back in the queue to be looked at. */
     public static final Duration MAX_WAIT = Duration.ofDays(14);
     private static final int MAX_WAITING_FOR_LENGTH = 200;
@@ -81,7 +118,7 @@ public class CaseService {
     /** Opens a case from the Console, or returns the player's open one. */
     @Transactional
     public long open(UUID actor, UUID target) {
-        staff.require(actor, Permission.CASES_WORK);
+        staff.require(actor, Permission.CASES_TAKE);
         KnownPlayer player = players.find(target).orElseThrow(() -> new RequestException(ErrorCodes.UNKNOWN_PLAYER,
                 "This player is unknown"));
         CaseRepository.Opening opening = cases.open(player.id(), CaseOrigin.STAFF, actor);
@@ -93,31 +130,17 @@ public class CaseService {
     }
 
     /**
-     * Staff who work on cases take a case or give it back. Handing a case to someone else, or taking over someone
-     * else's case, needs {@link Permission#CASES_ASSIGN}; cases only go to staff of the same or a lower rank who
-     * may work on cases.
+     * Staff take a case or give it back ({@link Permission#CASES_TAKE}), hand it to someone else
+     * ({@link Permission#CASES_ASSIGN}, to the ranks the role's {@link RoleRules#handTo()} allows) or take over a case
+     * someone else has ({@link Permission#CASES_TAKE_OVER}, from the ranks {@link RoleRules#takeOverFrom()} allows).
      *
      * @param assignee {@code null} to leave the case unassigned
      */
     @Transactional
     public void assign(long caseId, UUID actor, UUID assignee) {
-        Role role = staff.require(actor, Permission.CASES_WORK);
+        Role role = staff.requireStaff(actor);
         StoredCase stored = openCase(caseId);
-        boolean self = assignee == null ? actor.equals(stored.assignee()) : actor.equals(assignee);
-        boolean someoneElses = stored.assignee() != null && !stored.assignee().equals(actor);
-        if ((!self || someoneElses) && !role.has(Permission.CASES_ASSIGN)) {
-            throw new RequestException(ErrorCodes.NO_PERMISSION, someoneElses
-                    ? nameOf(stored.assignee()) + " has this case. Staff allowed to hand cases over can take it over"
-                    : "Your role " + role.name() + " does not allow handing cases to others");
-        }
-        if (assignee != null && !assignee.equals(actor)) {
-            Role theirs = staff.roleOf(assignee).filter(other -> other.has(Permission.CASES_WORK))
-                    .orElseThrow(() -> new RequestException(ErrorCodes.INVALID_REQUEST,
-                            "Cases go to staff who may work on cases"));
-            if (theirs.outranks(role)) {
-                throw new RequestException(ErrorCodes.NO_PERMISSION, "Cases go to staff of your rank or below");
-            }
-        }
+        checkAssign(role, actor, stored, assignee);
         boolean sameAssignee = assignee == null ? stored.assignee() == null : assignee.equals(stored.assignee());
         if (!sameAssignee && approvals.delete(caseId)) {
             JsonObject withdrawn = new JsonObject();
@@ -131,10 +154,52 @@ public class CaseService {
         record(actor, "case_assigned", stored.target(), caseId, details);
     }
 
+    /** Whether the actor may make this assignment, by the same rules as {@link #assign}. */
+    public boolean mayAssign(Role role, UUID actor, StoredCase stored, UUID assignee) {
+        try {
+            checkAssign(role, actor, stored, assignee);
+            return true;
+        } catch (RequestException e) {
+            return false;
+        }
+    }
+
+    private void checkAssign(Role role, UUID actor, StoredCase stored, UUID assignee) {
+        UUID current = stored.assignee();
+        if (current != null && !current.equals(actor)) {
+            if (!role.has(Permission.CASES_TAKE_OVER)) {
+                throw new RequestException(ErrorCodes.NO_PERMISSION, nameOf(current)
+                        + " has this case. Staff allowed to take over cases can take it over");
+            }
+            RankRule rule = role.rules().takeOverFrom();
+            staff.roleOf(current).filter(theirs -> !rule.allows(role, theirs)).ifPresent(theirs -> {
+                throw new RequestException(ErrorCodes.NO_PERMISSION, "Taking over " + nameOf(current)
+                        + "'s case needs " + rule.phrase() + " than theirs");
+            });
+        }
+        if (assignee == null || assignee.equals(actor)) {
+            if (!role.has(Permission.CASES_TAKE)) {
+                throw new RequestException(ErrorCodes.NO_PERMISSION, "Your role " + role.name()
+                        + " does not allow taking cases");
+            }
+            return;
+        }
+        if (!role.has(Permission.CASES_ASSIGN)) {
+            throw new RequestException(ErrorCodes.NO_PERMISSION, "Your role " + role.name()
+                    + " does not allow handing cases to others");
+        }
+        Role theirs = staff.roleOf(assignee).filter(other -> other.has(Permission.CASES_TAKE))
+                .orElseThrow(() -> new RequestException(ErrorCodes.INVALID_REQUEST,
+                        "Cases go to staff who may take cases"));
+        if (!role.rules().handTo().allows(role, theirs)) {
+            throw new RequestException(ErrorCodes.NO_PERMISSION, "Cases go to staff of your rank or below");
+        }
+    }
+
     /** Resumes a waiting case. */
     @Transactional
     public void resume(long caseId, UUID actor) {
-        staff.require(actor, Permission.CASES_WORK);
+        staff.require(actor, Permission.CASES_HOLD);
         StoredCase stored = openCase(caseId);
         if (stored.status() == CaseStatus.WAITING) {
             cases.status(caseId, CaseStatus.IN_PROGRESS);
@@ -151,7 +216,7 @@ public class CaseService {
      */
     @Transactional
     public void putOnHold(long caseId, UUID actor, String waitingFor, Instant until) {
-        staff.require(actor, Permission.CASES_WORK);
+        staff.require(actor, Permission.CASES_HOLD);
         StoredCase stored = openCase(caseId);
         if (waitingFor == null || waitingFor.isBlank()) {
             throw new RequestException(ErrorCodes.INVALID_REQUEST, "Give a reason for the hold");
@@ -194,10 +259,14 @@ public class CaseService {
     @Transactional
     public Verdict decide(long caseId, UUID actor, Resolution resolution, List<String> reasons, boolean ipBan,
             String justification) {
-        Role role = staff.require(actor, Permission.CASES_WORK);
+        Role role = staff.require(actor, Permission.CASES_DECIDE);
         StoredCase stored = cases.lock(caseId).orElseThrow(() -> notFound(caseId));
         if (!stored.open()) {
             throw new RequestException(ErrorCodes.INVALID_REQUEST, "Case #" + caseId + " is closed already");
+        }
+        if (stored.assignee() == null && role.rules().decideUnassigned() && role.has(Permission.CASES_TAKE)) {
+            assign(caseId, actor, actor);
+            stored = cases.lock(caseId).orElseThrow(() -> notFound(caseId));
         }
         if (!actor.equals(stored.assignee())) {
             throw new RequestException(ErrorCodes.NO_PERMISSION,
@@ -242,7 +311,9 @@ public class CaseService {
             throw new RequestException(ErrorCodes.NO_PERMISSION, "Your role " + role.name()
                     + " does not allow this: " + Permission.PUNISH_PERMANENT.description().toLowerCase(Locale.ROOT));
         }
-        approvals.insert(caseId, actor, role.effectiveRank(), codes, ipBan, text);
+        int rank = role.effectiveRank();
+        int approverRank = role.rules().approvedBy() == RankRule.HIGHER && rank < Integer.MAX_VALUE ? rank + 1 : rank;
+        approvals.insert(caseId, actor, approverRank, codes, ipBan, text);
         JsonObject details = new JsonObject();
         JsonArray reasons = new JsonArray();
         codes.forEach(reasons::add);
@@ -313,7 +384,7 @@ public class CaseService {
     /** The decider takes their waiting verdict back. */
     @Transactional
     public void withdraw(long caseId, UUID actor) {
-        staff.require(actor, Permission.CASES_WORK);
+        staff.require(actor, Permission.CASES_DECIDE);
         StoredCase stored = cases.lock(caseId).orElseThrow(() -> notFound(caseId));
         VerdictApprovals.Pending pending = waiting(stored);
         if (!actor.equals(pending.requestedBy())) {
@@ -371,22 +442,20 @@ public class CaseService {
     }
 
     /**
-     * Reopens a case its decider closed less than five minutes ago, to change the verdict: the verdict's
-     * punishments are revoked and a security ban it ended is back in force.
+     * Reopens a closed case to change the verdict: the verdict's punishments are revoked and a security ban it ended
+     * is back in force. Whoever decided does this within their role's correction window; others need
+     * {@link Permission#CASES_CORRECT_OTHERS} and the rank their role's {@link RoleRules#correctOthers()} asks for.
      */
     @Transactional
     public Correction reopen(long caseId, UUID actor) {
-        staff.require(actor, Permission.CASES_WORK);
+        Role role = staff.requireStaff(actor);
         StoredCase stored = cases.lock(caseId).orElseThrow(() -> notFound(caseId));
         if (stored.open()) {
             throw new RequestException(ErrorCodes.INVALID_REQUEST, "Case #" + caseId + " is open");
         }
-        if (!actor.equals(stored.decidedBy())) {
-            throw new RequestException(ErrorCodes.NO_PERMISSION, "Only whoever decided a case may reopen it");
-        }
-        if (stored.decidedAt() == null || Instant.now().isAfter(stored.decidedAt().plus(CORRECTION_WINDOW))) {
-            throw new RequestException(ErrorCodes.NO_PERMISSION, "A verdict can only be changed within "
-                    + CORRECTION_WINDOW.toMinutes() + " minutes; revoke its punishments instead");
+        String denied = correctionDenied(role, actor, stored, Instant.now());
+        if (denied != null) {
+            throw new RequestException(ErrorCodes.NO_PERMISSION, denied);
         }
         // Something new may have opened another case in the meantime; it joins this one again.
         Optional<Long> newer = cases.openCaseOf(stored.target());

@@ -85,7 +85,7 @@ class BlackboxController {
      */
     @PostMapping("/blackbox/{id}/prepare")
     ReplayView prepare(ConsoleUser user, @PathVariable long id) {
-        access.require(user, Permission.CASES_VIEW);
+        access.require(user, Permission.BLACKBOX_WATCH);
         BlackboxStore.Replay replay = blackbox.replay(id).orElseThrow(() -> new RequestException(
                 ErrorCodes.NOT_FOUND, "This recording cannot be watched in game"));
         String server = serverOf(user);
@@ -106,7 +106,7 @@ class BlackboxController {
     /** Takes the staff member into the prepared replay, on the server it was prepared on. */
     @PostMapping("/blackbox/{id}/watch")
     ReplayView watch(ConsoleUser user, @PathVariable long id) {
-        access.require(user, Permission.CASES_VIEW);
+        access.require(user, Permission.BLACKBOX_WATCH);
         ReplayStatus.Status status = replayStatus.of(user.id(), id)
                 .filter(found -> found.state().equals(ReplayStatus.READY) || found.state().equals(ReplayStatus.WATCHING))
                 .orElseThrow(() -> new RequestException(ErrorCodes.INVALID_REQUEST,

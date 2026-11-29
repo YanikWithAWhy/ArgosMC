@@ -83,7 +83,8 @@ class CaseController {
     record VerdictRequest(Resolution resolution, List<String> reasons, Boolean ipBan, String justification) {
     }
 
-    record NoteRequest(String body) {
+    /** @param moment the moment the note marks, if it is a mark */
+    record NoteRequest(String body, Instant moment) {
     }
 
     record PreviewRequest(List<String> reasons) {
@@ -111,11 +112,7 @@ class CaseController {
         StoredCase stored = cases.find(id).orElseThrow(() -> new RequestException(ErrorCodes.NOT_FOUND,
                 "There is no case #" + id));
         Views.CaseRow row = queries.row(id).orElseThrow();
-        Instant correctableUntil = null;
-        if (!stored.open() && user.id().equals(stored.decidedBy()) && stored.decidedAt() != null) {
-            Instant until = stored.decidedAt().plus(CaseService.CORRECTION_WINDOW);
-            correctableUntil = until.isAfter(Instant.now()) ? until : null;
-        }
+        Instant correctableUntil = service.correctableUntil(user.role(), user.id(), stored).orElse(null);
         Views.PlayerRef decidedBy = stored.decidedBy() == null ? null : new Views.PlayerRef(stored.decidedBy(),
                 players.find(stored.decidedBy()).map(p -> p.name()).orElse("?"));
         List<Views.CaseEvent> history = events.of(id).stream()
@@ -129,7 +126,27 @@ class CaseController {
                 correctableUntil, profiles.profile(user, stored.target()), queries.reports(id),
                 playerQueries.flagSummary(stored.target(), stored.openedAt().minus(PlayerProfiles.FLAG_SUMMARY),
                         stored.decidedAt()),
-                punishmentQueries.ofCase(user, id), history, caseNotes, approval(user, stored));
+                punishmentQueries.ofCase(user, id), history, caseNotes, approval(user, stored),
+                actions(user, stored, row));
+    }
+
+    /** What the user may do with the case now, by the same rules the actions themselves check. */
+    private Views.CaseActions actions(ConsoleUser user, StoredCase stored, Views.CaseRow row) {
+        if (!stored.open()) {
+            return Views.CaseActions.NONE;
+        }
+        Role role = user.role();
+        UUID me = user.id();
+        boolean mine = me.equals(stored.assignee());
+        boolean nobodys = stored.assignee() == null;
+        boolean mayTakeIt = service.mayAssign(role, me, stored, me);
+        boolean mayDecide = role.has(Permission.CASES_DECIDE)
+                && (mine || nobodys && role.rules().decideUnassigned() && role.has(Permission.CASES_TAKE))
+                && (!row.securityBan() || role.has(Permission.CASES_SECURITY_BAN));
+        return new Views.CaseActions(nobodys && mayTakeIt, !nobodys && !mine && mayTakeIt,
+                mine && service.mayAssign(role, me, stored, null),
+                role.has(Permission.CASES_ASSIGN) && (nobodys || mine || mayTakeIt),
+                role.has(Permission.CASES_HOLD), mayDecide);
     }
 
     private Views.Approval approval(ConsoleUser user, StoredCase stored) {
@@ -164,39 +181,39 @@ class CaseController {
                 : queries.factors(stored.breakdown());
     }
 
-    /** Staff this user may hand the case to: those who work on cases, of the same or a lower rank. */
+    /** Staff this user may hand the case to: those who take cases, of the ranks the user's role hands cases to. */
     @GetMapping("/cases/{id}/assignees")
     List<Views.Assignee> assignees(ConsoleUser user, @PathVariable long id) {
         access.require(user, Permission.CASES_ASSIGN);
         cases.find(id).orElseThrow(() -> new RequestException(ErrorCodes.NOT_FOUND, "There is no case #" + id));
         Role role = user.role();
-        return admin.assignees(other -> other.has(Permission.CASES_WORK) && !other.outranks(role));
+        return admin.assignees(other -> other.has(Permission.CASES_TAKE) && role.rules().handTo().allows(role, other));
     }
 
     @PostMapping("/cases/{id}/assign")
     Views.CaseDetail assign(ConsoleUser user, @PathVariable long id, @RequestBody AssignRequest request) {
-        access.require(user, Permission.CASES_WORK);
+        access.require(user, Permission.CASES_VIEW);
         service.assign(id, user.id(), request.assignee());
         return detail(user, id);
     }
 
     @PostMapping("/cases/{id}/waiting")
     Views.CaseDetail waiting(ConsoleUser user, @PathVariable long id, @RequestBody WaitRequest request) {
-        access.require(user, Permission.CASES_WORK);
+        access.require(user, Permission.CASES_HOLD);
         service.putOnHold(id, user.id(), request.waitingFor(), request.until());
         return detail(user, id);
     }
 
     @PostMapping("/cases/{id}/resume")
     Views.CaseDetail resume(ConsoleUser user, @PathVariable long id) {
-        access.require(user, Permission.CASES_WORK);
+        access.require(user, Permission.CASES_HOLD);
         service.resume(id, user.id());
         return detail(user, id);
     }
 
     @PostMapping("/cases/{id}/verdict")
     Views.CaseDetail verdict(ConsoleUser user, @PathVariable long id, @RequestBody VerdictRequest request) {
-        access.require(user, Permission.CASES_WORK);
+        access.require(user, Permission.CASES_DECIDE);
         service.decide(id, user.id(), request.resolution(), request.reasons(), Boolean.TRUE.equals(request.ipBan()),
                 request.justification());
         return detail(user, id);
@@ -205,7 +222,7 @@ class CaseController {
     /** What a justified verdict with these reasons would issue for this player. */
     @PostMapping("/cases/{id}/verdict/preview")
     List<Views.PreviewItem> preview(ConsoleUser user, @PathVariable long id, @RequestBody PreviewRequest request) {
-        access.require(user, Permission.CASES_WORK);
+        access.require(user, Permission.CASES_DECIDE);
         StoredCase stored = cases.find(id).orElseThrow(() -> new RequestException(ErrorCodes.NOT_FOUND,
                 "There is no case #" + id));
         if (request.reasons() == null || request.reasons().isEmpty()) {
@@ -234,24 +251,24 @@ class CaseController {
 
     @DeleteMapping("/cases/{id}/approval")
     Views.CaseDetail withdraw(ConsoleUser user, @PathVariable long id) {
-        access.require(user, Permission.CASES_WORK);
+        access.require(user, Permission.CASES_DECIDE);
         service.withdraw(id, user.id());
         return detail(user, id);
     }
 
     @PostMapping("/cases/{id}/reopen")
     Views.CaseDetail reopen(ConsoleUser user, @PathVariable long id) {
-        access.require(user, Permission.CASES_WORK);
+        access.require(user, Permission.CASES_VIEW);
         service.reopen(id, user.id());
         return detail(user, id);
     }
 
     @PostMapping("/cases/{id}/notes")
     Views.Note note(ConsoleUser user, @PathVariable long id, @RequestBody NoteRequest request) {
-        access.require(user, Permission.CASES_WORK);
+        access.require(user, Permission.NOTES_WRITE);
         StoredCase stored = cases.find(id).orElseThrow(() -> new RequestException(ErrorCodes.NOT_FOUND,
                 "There is no case #" + id));
-        Views.Note note = notes.add(stored.target(), user.id(), user.name(), request.body(), id);
+        Views.Note note = notes.add(stored.target(), user.id(), user.name(), request.body(), id, request.moment());
         JsonObject details = new JsonObject();
         details.addProperty("case", id);
         details.addProperty("note", note.id());
@@ -261,7 +278,7 @@ class CaseController {
 
     @PostMapping("/players/{player}/cases")
     Opened open(ConsoleUser user, @PathVariable UUID player) {
-        access.require(user, Permission.CASES_WORK);
+        access.require(user, Permission.CASES_TAKE);
         return new Opened(service.open(user.id(), player));
     }
 }

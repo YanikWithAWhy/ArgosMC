@@ -19,6 +19,7 @@ const ManageLayout = lazy(() => import("./pages/manage/ManageLayout"));
 const CatalogPage = lazy(() => import("./pages/manage/CatalogPage"));
 const StaffPage = lazy(() => import("./pages/manage/StaffPage"));
 const RolesPage = lazy(() => import("./pages/manage/RolesPage"));
+const RoleEditorPage = lazy(() => import("./pages/manage/RoleEditor"));
 const ServersPage = lazy(() => import("./pages/manage/ServersPage"));
 const AuditPage = lazy(() => import("./pages/manage/AuditPage"));
 const EmergencyPage = lazy(() => import("./pages/manage/EmergencyPage"));
@@ -56,6 +57,7 @@ export const router = createBrowserRouter([
           { path: "catalog", element: later(<CatalogPage />) },
           { path: "staff", element: later(<StaffPage />) },
           { path: "roles", element: later(<RolesPage />) },
+          { path: "roles/:id", element: later(<RoleEditorPage />) },
           { path: "servers", element: later(<ServersPage />) },
           { path: "audit", element: later(<AuditPage />) },
           { path: "emergency", element: later(<EmergencyPage />) },

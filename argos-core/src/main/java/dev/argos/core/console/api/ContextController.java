@@ -41,7 +41,7 @@ class ContextController {
     @GetMapping
     Views.Context context(ConsoleUser user, @RequestParam String server, @RequestParam Instant at,
             @RequestParam(required = false) Integer minutes, @RequestParam(required = false) UUID player) {
-        access.require(user, Permission.CASES_VIEW);
+        access.require(user, Permission.PLAYERS_MOMENT);
         long serverId = activity.serverId(server)
                 .orElseThrow(() -> new RequestException(ErrorCodes.NOT_FOUND, "There is no server called " + server));
         Duration window = Duration.ofMinutes(Math.clamp(minutes == null ? 5 : minutes, 1, MAX_MINUTES));

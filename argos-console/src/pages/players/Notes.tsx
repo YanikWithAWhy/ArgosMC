@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { post } from "../../api/client";
 import { keys } from "../../api/queries";
 import type { Note } from "../../api/types";
+import { formatDateTime } from "../../lib/format";
 import { useSession } from "../../session/session";
 import { EmptyLine, ErrorNote, Item, ItemList, Meta, Section, When } from "../../ui/bits";
 import { Button } from "../../ui/Button";
@@ -24,6 +25,7 @@ export function Notes({ playerId, caseId, notes, closed }: {
             <Item key={note.id}>
               <p className="whitespace-pre-line break-words">{note.body}</p>
               <Meta>
+                {note.moment ? <>Mark at {formatDateTime(note.moment)} by </> : null}
                 {note.author.name}, <When at={note.createdAt} />
                 {!caseId && note.caseId ? <> in <Link to={`/cases/${note.caseId}`} className="link">case #{note.caseId}</Link></> : null}
               </Meta>
@@ -56,7 +58,7 @@ export function NoteForm({ playerId, caseId }: { playerId: string; caseId?: numb
     }
   }
 
-  if (!can("cases.work")) {
+  if (!can("notes.write")) {
     return null;
   }
   return (
