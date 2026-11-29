@@ -1,6 +1,7 @@
 package dev.argos.core.console.api;
 
 import dev.argos.core.cases.Priority;
+import dev.argos.core.connections.RequestException;
 import dev.argos.core.connections.ConnectionRegistry;
 import dev.argos.core.console.auth.ConsoleAuth.ConsoleUser;
 import dev.argos.core.emergency.EmergencyMode;
@@ -8,8 +9,11 @@ import dev.argos.core.flags.FlagRepository;
 import dev.argos.core.players.OnlinePlayers;
 import dev.argos.core.servers.ServerRegistry;
 import dev.argos.core.staff.Permission;
+import dev.argos.protocol.rpc.ErrorCodes;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -88,12 +92,48 @@ class OverviewController {
         return new Views.SearchResult(cases.search(q, 5), players.search(q, 6), punishments.byId(user, q));
     }
 
+    /**
+     * The audit log, newest first, narrowed by any of: who acted ({@code actor}, any number of them, and
+     * {@code automatic} for Argos itself), whom it concerned ({@code target}, or parts of their names as
+     * {@code player}), actions, cases, a time range ({@code from} inclusive, {@code to} exclusive, ISO-8601) and text
+     * in the details. Within one kind any value matches; the kinds apply together.
+     */
     @GetMapping("/audit")
-    Views.AuditPage audit(ConsoleUser user, @RequestParam(required = false) UUID actor,
-            @RequestParam(required = false) UUID target, @RequestParam(required = false) String action,
-            @RequestParam(required = false) Long before) {
+    Views.AuditPage audit(ConsoleUser user, @RequestParam(required = false) List<UUID> actor,
+            @RequestParam(required = false) Boolean automatic,
+            @RequestParam(required = false) UUID target, @RequestParam(required = false) List<String> player,
+            @RequestParam(required = false) String action, @RequestParam(required = false) List<String> actions,
+            @RequestParam(name = "case", required = false) List<Long> caseId,
+            @RequestParam(required = false) String from, @RequestParam(required = false) String to,
+            @RequestParam(required = false) String q, @RequestParam(required = false) Long before) {
         access.require(user, Permission.AUDIT_VIEW);
-        return queries.audit(actor, action, target, before);
+        List<String> chosen = new ArrayList<>();
+        if (actions != null) {
+            chosen.addAll(actions);
+        }
+        if (action != null && !action.isBlank()) {
+            chosen.add(action);
+        }
+        return queries.audit(new AdminQueries.AuditFilter(actor, Boolean.TRUE.equals(automatic), target, player,
+                chosen, caseId, instant(from, "from"), instant(to, "to"), q), before);
+    }
+
+    @GetMapping("/audit/actors")
+    List<Views.PlayerRef> auditActors(ConsoleUser user) {
+        access.require(user, Permission.AUDIT_VIEW);
+        return queries.auditActors();
+    }
+
+    private static Instant instant(String text, String name) {
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        try {
+            return Instant.parse(text.strip());
+        } catch (DateTimeParseException e) {
+            throw new RequestException(ErrorCodes.INVALID_REQUEST, "'" + text + "' is not a time for " + name
+                    + ", like 2026-01-31T23:00:00Z");
+        }
     }
 
     @GetMapping("/audit/actions")

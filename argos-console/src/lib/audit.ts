@@ -82,6 +82,26 @@ const ACTION_NAMES: Record<string, string> = {
 
 export const actionName = (action: string) => ACTION_NAMES[action] ?? action.replaceAll("_", " ");
 
+/** The topics the audit log groups its actions by, in the order the filter offers them. */
+export const AUDIT_TOPICS = ["Cases", "Punishments", "Ban waves", "Panoptes", "Looking at data", "Staff and roles",
+  "Console accounts", "Settings", "Other"] as const;
+export type AuditTopic = (typeof AUDIT_TOPICS)[number];
+
+/** Which topic an action belongs to, by its key; the first rule that matches wins. */
+const TOPIC_RULES: [RegExp, AuditTopic][] = [
+  [/^(verdict_queued_for_wave|verdict_issued_before_wave|verdict_wave_.*|ban_wave|ban_waves_changed)$/, "Ban waves"],
+  [/^(case_.*|note_added|evidence_.*|verdict_approval_.*|verdict_approved)$/, "Cases"],
+  [/^(punish|kick|quick_mute|security_ban|revoke|appeal_decided)$/, "Punishments"],
+  [/^panoptes_/, "Panoptes"],
+  [/^(view_.*|blackbox_watched)$/, "Looking at data"],
+  [/^(staff_.*|role_.*|roles_reordered|console_game_check_changed)$/, "Staff and roles"],
+  [/^console_/, "Console accounts"],
+  [/^(catalog_.*|emergency_.*|server_.*|notification_webhook_.*)$/, "Settings"],
+];
+
+export const topicOf = (action: string): AuditTopic =>
+  TOPIC_RULES.find(([pattern]) => pattern.test(action))?.[1] ?? "Other";
+
 export function formatAuditValue(value: unknown): string {
   if (Array.isArray(value)) {
     // Numbers are punishment ids; anything else, like permissions, stays as it is.

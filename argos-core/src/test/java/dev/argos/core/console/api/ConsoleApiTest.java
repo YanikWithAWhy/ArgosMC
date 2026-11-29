@@ -53,6 +53,9 @@ class ConsoleApiTest extends CoreIntegrationTest {
     @Autowired
     dev.argos.core.cases.CaseService caseService;
 
+    @Autowired
+    dev.argos.core.audit.AuditLog auditLog;
+
     @Test
     void setupWaitsForApprovalThenLoginWorks() throws Exception {
         TestPlayer manager = staffMember(TestRoles.MANAGER);
@@ -363,6 +366,67 @@ class ConsoleApiTest extends CoreIntegrationTest {
         assertFalse(ofPlayer.body().getAsJsonArray().isEmpty(), ofPlayer.body().toString());
         assertEquals(2, jdbc.sql("SELECT count(*) FROM audit_log WHERE action = 'view_score_breakdown' AND target_uuid = ?")
                 .param(target.id()).query(Integer.class).single(), "looking at the breakdown is logged");
+    }
+
+    @Test
+    void theAuditLogNarrowsByEveryFilter() throws Exception {
+        TestPlayer admin = staffMember(TestRoles.ADMIN);
+        byte[] secret = accounts.createActive(admin.id());
+        TestPlayer first = staffMember(TestRoles.MODERATOR);
+        TestPlayer second = staffMember(TestRoles.MODERATOR);
+        TestPlayer target = player("Aud");
+        TestPlayer other = player("Aud");
+        String marker = "marker-" + java.util.UUID.randomUUID().toString().substring(0, 8);
+        long caseId = 900_000_000L + java.util.concurrent.ThreadLocalRandom.current().nextInt(1_000_000);
+        auditLog.record(first.id(), "case_verdict", target.id(), details(marker, "case", caseId));
+        auditLog.record(second.id(), "kick", other.id(), details(marker, null, 0));
+        auditLog.record(null, "panoptes_punished", target.id(), details(marker, null, 0));
+        JsonObject wave = details(marker, null, 0);
+        com.google.gson.JsonArray cases = new com.google.gson.JsonArray();
+        cases.add(caseId);
+        wave.add("cases", cases);
+        auditLog.record(first.id(), "ban_wave", null, wave);
+        ConsoleHttp browser = new ConsoleHttp(port);
+        login(browser, admin.name(), secret);
+
+        assertEquals(4, auditCount(browser, "q=" + marker), "the text is found in the details");
+        assertEquals(4, auditCount(browser, "q=" + marker.toUpperCase(java.util.Locale.ROOT)), "in any case");
+        assertEquals(2, auditCount(browser, "q=" + marker + "&actor=" + first.id()));
+        assertEquals(1, auditCount(browser, "q=" + marker + "&automatic=true"), "what Argos did by itself");
+        assertEquals(3, auditCount(browser, "q=" + marker + "&actor=" + first.id() + "&actor=" + second.id()),
+                "any of several staff members");
+        assertEquals(2, auditCount(browser, "q=" + marker + "&actor=" + second.id() + "&automatic=true"),
+                "a staff member or Argos itself");
+        assertEquals(3, auditCount(browser, "q=" + marker + "&player=" + target.name() + "&player=" + other.name()));
+        assertEquals(2, auditCount(browser, "case=" + caseId + "&case=" + (caseId + 1)), "any of several cases");
+        assertEquals(2, auditCount(browser, "q=" + marker + "&player=" + target.name().toLowerCase(java.util.Locale.ROOT)));
+        assertEquals(1, auditCount(browser, "q=" + marker + "&target=" + other.id()));
+        assertEquals(2, auditCount(browser, "q=" + marker + "&actions=kick,panoptes_punished"));
+        assertEquals(1, auditCount(browser, "q=" + marker + "&action=kick"));
+        assertEquals(2, auditCount(browser, "case=" + caseId), "the case, also from a wave that lists it");
+        assertEquals(0, auditCount(browser, "q=" + marker + "&from=" + java.time.Instant.now().plusSeconds(3600)));
+        assertEquals(0, auditCount(browser, "q=" + marker + "&to=" + java.time.Instant.now().minusSeconds(3600)));
+        assertEquals(4, auditCount(browser, "q=" + marker + "&from=" + java.time.Instant.now().minusSeconds(3600)));
+        assertEquals("invalid_request", browser.get("/api/audit?from=yesterday").code());
+        assertEquals(0, auditCount(browser, "player=" + "%25"), "a % in the name is taken literally");
+
+        com.google.gson.JsonArray actors = browser.get("/api/audit/actors").body().getAsJsonArray();
+        assertTrue(actors.toString().contains(first.id().toString()) && actors.toString().contains(second.id().toString()));
+    }
+
+    private static JsonObject details(String marker, String key, long value) {
+        JsonObject details = new JsonObject();
+        details.addProperty("note", marker);
+        if (key != null) {
+            details.addProperty(key, value);
+        }
+        return details;
+    }
+
+    private static int auditCount(ConsoleHttp browser, String query) throws Exception {
+        ConsoleHttp.Response page = browser.get("/api/audit?" + query);
+        assertEquals(200, page.status(), page.body().toString());
+        return page.json().getAsJsonArray("entries").size();
     }
 
     @Test

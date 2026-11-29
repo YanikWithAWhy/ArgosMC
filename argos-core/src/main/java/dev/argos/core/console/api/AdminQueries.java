@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -104,21 +105,85 @@ class AdminQueries {
         return jdbc.sql("SELECT count(*) FROM console_accounts WHERE status = 'PENDING'").query(Integer.class).single();
     }
 
+    /**
+     * What the audit log is narrowed to. Every part is optional; the parts apply together, and within a part any of
+     * its values matches.
+     *
+     * @param actors entries by any of these staff members
+     * @param automatic also, or with no staff members given only, what Argos did by itself
+     * @param players parts of the names of the players concerned, in any case
+     * @param actions any of these actions
+     * @param caseIds entries about any of these cases
+     * @param from from this moment on
+     * @param to before this moment
+     * @param text part of the details or of a name, in any case
+     */
+    record AuditFilter(List<UUID> actors, boolean automatic, UUID target, List<String> players, List<String> actions,
+            List<Long> caseIds, Instant from, Instant to, String text) {
+
+        AuditFilter {
+            actors = actors == null ? List.of() : List.copyOf(actors);
+            players = players == null ? List.of() : players.stream().filter(p -> p != null && !p.isBlank()).toList();
+            actions = actions == null ? List.of() : List.copyOf(actions);
+            caseIds = caseIds == null ? List.of() : List.copyOf(caseIds);
+        }
+    }
+
     /** Newest first; {@code before} is the id of the last entry of the previous page. */
-    Views.AuditPage audit(UUID actor, String action, UUID target, Long before) {
+    Views.AuditPage audit(AuditFilter filter, Long before) {
         List<String> where = new ArrayList<>();
         List<Object> params = new ArrayList<>();
-        if (actor != null) {
-            where.add("l.actor_uuid = ?");
-            params.add(actor);
+        if (!filter.actors().isEmpty() || filter.automatic()) {
+            List<String> who = new ArrayList<>();
+            if (!filter.actors().isEmpty()) {
+                who.add("l.actor_uuid = ANY (?::uuid[])");
+                params.add(filter.actors().stream().map(UUID::toString).collect(Collectors.joining(",", "{", "}")));
+            }
+            if (filter.automatic()) {
+                who.add("l.actor_uuid IS NULL");
+            }
+            where.add("(" + String.join(" OR ", who) + ")");
         }
-        if (target != null) {
+        if (filter.target() != null) {
             where.add("l.target_uuid = ?");
-            params.add(target);
+            params.add(filter.target());
         }
-        if (action != null && !action.isBlank()) {
-            where.add("l.action = ?");
-            params.add(action.strip());
+        if (!filter.players().isEmpty()) {
+            where.add("(" + filter.players().stream().map(p -> "t.name ILIKE ? ESCAPE '\\'")
+                    .collect(Collectors.joining(" OR ")) + ")");
+            filter.players().forEach(player -> params.add(contains(player)));
+        }
+        if (!filter.actions().isEmpty()) {
+            where.add("l.action = ANY (?::text[])");
+            params.add(filter.actions().stream().map(String::strip).filter(a -> a.matches("[a-z0-9_]{1,64}"))
+                    .collect(Collectors.joining(",", "{", "}")));
+        }
+        if (!filter.caseIds().isEmpty()) {
+            // Most entries name their case; a ban wave lists every case it carried out.
+            List<String> about = new ArrayList<>();
+            for (long caseId : filter.caseIds()) {
+                about.add("l.details->>'case' = ? OR COALESCE(l.details->'cases', '[]'::jsonb) @> jsonb_build_array(?::bigint)");
+                params.add(String.valueOf(caseId));
+                params.add(caseId);
+            }
+            where.add("(" + String.join(" OR ", about) + ")");
+        }
+        if (filter.from() != null) {
+            where.add("l.occurred_at >= ?");
+            params.add(Sql.utc(filter.from()));
+        }
+        if (filter.to() != null) {
+            where.add("l.occurred_at < ?");
+            params.add(Sql.utc(filter.to()));
+        }
+        if (filter.text() != null && !filter.text().isBlank()) {
+            where.add("(l.details::text ILIKE ? ESCAPE '\\' OR a.name ILIKE ? ESCAPE '\\' OR t.name ILIKE ? ESCAPE '\\'"
+                    + " OR l.action ILIKE ? ESCAPE '\\')");
+            String pattern = contains(filter.text());
+            params.add(pattern);
+            params.add(pattern);
+            params.add(pattern);
+            params.add(pattern);
         }
         if (before != null) {
             where.add("l.id < ?");
@@ -149,6 +214,21 @@ class AdminQueries {
 
     List<String> auditActions() {
         return jdbc.sql("SELECT DISTINCT action FROM audit_log ORDER BY action").query(String.class).list();
+    }
+
+    /** Everyone who appears as the one acting in the audit log, by name. */
+    List<Views.PlayerRef> auditActors() {
+        return jdbc.sql("""
+                SELECT DISTINCT l.actor_uuid, a.name FROM audit_log l JOIN players a ON a.uuid = l.actor_uuid
+                ORDER BY a.name
+                """)
+                .query((rs, row) -> new Views.PlayerRef(rs.getObject("actor_uuid", UUID.class), rs.getString("name")))
+                .list();
+    }
+
+    /** A pattern for ILIKE that finds the text anywhere, with its own % and _ taken literally. */
+    private static String contains(String text) {
+        return "%" + text.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
     }
 
     record Counts(int openCases, int unassigned, int mine, int securityBans, int reportsToday) {
