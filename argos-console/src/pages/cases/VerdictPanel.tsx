@@ -46,6 +46,7 @@ export function VerdictDialog({ detail, open, onClose }: { detail: CaseDetail; o
   const [reasons, setReasons] = useState<string[]>([]);
   const [ipBan, setIpBan] = useState(false);
   const [atOnce, setAtOnce] = useState(false);
+  const [tellReporters, setTellReporters] = useState(true);
   const [justification, setJustification] = useState("");
   const id = detail.summary.id;
   const preview = useQuery({
@@ -61,6 +62,7 @@ export function VerdictDialog({ detail, open, onClose }: { detail: CaseDetail; o
       ipBan: resolution === "JUSTIFIED" && ipBan,
       justification,
       atOnce: resolution === "JUSTIFIED" && waits && atOnce,
+      tellReporters: resolution === "JUSTIFIED" && reporters > 0 && tellReporters,
     }),
     onSuccess: (updated) => {
       client.setQueryData(keys.case(id), updated);
@@ -77,6 +79,9 @@ export function VerdictDialog({ detail, open, onClose }: { detail: CaseDetail; o
   // The Core decides; this only says so: waves on, a chosen reason marked, and no security ban to lift.
   const waits = detail.nextBanWave !== null && !detail.summary.securityBan
     && active.some((reason) => reason.banWave && reasons.includes(reason.code));
+  // Whoever decides is not told; they know already.
+  const reporters = new Set(detail.reports.map((report) => report.reporter.id)
+    .filter((reporter) => reporter !== me.id && reporter !== detail.player.id)).size;
   const banning = reasons.length > 0 && (preview.data ?? []).some((item) => item.kind === "BAN");
   const ready = resolution !== null && justification.trim() !== "" && (resolution !== "JUSTIFIED" || reasons.length > 0);
 
@@ -154,6 +159,18 @@ export function VerdictDialog({ detail, open, onClose }: { detail: CaseDetail; o
                 </span>
               </label>
             ) : null}
+            <label className={`flex items-start gap-2.5 ${reporters > 0 ? "cursor-pointer" : "cursor-not-allowed opacity-50"}`}>
+              <input type="checkbox" checked={reporters > 0 && tellReporters} disabled={reporters === 0}
+                onChange={(event) => setTellReporters(event.target.checked)} className="mt-1 accent-[var(--teal)]" />
+              <span className="flex flex-col">
+                Notify reporters
+                <span className="text-[0.8125rem] text-ink-2">
+                  {reporters === 0 ? "Nobody reported this case."
+                    : `${reporters === 1 ? "1 reporter" : `${reporters} reporters`} will be notified`
+                      + `${waits && !atOnce ? " after the ban wave" : ""}.`}
+                </span>
+              </span>
+            </label>
           </>
         ) : null}
 

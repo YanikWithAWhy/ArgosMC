@@ -47,8 +47,10 @@ threshold, Argos opens a case by itself.
 
 Whoever takes a case closes it with a verdict: justified (with reasons from the punishment catalogue), unjustified
 or unclear. Each level of a catalogue reason names its own punishment, so a reason can start with a warning and
-end with a ban. Any verdict ends a security ban; a justified one replaces it with the punishment. Whoever decided
-can change the verdict for five minutes. A case put on hold says what it waits for and is back in progress after
+end with a ban. Any verdict ends a security ban; a justified one replaces it with the punishment. The players who
+reported the case then hear in game that their report led to action, at once or when they next join, without the
+punishment (on by default in the verdict window; the text is `notice.report-justified`). Whoever decided can change
+the verdict for five minutes. A case put on hold says what it waits for and is back in progress after
 at most two weeks.
 
 To follow up what a player did, the player file and each case have an **Activity** tab. It lists the player's

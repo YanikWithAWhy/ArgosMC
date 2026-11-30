@@ -147,7 +147,7 @@ function UserMenu() {
       <div className="absolute right-0 top-full z-40 mt-1 flex w-52 flex-col rounded-lg border border-line bg-surface
         p-1 shadow-[0_12px_32px_-16px_rgb(6_25_31/0.4)]">
         <Link to="/account" className="rounded px-3 py-2 no-underline hover:bg-surface-2">Your account</Link>
-        <Link to="/account#appearance" className="flex items-center gap-2 rounded px-3 py-2 no-underline hover:bg-surface-2">
+        <Link to="/appearance" className="flex items-center gap-2 rounded px-3 py-2 no-underline hover:bg-surface-2">
           <Palette aria-hidden className="size-4" /> Appearance
         </Link>
         <button type="button" onClick={logout}

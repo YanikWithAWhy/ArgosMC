@@ -25,12 +25,14 @@ import dev.argos.protocol.rpc.PanoptesRules;
 import dev.argos.protocol.rpc.PanoptesTrigger;
 import dev.argos.protocol.rpc.KickPlayer;
 import dev.argos.protocol.rpc.Payloads;
+import dev.argos.protocol.rpc.PlayerNotice;
 import dev.argos.protocol.rpc.PresenceReport;
 import dev.argos.protocol.rpc.PresenceResult;
 import dev.argos.protocol.rpc.PunishmentInfo;
 import dev.argos.protocol.rpc.StaffAlert;
 import dev.argos.protocol.rpc.Topics;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.UUID;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.PluginCommand;
@@ -114,6 +116,10 @@ public final class ArgosAgentPlugin extends JavaPlugin {
         client.onPush(Topics.STAFF_ALERT, json -> {
             StaffAlert alert = Payloads.fromJson(json, StaffAlert.class);
             sync(() -> alerts.show(alert));
+        });
+        client.onPush(Topics.PLAYER_NOTICE, json -> {
+            PlayerNotice notice = Payloads.fromJson(json, PlayerNotice.class);
+            sync(() -> showNotice(notice));
         });
 
         if (config.standalone()) {
@@ -347,6 +353,15 @@ public final class ArgosAgentPlugin extends JavaPlugin {
         Player player = getServer().getPlayer(playerId);
         if (player != null) {
             player.kickPlayer(message);
+        }
+    }
+
+    /** Main thread only. A player who left in the meantime does not see it. */
+    private void showNotice(PlayerNotice notice) {
+        Player player = getServer().getPlayer(notice.player());
+        if (player != null) {
+            List<String> args = notice.args() == null ? List.of() : notice.args();
+            player.sendMessage(messages.get(notice.key(), args.toArray()));
         }
     }
 

@@ -19,9 +19,10 @@ public class VerdictApprovals {
     /**
      * @param minRank the decider's rank when they asked; approvers need at least this rank
      * @param atOnce once approved, the verdict skips the ban wave its reasons would wait for
+     * @param tellReporters once carried out, the players who reported this hear that it led to action
      */
     public record Pending(long caseId, UUID requestedBy, String requestedByName, Instant requestedAt, int minRank,
-            List<String> reasons, boolean ipBan, String justification, boolean atOnce) {
+            List<String> reasons, boolean ipBan, String justification, boolean atOnce, boolean tellReporters) {
     }
 
     private final JdbcClient jdbc;
@@ -33,7 +34,7 @@ public class VerdictApprovals {
     public Optional<Pending> find(long caseId) {
         return jdbc.sql("""
                 SELECT v.case_id, v.requested_by, p.name, v.requested_at, v.min_rank, v.reasons, v.ip_ban, v.justification,
-                       v.at_once
+                       v.at_once, v.tell_reporters
                 FROM verdict_approvals v JOIN players p ON p.uuid = v.requested_by
                 WHERE v.case_id = ?
                 """)
@@ -41,17 +42,18 @@ public class VerdictApprovals {
                 .query((rs, row) -> new Pending(rs.getLong("case_id"), rs.getObject("requested_by", UUID.class),
                         rs.getString("name"), Sql.instant(rs, "requested_at"), rs.getInt("min_rank"),
                         strings(rs.getArray("reasons")), rs.getBoolean("ip_ban"), rs.getString("justification"),
-                        rs.getBoolean("at_once")))
+                        rs.getBoolean("at_once"), rs.getBoolean("tell_reporters")))
                 .optional();
     }
 
     void insert(long caseId, UUID requestedBy, int minRank, List<String> reasons, boolean ipBan, String justification,
-            boolean atOnce) {
+            boolean atOnce, boolean tellReporters) {
         jdbc.sql("""
-                INSERT INTO verdict_approvals (case_id, requested_by, min_rank, reasons, ip_ban, justification, at_once)
-                VALUES (?, ?, ?, ?::text[], ?, ?, ?)
+                INSERT INTO verdict_approvals (case_id, requested_by, min_rank, reasons, ip_ban, justification, at_once,
+                                               tell_reporters)
+                VALUES (?, ?, ?, ?::text[], ?, ?, ?, ?)
                 """)
-                .params(caseId, requestedBy, minRank, array(reasons), ipBan, justification, atOnce)
+                .params(caseId, requestedBy, minRank, array(reasons), ipBan, justification, atOnce, tellReporters)
                 .update();
     }
 

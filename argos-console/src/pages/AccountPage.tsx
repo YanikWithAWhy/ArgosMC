@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
+import { Navigate, useLocation } from "react-router";
 import { del, get, post } from "../api/client";
 import type { AccountView } from "../api/types";
 import { isStepUpCancelled, useStepUp } from "../session/stepUp";
@@ -7,13 +8,17 @@ import { ErrorNote, Loading, Section, When } from "../ui/bits";
 import { Button } from "../ui/Button";
 import { Field, Input } from "../ui/Field";
 import { BackupCodeList } from "../ui/BackupCodeList";
-import { AppearanceSettings } from "./AppearanceSettings";
 import { Passkeys } from "./Passkeys";
 
 const ACCOUNT_KEY = ["account"] as const;
 
 export default function AccountPage() {
   const account = useQuery({ queryKey: ACCOUNT_KEY, queryFn: () => get<AccountView>("/account") });
+  const hash = useLocation().hash;
+  // Appearance used to be a section here; old links to it land on its own page.
+  if (hash === "#appearance") {
+    return <Navigate to="/appearance" replace />;
+  }
   if (account.isPending) {
     return <div className="mx-auto w-full max-w-3xl p-6"><Loading /></div>;
   }
@@ -27,7 +32,6 @@ export default function AccountPage() {
         <h1>Your account</h1>
         <p className="text-ink-2">{data.name}, {data.role}</p>
       </div>
-      <AppearanceSettings />
       <PasswordForm />
       <Passkeys />
       <BackupCodes left={data.backupCodesLeft} />

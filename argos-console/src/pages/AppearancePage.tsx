@@ -1,12 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
-import { useEffect, type CSSProperties, type MouseEvent, type ReactNode } from "react";
-import { useLocation } from "react-router";
+import { type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import {
   ACCENTS, saveAppearance, THEMES, type Accent, type Appearance, type ThemeChoice,
 } from "../lib/theme";
 import { APPEARANCE_KEY, useAppearance } from "../lib/useAppearance";
-import { ErrorNote, Loading, Section } from "../ui/bits";
+import { ErrorNote, Loading } from "../ui/bits";
 import { Toggle } from "../ui/Toggle";
 
 type Origin = { x: number; y: number };
@@ -15,7 +14,7 @@ type Origin = { x: number; y: number };
  * Themes, accent colour and a few options, after the settings of Material Theme UI: each theme is a small
  * picture of the Console in its colours, so the choice is made by looking, not by reading names.
  */
-export function AppearanceSettings() {
+export default function AppearancePage() {
   const appearance = useAppearance();
   const client = useQueryClient();
   const save = useMutation({
@@ -28,19 +27,15 @@ export function AppearanceSettings() {
     onError: () => client.invalidateQueries({ queryKey: APPEARANCE_KEY }),
   });
   const current = appearance.data;
-  const hash = useLocation().hash;
-  // The account menu links here directly.
-  useEffect(() => {
-    if (hash === "#appearance" && current) {
-      document.getElementById("appearance")?.scrollIntoView({ block: "start" });
-    }
-  }, [hash, current !== undefined]);
   const change = (value: Partial<Appearance>, event?: MouseEvent) =>
     save.mutate({ change: value, origin: event && event.clientX > 0 ? { x: event.clientX, y: event.clientY } : undefined });
 
   return (
-    <Section title="Appearance" id="appearance">
-      <p className="text-ink-2">Applies right away, in every browser you log in with.</p>
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 pb-16 pt-6">
+      <div className="flex flex-col gap-1">
+        <h1>Appearance</h1>
+        <p className="text-ink-2">Applies right away, in every browser you log in with.</p>
+      </div>
       {!current ? <Loading /> : (
         <div className="flex flex-col gap-7">
           <fieldset className="m-0 flex flex-col border-0 p-0">
@@ -90,7 +85,7 @@ export function AppearanceSettings() {
           {save.isError ? <ErrorNote error={save.error} /> : null}
         </div>
       )}
-    </Section>
+    </div>
   );
 }
 

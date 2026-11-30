@@ -2,6 +2,7 @@ package dev.argos.core.retention;
 
 import dev.argos.core.CoreProperties;
 import dev.argos.core.blackbox.BlackboxStore;
+import dev.argos.core.players.PlayerNotices;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -42,7 +43,10 @@ class RetentionJob {
     private final CoreProperties.Retention retention;
     private final BlackboxStore blackbox;
 
-    RetentionJob(JdbcClient jdbc, CoreProperties properties, BlackboxStore blackbox) {
+    private final PlayerNotices notices;
+
+    RetentionJob(JdbcClient jdbc, CoreProperties properties, BlackboxStore blackbox, PlayerNotices notices) {
+        this.notices = notices;
         this.blackbox = blackbox;
         this.jdbc = jdbc;
         this.retention = properties.retention();
@@ -66,6 +70,7 @@ class RetentionJob {
             tables.forEach(this::purge);
             purgeIpHashes();
             purgeAuditLog();
+            notices.purge();
             blackbox.purgeBefore(Instant.now().minus(retention.flags()));
         } catch (DataAccessException e) {
             log.error("Retention job failed", e);

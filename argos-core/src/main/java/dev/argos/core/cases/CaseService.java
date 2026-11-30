@@ -7,9 +7,11 @@ import dev.argos.core.cases.CaseRepository.StoredCase;
 import dev.argos.core.connections.RequestException;
 import dev.argos.core.players.KnownPlayer;
 import dev.argos.core.players.PlayerDirectory;
+import dev.argos.core.players.PlayerNotices;
 import dev.argos.core.punishments.PunishmentPublisher;
 import dev.argos.core.punishments.PunishmentRepository;
 import dev.argos.core.punishments.PunishmentService;
+import dev.argos.core.reports.ReportRepository;
 import dev.argos.core.risk.RiskQueue;
 import dev.argos.core.staff.Permission;
 import dev.argos.core.staff.RankRule;
@@ -36,7 +38,8 @@ import org.springframework.transaction.annotation.Transactional;
  * mind within five minutes: reopening takes the verdict's punishments back and restores the security ban. When the
  * decider's role asks for it, a verdict that bans for good waits until someone else approves it. While ban waves are
  * on, a verdict for a reason the catalogue marks for them waits for the next wave, unless its decider may and chooses
- * to punish at once.
+ * to punish at once. Once a justified verdict is carried out, the players who reported the case hear in game that
+ * their report led to action, unless the decider chose otherwise.
  */
 @Service
 public class CaseService {
@@ -94,11 +97,13 @@ public class CaseService {
     private final StaffAlerts alerts;
     private final WaveVerdicts waves;
     private final BanWaveSettings waveSettings;
+    private final ReportRepository reports;
+    private final PlayerNotices notices;
 
     CaseService(CaseRepository cases, CaseEvents events, PunishmentService punishmentService,
             PunishmentRepository punishments, PunishmentPublisher publisher, PlayerDirectory players,
             StaffDirectory staff, AuditLog audit, RiskQueue risk, VerdictApprovals approvals, StaffAlerts alerts,
-            WaveVerdicts waves, BanWaveSettings waveSettings) {
+            WaveVerdicts waves, BanWaveSettings waveSettings, ReportRepository reports, PlayerNotices notices) {
         this.cases = cases;
         this.events = events;
         this.punishmentService = punishmentService;
@@ -112,6 +117,8 @@ public class CaseService {
         this.alerts = alerts;
         this.waves = waves;
         this.waveSettings = waveSettings;
+        this.reports = reports;
+        this.notices = notices;
     }
 
     /**
@@ -277,10 +284,21 @@ public class CaseService {
         return decide(caseId, actor, resolution, reasons, ipBan, justification, false);
     }
 
-    /** @param atOnce punish now even if the reasons would wait for the ban wave; needs {@link Permission#WAVES_SKIP} */
+    /** A verdict whose reporters are told, as the verdict window does by default. */
     @Transactional
     public Verdict decide(long caseId, UUID actor, Resolution resolution, List<String> reasons, boolean ipBan,
             String justification, boolean atOnce) {
+        return decide(caseId, actor, resolution, reasons, ipBan, justification, atOnce, true);
+    }
+
+    /**
+     * @param atOnce punish now even if the reasons would wait for the ban wave; needs {@link Permission#WAVES_SKIP}
+     * @param tellReporters once a justified verdict is carried out, tell the players who reported the case in game
+     *     that their report led to action
+     */
+    @Transactional
+    public Verdict decide(long caseId, UUID actor, Resolution resolution, List<String> reasons, boolean ipBan,
+            String justification, boolean atOnce, boolean tellReporters) {
         Role role = staff.require(actor, Permission.CASES_DECIDE);
         if (atOnce && !role.has(Permission.WAVES_SKIP)) {
             throw new RequestException(ErrorCodes.NO_PERMISSION, "Your role " + role.name()
@@ -329,12 +347,12 @@ public class CaseService {
         String text = justification.strip();
         if (resolution == Resolution.JUSTIFIED && role.secondApproval()
                 && punishmentService.bansPermanently(target.id(), codes)) {
-            return requestApproval(caseId, actor, role, target, codes, ipBan, text, atOnce);
+            return requestApproval(caseId, actor, role, target, codes, ipBan, text, atOnce, tellReporters);
         }
         if (resolution == Resolution.JUSTIFIED && joinsWave(codes, securityBans, atOnce)) {
-            return queueForWave(caseId, actor, role, target, codes, ipBan, text);
+            return queueForWave(caseId, actor, role, target, codes, ipBan, text, tellReporters);
         }
-        return carryOut(caseId, actor, role, target, resolution, codes, ipBan, text, securityBans);
+        return carryOut(caseId, actor, role, target, resolution, codes, ipBan, text, securityBans, tellReporters);
     }
 
     /**
@@ -348,9 +366,9 @@ public class CaseService {
 
     /** Keeps a verdict for the next ban wave, after the checks its punishments would face now. */
     private Verdict queueForWave(long caseId, UUID actor, Role role, KnownPlayer target, List<String> codes,
-            boolean ipBan, String text) {
+            boolean ipBan, String text, boolean tellReporters) {
         punishmentService.checkVerdict(actor, role, target, codes, ipBan);
-        waves.insert(caseId, actor, codes, ipBan, text);
+        waves.insert(caseId, actor, codes, ipBan, text, tellReporters);
         JsonObject details = new JsonObject();
         JsonArray reasons = new JsonArray();
         codes.forEach(reasons::add);
@@ -382,7 +400,8 @@ public class CaseService {
         KnownPlayer target = players.find(stored.target()).orElseThrow();
         waves.delete(caseId);
         Verdict verdict = carryOut(caseId, queued.decidedBy(), deciderRole, target, Resolution.JUSTIFIED,
-                queued.reasons(), queued.ipBan(), queued.justification(), punishments.activeSecurityBans(stored.target()));
+                queued.reasons(), queued.ipBan(), queued.justification(), punishments.activeSecurityBans(stored.target()),
+                queued.tellReporters());
         JsonObject details = new JsonObject();
         details.addProperty("decidedBy", queued.decidedByName());
         details.addProperty("early", trigger != null);
@@ -435,14 +454,14 @@ public class CaseService {
 
     /** Keeps a verdict that bans for good until someone else approves it, and tells those who may. */
     private Verdict requestApproval(long caseId, UUID actor, Role role, KnownPlayer target, List<String> codes,
-            boolean ipBan, String text, boolean atOnce) {
+            boolean ipBan, String text, boolean atOnce, boolean tellReporters) {
         if (!role.has(Permission.PUNISH_PERMANENT)) {
             throw new RequestException(ErrorCodes.NO_PERMISSION, "Your role " + role.name()
                     + " does not allow this: " + Permission.PUNISH_PERMANENT.description().toLowerCase(Locale.ROOT));
         }
         int rank = role.effectiveRank();
         int approverRank = role.rules().approvedBy() == RankRule.HIGHER && rank < Integer.MAX_VALUE ? rank + 1 : rank;
-        approvals.insert(caseId, actor, approverRank, codes, ipBan, text, atOnce);
+        approvals.insert(caseId, actor, approverRank, codes, ipBan, text, atOnce, tellReporters);
         JsonObject details = new JsonObject();
         JsonArray reasons = new JsonArray();
         codes.forEach(reasons::add);
@@ -484,10 +503,10 @@ public class CaseService {
         record(approver, "verdict_approved", target.id(), caseId, details);
         if (joinsWave(pending.reasons(), securityBans, pending.atOnce())) {
             return queueForWave(caseId, pending.requestedBy(), deciderRole, target, pending.reasons(), pending.ipBan(),
-                    pending.justification());
+                    pending.justification(), pending.tellReporters());
         }
         return carryOut(caseId, pending.requestedBy(), deciderRole, target, Resolution.JUSTIFIED,
-                pending.reasons(), pending.ipBan(), pending.justification(), securityBans);
+                pending.reasons(), pending.ipBan(), pending.justification(), securityBans, pending.tellReporters());
     }
 
     /** Turns a waiting verdict down; the case stays open with its decider, who can give another one. */
@@ -538,7 +557,7 @@ public class CaseService {
     }
 
     private Verdict carryOut(long caseId, UUID actor, Role role, KnownPlayer target, Resolution resolution,
-            List<String> codes, boolean ipBan, String text, List<Long> securityBans) {
+            List<String> codes, boolean ipBan, String text, List<Long> securityBans, boolean tellReporters) {
         // Punish before deciding: the reason checks may still refuse, and then the case stays open.
         List<PunishmentInfo> issued = resolution == Resolution.JUSTIFIED
                 ? punishmentService.punishForVerdict(actor, role, target, codes, ipBan, text, caseId)
@@ -561,6 +580,10 @@ public class CaseService {
         details.addProperty("justification", text);
         details.add("punishments", ids(issued));
         details.add("lifted", ids(lifted));
+        int told = resolution == Resolution.JUSTIFIED && tellReporters ? tellReporters(caseId, target, actor) : 0;
+        if (told > 0) {
+            details.addProperty("reportersTold", told);
+        }
         events.add(caseId, actor, CaseEvents.VERDICT, details);
         details.addProperty("case", caseId);
         audit.record(actor, "case_verdict", target.id(), details);
@@ -572,6 +595,21 @@ public class CaseService {
         lifted.forEach(punishment -> publisher.revoked(actorName, punishment));
         risk.mark(target.id());
         return new Verdict(caseId, resolution, issued, lifted, false, false);
+    }
+
+    /**
+     * Tells everyone who reported the player in this case that it led to action: at once if they are online, else
+     * when they next join. Not the decider, who knows already.
+     *
+     * @return how many were told
+     */
+    private int tellReporters(long caseId, KnownPlayer target, UUID actor) {
+        List<UUID> reporters = reports.reportersOf(caseId).stream()
+                .filter(reporter -> !reporter.equals(target.id()) && !reporter.equals(actor))
+                .toList();
+        reporters.forEach(reporter -> notices.queue(reporter, caseId, "notice.report-justified",
+                List.of(target.name())));
+        return reporters.size();
     }
 
     /**
@@ -607,6 +645,8 @@ public class CaseService {
         }
         List<PunishmentInfo> restored = punishments.restoreLiftedBy(caseId).stream().map(punishments::info).toList();
         cases.reopen(caseId);
+        // Reporters who have not heard yet do not hear about a verdict that is being changed.
+        notices.withdraw(caseId);
 
         JsonObject details = new JsonObject();
         details.addProperty("previous", stored.resolution().name());

@@ -86,9 +86,12 @@ class CaseController {
     record WaitRequest(String waitingFor, Instant until) {
     }
 
-    /** @param atOnce punish now even if the reasons would wait for the ban wave */
+    /**
+     * @param atOnce punish now even if the reasons would wait for the ban wave
+     * @param tellReporters tell the players who reported the case that it led to action; yes unless {@code false}
+     */
     record VerdictRequest(Resolution resolution, List<String> reasons, Boolean ipBan, String justification,
-            Boolean atOnce) {
+            Boolean atOnce, Boolean tellReporters) {
     }
 
     /** @param moment the moment the note marks, if it is a mark */
@@ -240,7 +243,8 @@ class CaseController {
     Views.CaseDetail verdict(ConsoleUser user, @PathVariable long id, @RequestBody VerdictRequest request) {
         access.require(user, Permission.CASES_DECIDE);
         service.decide(id, user.id(), request.resolution(), request.reasons(), Boolean.TRUE.equals(request.ipBan()),
-                request.justification(), Boolean.TRUE.equals(request.atOnce()));
+                request.justification(), Boolean.TRUE.equals(request.atOnce()),
+                !Boolean.FALSE.equals(request.tellReporters()));
         return detail(user, id);
     }
 

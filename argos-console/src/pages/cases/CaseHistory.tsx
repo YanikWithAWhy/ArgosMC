@@ -29,8 +29,11 @@ export function describe(event: CaseEvent): string {
         return event.actor ? `${actor} took the case off hold` : "The waiting time ran out; the case is back in progress";
       }
       return `${actor} set the case to ${STATUS_NAMES[details.status as keyof typeof STATUS_NAMES]?.toLowerCase() ?? details.status}`;
-    case "verdict":
-      return `${actor} closed the case as ${RESOLUTION_NAMES[details.resolution as keyof typeof RESOLUTION_NAMES]?.toLowerCase() ?? details.resolution}`;
+    case "verdict": {
+      const closed = `${actor} closed the case as ${RESOLUTION_NAMES[details.resolution as keyof typeof RESOLUTION_NAMES]?.toLowerCase() ?? details.resolution}`;
+      const told = Number(details.reportersTold ?? 0);
+      return told > 0 ? `${closed} and told ${told === 1 ? "the reporter" : `${told} reporters`}` : closed;
+    }
     case "reopened":
       return `${actor} reopened the case to change the verdict`;
     case "approval_requested":

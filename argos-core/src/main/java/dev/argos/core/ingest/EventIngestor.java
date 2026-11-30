@@ -14,6 +14,7 @@ import dev.argos.core.ip.IpInfo;
 import dev.argos.core.panoptes.Panoptes;
 import dev.argos.core.ip.IpIntelligence;
 import dev.argos.core.players.OnlinePlayers;
+import dev.argos.core.players.PlayerNotices;
 import dev.argos.core.players.PlayerDirectory;
 import dev.argos.core.players.SessionRepository;
 import dev.argos.core.risk.RiskQueue;
@@ -56,11 +57,13 @@ public class EventIngestor {
     private final ReplayStatus replayStatus;
     private final RoleSync roleSync;
     private final Panoptes panoptes;
+    private final PlayerNotices notices;
 
     EventIngestor(EventStore store, PlayerDirectory players, SessionRepository sessions, OnlinePlayers online,
             IpHashKey ipHashKey, IpHashRepository ipHashes, IpIntelligence ipIntelligence, FlagIngest flags,
             RiskQueue risk, ConsoleAuth console, AnticheatActions anticheatActions, RoleSync roleSync,
-            Panoptes panoptes, BlackboxStore blackbox, ReplayStatus replayStatus) {
+            Panoptes panoptes, BlackboxStore blackbox, ReplayStatus replayStatus, PlayerNotices notices) {
+        this.notices = notices;
         this.blackbox = blackbox;
         this.replayStatus = replayStatus;
         this.roleSync = roleSync;
@@ -156,6 +159,7 @@ public class EventIngestor {
                     online.at(event.playerId(), connection.server().name());
                 }
                 panoptes.joined(event.playerId(), connection);
+                notices.joined(event.playerId(), connection);
             }
             case EventTypes.CLIENT_INFO -> {
                 if (data != null) {

@@ -61,6 +61,12 @@ public final class Topics {
     /** {@link BlackboxReplayStart}: the prepared replay may start; the Agent takes the staff member into it. */
     public static final String BLACKBOX_REPLAY_START = "blackbox_replay_start";
 
+    /**
+     * {@link PlayerNotice}: a message for one player, e.g. that their report led to action. Only the Agent of the
+     * server the player is on gets it.
+     */
+    public static final String PLAYER_NOTICE = "player_notice";
+
     private Topics() {
     }
 }
