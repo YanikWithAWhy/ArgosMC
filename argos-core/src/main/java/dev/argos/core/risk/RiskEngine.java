@@ -2,6 +2,7 @@ package dev.argos.core.risk;
 
 import dev.argos.core.flags.FlagRepository;
 import dev.argos.core.flags.FlagRepository.FlagCluster;
+import dev.argos.core.players.AltLinks;
 import dev.argos.core.players.KnownPlayer;
 import dev.argos.core.players.OnlinePlayers;
 import dev.argos.core.players.PlayerDirectory;
@@ -49,7 +50,11 @@ public class RiskEngine {
     private final OnlinePlayers online;
     private final RiskInputs inputs;
 
-    RiskEngine(FlagRepository flags, PlayerDirectory players, OnlinePlayers online, RiskInputs inputs) {
+    private final AltLinks altLinks;
+
+    RiskEngine(FlagRepository flags, PlayerDirectory players, OnlinePlayers online, RiskInputs inputs,
+            AltLinks altLinks) {
+        this.altLinks = altLinks;
         this.flags = flags;
         this.players = players;
         this.online = online;
@@ -86,8 +91,12 @@ public class RiskEngine {
             factors.add(Factor.risk("prior_punishments", priorPoints, prior.bans() + " bans, " + prior.mutes()
                     + " mutes, " + prior.warnings() + " warnings before"));
         }
-        if (inputs.linkedToBannedAccount(player)) {
-            factors.add(Factor.risk("banned_alt", 30, "Linked to an account that is banned"));
+        List<String> bannedPartners = altLinks.bannedPartners(player);
+        if (!bannedPartners.isEmpty()) {
+            factors.add(Factor.risk("banned_alt", 30, (bannedPartners.size() == 1
+                    ? "Played from the same connection as " + bannedPartners.getFirst() + ", who is banned"
+                    : "Played from the same connection as " + bannedPartners.size() + " banned accounts: "
+                            + String.join(", ", bannedPartners.stream().limit(5).toList()))));
         }
         if (inputs.latestSessionUsesVpn(player)) {
             factors.add(Factor.risk("vpn", 10, "Connected through a VPN or hosting provider"));

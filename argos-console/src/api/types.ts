@@ -5,7 +5,7 @@ export type Permission =
   | "cases.view" | "cases.take" | "cases.hold" | "cases.decide" | "cases.assign" | "cases.take_over"
   | "cases.correct_others" | "cases.decide_security_ban" | "score.breakdown"
   | "notes.write" | "evidence.add" | "evidence.remove_any"
-  | "players.connections" | "players.goto" | "players.moment" | "blackbox.watch"
+  | "players.connections" | "players.links" | "players.goto" | "players.moment" | "blackbox.watch"
   | "punish.kick" | "punish.mute" | "punish.security_ban" | "punish.in_game" | "punish.permanent" | "punish.ip"
   | "punish.revoke" | "punish.revoke_any" | "waves.skip" | "appeals.decide"
   | "alerts.reports" | "alerts.punishments" | "alerts.flags" | "alerts.panoptes"
@@ -178,7 +178,7 @@ export type PanoptesTrigger = "chat" | "private" | "sign" | "book" | "command" |
 
 export type PanoptesConditionType =
   | "all" | "any" | "words" | "contains" | "pattern" | "links" | "caps" | "repeat" | "flood" | "length" | "count"
-  | "time" | "playtime" | "first_seen" | "punishments" | "reports" | "permission" | "server" | "world" | "gamemode"
+  | "time" | "playtime" | "first_seen" | "punishments" | "reports" | "banned_alt" | "permission" | "server" | "world" | "gamemode"
   | "detail";
 
 /** One condition; which fields count depends on the type. */
@@ -520,6 +520,20 @@ export interface Timeline {
   next: string | null;
 }
 
+
+/** An account that played from the same internet connection as the player. */
+export interface LinkedAccount {
+  account: PlayerRef;
+  /** From HIGH on, the two count as linked */
+  strength: "HIGH" | "MEDIUM" | "LOW";
+  /** Since when both had played from a shared connection */
+  firstSeen: string;
+  /** The last time one of them did */
+  lastSeen: string;
+  banned: boolean;
+  staffRole: string | null;
+  openCase: number | null;
+}
 
 export interface Address {
   hash: string;

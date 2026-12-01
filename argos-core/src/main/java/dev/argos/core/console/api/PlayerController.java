@@ -3,6 +3,7 @@ package dev.argos.core.console.api;
 import dev.argos.core.audit.AuditLog;
 import dev.argos.core.connections.RequestException;
 import dev.argos.core.console.auth.ConsoleAuth.ConsoleUser;
+import dev.argos.core.players.AltLinks;
 import dev.argos.core.punishments.PunishmentPublisher;
 import dev.argos.core.punishments.PunishmentService;
 import dev.argos.core.punishments.PunishmentSource;
@@ -48,10 +49,12 @@ class PlayerController {
     private final AuditLog audit;
     private final Access access;
     private final ActivityQueries activity;
+    private final AltLinks altLinks;
 
     PlayerController(PlayerQueries queries, PlayerProfiles profiles, CaseQueries cases, PunishmentQueries punishments,
             PunishmentService punishmentService, PunishmentPublisher publisher, Notes notes, AuditLog audit,
-            Access access, ActivityQueries activity) {
+            Access access, ActivityQueries activity, AltLinks altLinks) {
+        this.altLinks = altLinks;
         this.activity = activity;
         this.queries = queries;
         this.profiles = profiles;
@@ -147,6 +150,19 @@ class PlayerController {
                 "This player has never been on the network"));
         audit.record(user.id(), "view_addresses", id, null);
         return queries.addresses(id);
+    }
+
+    /**
+     * Accounts that played from the same internet connection, banned ones first. No code needed, but every look is
+     * in the audit log, as with connections.
+     */
+    @GetMapping("/{id}/links")
+    List<Views.LinkedAccount> links(ConsoleUser user, @PathVariable UUID id) {
+        access.require(user, Permission.PLAYERS_LINKS);
+        queries.basics(id).orElseThrow(() -> new RequestException(ErrorCodes.UNKNOWN_PLAYER,
+                "This player has never been on the network"));
+        audit.record(user.id(), "view_links", id, null);
+        return altLinks.linked(id).stream().map(Views.LinkedAccount::of).toList();
     }
 
     @PostMapping("/{id}/notes")

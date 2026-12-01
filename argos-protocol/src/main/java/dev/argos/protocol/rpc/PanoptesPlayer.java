@@ -31,8 +31,10 @@ public record PanoptesPlayer(UUID player, Facts facts, List<Hit> hits) {
      * @param punishments when the player's punishments of the last year began, epoch milliseconds; revoked ones
      *     not included
      * @param openCases cases about the player that are not closed
+     * @param bannedLinks accounts that are banned now and played from the same internet connection, strongly
+     *     linked; 0 from a Core that does not know links
      */
-    public record Facts(long playtimeMinutes, long firstSeen, List<Long> punishments, int openCases) {
+    public record Facts(long playtimeMinutes, long firstSeen, List<Long> punishments, int openCases, int bannedLinks) {
 
         public Facts {
             punishments = punishments == null ? List.of() : List.copyOf(punishments);

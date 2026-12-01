@@ -62,21 +62,6 @@ class RiskInputs {
                 .single();
     }
 
-    /** Linked with fair confidence to an account that is banned right now. Links come with alt detection. */
-    boolean linkedToBannedAccount(UUID player) {
-        return jdbc.sql("""
-                SELECT EXISTS (
-                    SELECT 1 FROM alt_links a
-                    JOIN punishments p ON p.target_uuid = CASE WHEN a.account_a = ? THEN a.account_b ELSE a.account_a END
-                    WHERE (a.account_a = ? OR a.account_b = ?) AND a.confidence >= 0.7
-                      AND p.revoked_at IS NULL AND p.type IN ('BAN', 'IP_BAN')
-                      AND (p.ends_at IS NULL OR p.ends_at > now()))
-                """)
-                .params(player, player, player)
-                .query(Boolean.class)
-                .single();
-    }
-
     /** Whether the address of the latest session belongs to a VPN or hosting provider, if known. */
     boolean latestSessionUsesVpn(UUID player) {
         return jdbc.sql("""

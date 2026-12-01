@@ -18,6 +18,7 @@ export const PERMISSION_TITLES: Record<Permission, string> = {
   "evidence.add": "Add evidence",
   "evidence.remove_any": "Remove evidence",
   "players.connections": "View connections",
+  "players.links": "View linked accounts",
   "players.goto": "Go to players",
   "players.moment": "View moments",
   "blackbox.watch": "Watch recordings",

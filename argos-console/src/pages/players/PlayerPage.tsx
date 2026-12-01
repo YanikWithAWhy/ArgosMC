@@ -1,15 +1,16 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { get, post } from "../../api/client";
 import { keys, usePlayer, usePlayerPunishments } from "../../api/queries";
-import type { Address, PlayerProfile } from "../../api/types";
+import type { Address, LinkedAccount, PlayerProfile } from "../../api/types";
 import { formatDate, formatDuration } from "../../lib/format";
 import { useSession } from "../../session/session";
 import { isStepUpCancelled, useStepUp } from "../../session/stepUp";
 import { ErrorNote, Facts, Loading, OnlineDot, Section, When } from "../../ui/bits";
 import { Button } from "../../ui/Button";
+import { Chip } from "../../ui/Chip";
 import { Dialog, DialogActions } from "../../ui/Dialog";
 import { Field, TextArea } from "../../ui/Field";
 import { PriorityBadge, PriorityEye, PriorityTag } from "../../ui/PriorityEye";
@@ -123,6 +124,7 @@ function PlayerTabs({ profile }: { profile: PlayerProfile }) {
     { id: "punishments", label: "Punishments", count: profile.activePunishments.length },
     { id: "anticheat", label: "Anticheat", count: profile.flags.length },
     { id: "team", label: "Team activity" },
+    ...(can("players.links") ? [{ id: "links", label: "Linked accounts" }] : []),
     ...(can("players.connections") ? [{ id: "connections", label: "Connections" }] : []),
   ];
   const [tab, setTab] = useTab(tabs);
@@ -141,6 +143,8 @@ function PlayerTabs({ profile }: { profile: PlayerProfile }) {
         </div>
       ) : tab === "team" ? (
         <StaffActivity playerId={profile.id} />
+      ) : tab === "links" ? (
+        <LinkedAccounts playerId={profile.id} />
       ) : (
         <Addresses playerId={profile.id} />
       )}
@@ -226,6 +230,68 @@ function SecurityBanDialog({ profile, open, onClose }: { profile: PlayerProfile;
 }
 
 /** Admins only, after a fresh code, and recorded in the audit log. Argos never has the addresses themselves. */
+const STRENGTHS: Record<LinkedAccount["strength"], { label: string; hint: string }> = {
+  HIGH: { label: "Strong", hint: "A connection only a few accounts used. Counts as linked." },
+  MEDIUM: { label: "Medium", hint: "A connection up to ten accounts used, as in a shared flat or a school." },
+  LOW: { label: "Weak", hint: "A VPN, or a connection many accounts used." },
+};
+
+/** Accounts that played from the same internet connection. Opening the tab is recorded in the audit log. */
+function LinkedAccounts({ playerId }: { playerId: string }) {
+  const links = useQuery({
+    queryKey: ["player-links", playerId],
+    queryFn: () => get<LinkedAccount[]>(`/players/${playerId}/links`),
+    staleTime: 60_000,
+  });
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-ink-2">
+        Accounts that played from the same internet connection. Family and friends share connections too, so a link
+        alone proves nothing. Looking is recorded in the audit log.
+      </p>
+      {links.isPending ? <Loading /> : links.isError ? <ErrorNote error={links.error} />
+        : links.data.length === 0 ? <p className="text-ink-2">No other account played from this player’s connections.</p> : (
+          <div className="overflow-x-auto">
+            <table className="dense w-full border-collapse text-left">
+              <caption className="sr-only">Linked accounts</caption>
+              <thead>
+                <tr className="border-b border-line text-[0.8125rem] text-ink-3">
+                  <th scope="col" className="py-1.5 pr-4 font-medium">Account</th>
+                  <th scope="col" className="py-1.5 pr-4 font-medium">Link</th>
+                  <th scope="col" className="py-1.5 font-medium">Shared connection</th>
+                </tr>
+              </thead>
+              <tbody>
+                {links.data.map((link) => (
+                  <tr key={link.account.id} className="border-b border-line last:border-0">
+                    <td className="py-2 pr-4">
+                      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <Link to={`/players/${link.account.id}`} className="font-medium">{link.account.name}</Link>
+                        {link.banned ? <Chip tone="p1">Banned</Chip> : null}
+                        {link.staffRole ? <Chip tone="teal">{link.staffRole}</Chip> : null}
+                        {link.openCase !== null ? (
+                          <Link to={`/cases/${link.openCase}`} className="text-[0.8125rem]">Open case #{link.openCase}</Link>
+                        ) : null}
+                      </span>
+                    </td>
+                    <td className="py-2 pr-4" title={STRENGTHS[link.strength].hint}>
+                      <span className={link.strength === "HIGH" ? "font-semibold" : "text-ink-2"}>
+                        {STRENGTHS[link.strength].label}
+                      </span>
+                    </td>
+                    <td className="py-2 text-ink-2">
+                      since {formatDate(link.firstSeen)}, last <When at={link.lastSeen} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+    </div>
+  );
+}
+
 function Addresses({ playerId }: { playerId: string }) {
   const guarded = useStepUp();
   const [addresses, setAddresses] = useState<Address[] | null>(null);

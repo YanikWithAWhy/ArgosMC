@@ -25,9 +25,14 @@ import dev.argos.protocol.rpc.PanoptesRules;
 import dev.argos.protocol.rpc.Payloads;
 import dev.argos.protocol.rpc.PunishmentInfo;
 import dev.argos.protocol.rpc.Topics;
+import jakarta.annotation.PreDestroy;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -42,6 +47,12 @@ import org.springframework.stereotype.Service;
 public class Panoptes {
 
     private static final Logger log = LoggerFactory.getLogger(Panoptes.class);
+    /** How long the facts for a join wait for the session of the login. */
+    static final Duration SESSION_WAIT = Duration.ofSeconds(5);
+    private static final Duration SESSION_POLL = Duration.ofMillis(250);
+
+    private final ScheduledExecutorService later = Executors.newSingleThreadScheduledExecutor(
+            Thread.ofPlatform().name("panoptes-join").daemon().factory());
     public static final String NAME = "Panoptes";
     /** What staff are shown of the text, at most. */
     private static final int ALERT_TEXT = 80;
@@ -131,16 +142,39 @@ public class Panoptes {
         }
     }
 
-    /** A player joined a game server: it gets what the rules need to know about them. */
+    /**
+     * A player joined a game server: it gets what the rules need to know about them. At a login the proxy's batch
+     * with the session may come after the game server's, so the facts wait for the session, and with it the links
+     * found at login, at most {@link #SESSION_WAIT}.
+     */
     public void joined(UUID player, Connection connection) {
         if (connection.hello().role() != ServerRole.AGENT) {
             return;
         }
-        PanoptesPlayer.Facts facts = store.facts(player);
-        if (facts != null) {
-            connection.send(new Push(Topics.PANOPTES_PLAYER, Payloads.toJson(new PanoptesPlayer(player, facts,
-                    store.countingHits(player)))));
+        sendFacts(player, connection, System.nanoTime() + SESSION_WAIT.toNanos());
+    }
+
+    private void sendFacts(UUID player, Connection connection, long deadline) {
+        try {
+            if (!store.hasOpenSession(player) && System.nanoTime() < deadline) {
+                later.schedule(() -> sendFacts(player, connection, deadline), SESSION_POLL.toMillis(),
+                        TimeUnit.MILLISECONDS);
+                return;
+            }
+            PanoptesPlayer.Facts facts = store.facts(player);
+            if (facts != null) {
+                connection.send(new Push(Topics.PANOPTES_PLAYER, Payloads.toJson(new PanoptesPlayer(player, facts,
+                        store.countingHits(player)))));
+            }
+        } catch (RuntimeException e) {
+            log.warn("Could not send what Panoptes knows about {} to '{}': {}", player, connection.server().name(),
+                    e.getMessage());
         }
+    }
+
+    @PreDestroy
+    void stop() {
+        later.shutdownNow();
     }
 
     /** The player's open case, or a new one for the staff to look at; the hit points to it. */

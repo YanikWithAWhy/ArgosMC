@@ -544,6 +544,10 @@ function ConditionParams({ condition, onChange }: { condition: PanoptesCondition
     case "reports":
       return <><NumberInput label="Open cases" min={1} max={100} value={condition.count} onChange={(count) => set({ count })} />
         <span className={muted}>or more</span></>;
+    case "banned_alt":
+      return <><span className={muted}>at least</span>
+        <NumberInput label="Banned accounts" min={1} max={10} value={condition.count ?? 1} onChange={(count) => set({ count })} />
+        <span className={muted}>banned accounts on the same connection</span></>;
     case "permission":
       return <input className="field min-w-[12rem] flex-1 py-1 font-mono text-[0.8125rem]" aria-label="Permission"
         value={condition.text ?? ""} spellCheck={false} placeholder="argos.panoptes.links"

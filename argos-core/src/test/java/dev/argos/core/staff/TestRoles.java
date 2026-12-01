@@ -19,6 +19,7 @@ import static dev.argos.core.staff.Permission.EVIDENCE_REMOVE_ANY;
 import static dev.argos.core.staff.Permission.NOTES_WRITE;
 import static dev.argos.core.staff.Permission.PANOPTES_MANAGE;
 import static dev.argos.core.staff.Permission.PLAYERS_CONNECTIONS;
+import static dev.argos.core.staff.Permission.PLAYERS_LINKS;
 import static dev.argos.core.staff.Permission.PLAYERS_GOTO;
 import static dev.argos.core.staff.Permission.PLAYERS_MOMENT;
 import static dev.argos.core.staff.Permission.PUNISH_IN_GAME;
@@ -46,7 +47,7 @@ public final class TestRoles {
     private static final Set<Permission> SENIOR_MODERATOR_PERMISSIONS = with(MODERATOR_PERMISSIONS, CASES_ASSIGN,
             CASES_TAKE_OVER, EVIDENCE_REMOVE_ANY, CASES_SECURITY_BAN, PUNISH_SECURITY_BAN, PUNISH_PERMANENT, PUNISH_IP, PUNISH_REVOKE, APPEALS_DECIDE);
     private static final Set<Permission> ADMIN_PERMISSIONS = with(SENIOR_MODERATOR_PERMISSIONS, SCORE_BREAKDOWN,
-            PLAYERS_CONNECTIONS, PUNISH_REVOKE_ANY, AUDIT_VIEW, PANOPTES_MANAGE, STATUS_VIEW);
+            PLAYERS_CONNECTIONS, PLAYERS_LINKS, PUNISH_REVOKE_ANY, AUDIT_VIEW, PANOPTES_MANAGE, STATUS_VIEW);
 
     public static final Role SUPPORTER = new Role(1, "Supporter", 10, SUPPORTER_PERMISSIONS, false);
     public static final Role MODERATOR = new Role(2, "Moderator", 20, MODERATOR_PERMISSIONS, false);

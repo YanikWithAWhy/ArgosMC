@@ -431,6 +431,10 @@ public final class RuleEngine {
                     Facts known = facts.get(context.player());
                     yield known != null && known.facts().openCases() >= condition.count(1);
                 }
+                case "banned_alt" -> {
+                    Facts known = facts.get(context.player());
+                    yield known != null && known.facts().bannedLinks() >= condition.count(1);
+                }
                 case "permission" -> condition.text() != null && !condition.text().isBlank()
                         && context.permission().test(condition.text().strip());
                 case "server" -> oneOf(condition, serverName.get());

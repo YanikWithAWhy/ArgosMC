@@ -3,6 +3,8 @@ package dev.argos.core.punishments;
 import dev.argos.core.connections.Connection;
 import dev.argos.core.connections.ConnectionListener;
 import dev.argos.core.connections.ConnectionRegistry;
+import dev.argos.core.players.AltLinks;
+import dev.argos.core.risk.RiskQueue;
 import dev.argos.core.staff.Permission;
 import dev.argos.core.staff.StaffAlerts;
 import dev.argos.core.support.AfterCommit;
@@ -32,7 +34,13 @@ public class PunishmentPublisher implements ConnectionListener {
     private final ConnectionRegistry connections;
     private final StaffAlerts alerts;
 
-    PunishmentPublisher(PunishmentRepository punishments, ConnectionRegistry connections, StaffAlerts alerts) {
+    private final AltLinks altLinks;
+    private final RiskQueue risk;
+
+    PunishmentPublisher(PunishmentRepository punishments, ConnectionRegistry connections, StaffAlerts alerts,
+            AltLinks altLinks, RiskQueue risk) {
+        this.altLinks = altLinks;
+        this.risk = risk;
         this.punishments = punishments;
         this.connections = connections;
         this.alerts = alerts;
@@ -52,16 +60,26 @@ public class PunishmentPublisher implements ConnectionListener {
     }
 
     public void issued(String actorName, List<PunishmentInfo> issued) {
+        issued.forEach(this::rescoreLinked);
         AfterCommit.run(() -> sendIssued(actorName, issued));
     }
 
     public void revoked(String actorName, PunishmentInfo punishment) {
+        rescoreLinked(punishment);
         AfterCommit.run(() -> sendRevoked(actorName, punishment));
     }
 
     /** A punishment that was revoked is in force again, e.g. after a verdict was corrected. */
     public void restored(PunishmentInfo punishment) {
+        rescoreLinked(punishment);
         AfterCommit.run(() -> connections.push(Topics.PUNISHMENT_ADDED, punishment));
+    }
+
+    /** A ban that starts or ends changes the score of the accounts linked with the player. */
+    private void rescoreLinked(PunishmentInfo punishment) {
+        if (punishment.type() == PunishmentType.BAN || punishment.type() == PunishmentType.IP_BAN) {
+            altLinks.strongPartners(punishment.playerId()).forEach(risk::mark);
+        }
     }
 
     private void sendIssued(String actorName, List<PunishmentInfo> issued) {

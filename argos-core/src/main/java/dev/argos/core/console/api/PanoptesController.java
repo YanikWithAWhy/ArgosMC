@@ -427,6 +427,7 @@ class PanoptesController {
                     bounded(condition.days(), 365, 1, 365, "days");
                 }
                 case "reports" -> bounded(condition.count(), 1, 1, 100, "number of open cases");
+                case "banned_alt" -> bounded(condition.count(), 1, 1, 10, "number of banned accounts");
                 case "permission" -> {
                     if (condition.text() == null || !PERMISSION.matcher(condition.text().strip()).matches()) {
                         throw invalid("Give a permission, such as argos.panoptes.links");

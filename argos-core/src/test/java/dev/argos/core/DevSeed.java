@@ -8,6 +8,7 @@ import dev.argos.core.cases.CaseService;
 import dev.argos.core.cases.Resolution;
 import dev.argos.core.console.auth.TestAccounts;
 import dev.argos.core.flags.FlagIngest;
+import dev.argos.core.players.AltLinks;
 import dev.argos.core.players.OnlinePlayers;
 import dev.argos.core.players.PlayerDirectory;
 import dev.argos.core.players.SessionRepository;
@@ -59,14 +60,16 @@ class DevSeed {
     private final CaseScoring scoring;
     private final OnlinePlayers online;
     private final TestAccounts accounts;
+    private final AltLinks altLinks;
     private final String password;
     private final String totpSecret;
 
     DevSeed(JdbcClient jdbc, PlayerDirectory players, StaffDirectory staff, RoleRepository roles,
             SessionRepository sessions, FlagIngest flags,
             ReportService reports, PunishmentService punishments, CaseRepository cases, CaseService caseService,
-            CaseScoring scoring, OnlinePlayers online, TestAccounts accounts,
+            CaseScoring scoring, OnlinePlayers online, TestAccounts accounts, AltLinks altLinks,
             @Value("${argos.dev.password}") String password, @Value("${argos.dev.totp-secret}") String totpSecret) {
+        this.altLinks = altLinks;
         this.jdbc = jdbc;
         this.players = players;
         this.staff = staff;
@@ -170,12 +173,55 @@ class DevSeed {
 
         activity(gateway, lobby, now, blaze, creeper, notch, pixel, moss);
         panoptes(lobby, now, notch, pixel);
+        UUID evader = linkedAccounts(gateway, admin, now, pixel);
 
-        for (UUID id : List.of(blaze, creeper, notch, pixel, ender, lava, moss, quartz)) {
+        for (UUID id : List.of(blaze, creeper, notch, pixel, ender, lava, moss, quartz, evader)) {
             scoring.evaluate(id);
         }
         log.warn("Seeded example data for the Console. Log in as DevAdmin, Mod_Mara or Support_Sam with the password "
                 + "and TOTP secret from application-dev.yml. Development only.");
+    }
+
+    /**
+     * Ban evasion: a banned griefer and a new account from the same home connection, which also shares a VPN with
+     * PixelPirate; and two siblings on their family's connection, strongly linked without anyone being banned.
+     *
+     * @return the new account
+     */
+    private UUID linkedAccounts(long gateway, UUID admin, Instant now, UUID pixel) {
+        UUID griefer = player("GrieferGus", Duration.ofDays(30), 40);
+        UUID evader = player("GusReturns", Duration.ofHours(2), 1);
+        UUID sister = player("SunnySue", Duration.ofDays(70), 90);
+        UUID brother = player("SunnySam", Duration.ofDays(50), 60);
+        long home = address("dev-home-gus", false);
+        long vpn = address("dev-vpn-exit", true);
+        long family = address("dev-family-sunny", false);
+        sessions.start(UUID.randomUUID(), griefer, now.minus(Duration.ofDays(3)), gateway, home, "775", null);
+        sessions.end(griefer, now.minus(Duration.ofDays(3)).plus(Duration.ofHours(2)));
+        sessions.start(UUID.randomUUID(), pixel, now.minus(Duration.ofDays(5)), gateway, vpn, "775", null);
+        sessions.start(UUID.randomUUID(), evader, now.minus(Duration.ofDays(1)), gateway, vpn, "775", null);
+        sessions.start(UUID.randomUUID(), evader, now.minus(Duration.ofMinutes(20)), gateway, home, "775", null);
+        sessions.start(UUID.randomUUID(), sister, now.minus(Duration.ofDays(2)), gateway, family, "775", null);
+        sessions.start(UUID.randomUUID(), brother, now.minus(Duration.ofHours(5)), gateway, family, "775", null);
+        online.at(evader, "lobby");
+        jdbc.sql("""
+                INSERT INTO punishments (target_uuid, type, justification, source, issued_by, starts_at)
+                VALUES (?, 'BAN', 'Griefed the spawn with lava', 'CONSOLE', ?, now() - interval '2 days')
+                """)
+                .params(griefer, admin)
+                .update();
+        altLinks.linkAll();
+        return evader;
+    }
+
+    private long address(String key, boolean vpn) {
+        return jdbc.sql("""
+                INSERT INTO ip_hashes (ip_hmac, subnet_hmac, vpn, country, provider, first_seen, last_seen)
+                VALUES (?, ?, ?, 'DE', ?, now() - interval '30 days', now()) RETURNING id
+                """)
+                .params(key, key + "-subnet", vpn, vpn ? "Example VPN" : "Example Telecom")
+                .query(Long.class)
+                .single();
     }
 
     /** What the players did on the lobby in the last 40 minutes, for the timeline and "around this moment". */

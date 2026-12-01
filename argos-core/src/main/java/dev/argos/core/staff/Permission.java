@@ -32,6 +32,8 @@ public enum Permission {
 
     PLAYERS_CONNECTIONS("players.connections", "Players",
             "See country, provider and VPN use of a player's connections; every look needs a code", true),
+    PLAYERS_LINKS("players.links", "Players",
+            "See which accounts played from the same internet connection as a player", true),
     PLAYERS_GOTO("players.goto", "Players", "Move oneself in game to the server a player is on", true),
     PLAYERS_MOMENT("players.moment", "Players",
             "See the chat and actions of everyone on a server in the minutes around a moment", true),

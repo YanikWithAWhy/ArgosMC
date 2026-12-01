@@ -83,7 +83,8 @@ public record PanoptesRules(List<Rule> rules, List<String> words) {
      *   <li>{@code playtime}: the player played {@code hours} or more in the network; with {@code below}, less.
      *   {@code first_seen}: they first joined {@code hours} or more ago; with {@code below}, less.
      *   {@code punishments}: {@code count} punishments or more within {@code days}. {@code reports}: {@code count}
-     *   open cases or more about them. {@code permission}: they have the permission {@code text}.</li>
+     *   open cases or more about them. {@code banned_alt}: {@code count} or more accounts that are banned now
+     *   played from the same internet connection. {@code permission}: they have the permission {@code text}.</li>
      *   <li>{@code server}, {@code world}, {@code gamemode}: one of the {@code values}.</li>
      *   <li>{@code detail}: the check of a flag, the category of a report or the command's name is one of the
      *   {@code values}.</li>
@@ -154,7 +155,7 @@ public record PanoptesRules(List<Rule> rules, List<String> words) {
 
     public static final Set<String> CONDITIONS = Set.of("all", "any", "words", "contains", "pattern", "links", "caps",
             "repeat", "flood", "length", "count", "time", "playtime", "first_seen", "punishments", "reports",
-            "permission", "server", "world", "gamemode", "detail");
+            "banned_alt", "permission", "server", "world", "gamemode", "detail");
 
     /** The conditions that look at a text; for a trigger without one they do not hold. */
     public static final Set<String> TEXT_CONDITIONS = Set.of("words", "contains", "pattern", "links", "caps",

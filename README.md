@@ -61,6 +61,16 @@ and did a few minutes before and after, and who was there; opening it is recorde
 activity* lists what the staff did about the player: notes, cases, verdicts, punishments and roles. Who only looked
 at the score or the connections is shown to those who may read the audit log.
 
+Accounts that played from the same internet connection are **linked**, by the hashed address. A connection that only
+a few accounts used links them strongly; one that up to ten used (a shared flat, a school) links them less, and a VPN
+or a connection of more accounts only weakly. More than twenty accounts on one connection, such as a Geyser server
+without real addresses, link nobody. A strong link to an account that is banned now adds *Linked to a banned account*
+to the risk score, and the Panoptes condition of the same name lets a join rule open a case. Argos brings such a rule
+along in test mode. The tab *Linked accounts* in the player file shows them, with the permission `players.links`;
+every look is recorded in the audit log. Family and friends share connections too, so a link alone proves nothing.
+Links come from sessions, so a banned account whose last session is older than the session retention (90 days) is
+not linked any more.
+
 Which game events the Agent records is set under `record` in its `config.yml`; chat and commands are always
 recorded.
 
@@ -321,7 +331,7 @@ When: chat message, private message
 |---|---|
 | Text | a word of the enabled lists (also written with digits, look-alike letters, stretched or spelt out, but not inside other words), words of the rule's own, a link, a regular expression, mostly capitals, the same text again, writing too fast, a long text |
 | Count and time | the n-th time the rule got here for the player within some minutes; time of day and days of the week |
-| Player | time played in the network, first joined, earlier punishments, open cases, a permission |
+| Player | time played in the network, first joined, earlier punishments, open cases, linked to a banned account, a permission |
 | Place and event | server, world, game mode; the check of a flag, the category of a report or the name of a command |
 
 Conditions combine with *all of* and *any of*, in groups, and each can be turned around with *not*.

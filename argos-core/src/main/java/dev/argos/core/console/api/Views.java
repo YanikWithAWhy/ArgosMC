@@ -263,6 +263,26 @@ public final class Views {
             Instant lastSeen, int sessions, int sharedWith) {
     }
 
+    /**
+     * An account that played from the same internet connection as the player.
+     *
+     * @param strength {@code HIGH}, {@code MEDIUM} or {@code LOW}; from {@code HIGH} on it counts as linked
+     * @param firstSeen since when both had played from a shared connection
+     * @param lastSeen the last time one of them did
+     * @param banned banned right now
+     * @param staffRole its staff role, or {@code null}
+     * @param openCase its open case, or {@code null}
+     */
+    public record LinkedAccount(PlayerRef account, String strength, Instant firstSeen, Instant lastSeen, boolean banned,
+            String staffRole, Long openCase) {
+
+        static LinkedAccount of(dev.argos.core.players.AltLinks.Link link) {
+            String strength = link.strong() ? "HIGH" : link.confidence() >= 0.5 ? "MEDIUM" : "LOW";
+            return new LinkedAccount(new PlayerRef(link.account(), link.name()), strength, link.firstSeen(),
+                    link.lastSeen(), link.banned(), link.staffRole(), link.openCase());
+        }
+    }
+
     /** @param duration ISO-8601 or {@code permanent}; {@code null} for a warning */
     public record Level(dev.argos.core.punishments.CatalogReason.Kind kind, String duration) {
     }

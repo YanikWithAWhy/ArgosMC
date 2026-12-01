@@ -11,6 +11,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import dev.argos.core.players.AltLinks;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -44,8 +45,19 @@ public class PanoptesStore {
 
     private final JdbcClient jdbc;
 
-    public PanoptesStore(JdbcClient jdbc) {
+    private final AltLinks altLinks;
+
+    public PanoptesStore(JdbcClient jdbc, AltLinks altLinks) {
         this.jdbc = jdbc;
+        this.altLinks = altLinks;
+    }
+
+    /** Whether the player's session of this login is stored, which the links found at login come with. */
+    boolean hasOpenSession(UUID player) {
+        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM sessions WHERE player_uuid = ? AND ended_at IS NULL)")
+                .param(player)
+                .query(Boolean.class)
+                .single();
     }
 
     public List<Rule> rules() {
@@ -251,7 +263,7 @@ public class PanoptesStore {
                 .query((rs, row) -> Sql.instant(rs, "starts_at").toEpochMilli())
                 .list();
         return new PanoptesPlayer.Facts(basics.get().playedSeconds() / 60, basics.get().firstSeen().toEpochMilli(),
-                punishments, basics.get().openCases());
+                punishments, basics.get().openCases(), altLinks.bannedPartners(player).size());
     }
 
     private record Basics(Instant firstSeen, long playedSeconds, int openCases) {

@@ -233,10 +233,25 @@ class RuleEngineTest {
 
         assertTrue(run(PanoptesRules.JOIN, null, now).fired().isEmpty(), "unknown players match nothing");
         rules.learn(new PanoptesPlayer(player, new PanoptesPlayer.Facts(30, now - 3_600_000L,
-                List.of(now - 86_400_000L, now - 2 * 86_400_000L), 0), List.of()), now);
+                List.of(now - 86_400_000L, now - 2 * 86_400_000L), 0, 0), List.of()), now);
         assertEquals(PanoptesRules.NOTIFY, run(PanoptesRules.JOIN, null, now).actions().getFirst().type());
         assertTrue(run(PanoptesRules.JOIN, null, now + 2 * 3_600_000L).fired().isEmpty(),
                 "the time played since counts too");
+    }
+
+    @Test
+    void aJoinRuleNoticesAnAccountLinkedToABannedOne() {
+        long now = 10L * 86_400_000L;
+        use("", rule(14, """
+                [{"if": {"type": "banned_alt"}, "then": [{"do": {"type": "open_case"}}]}]
+                """, PanoptesRules.JOIN));
+
+        rules.learn(new PanoptesPlayer(player, new PanoptesPlayer.Facts(600, now - 86_400_000L, List.of(), 0, 0),
+                List.of()), now);
+        assertTrue(run(PanoptesRules.JOIN, null, now).fired().isEmpty(), "no banned partner");
+        rules.learn(new PanoptesPlayer(player, new PanoptesPlayer.Facts(600, now - 86_400_000L, List.of(), 0, 1),
+                List.of()), now);
+        assertEquals(PanoptesRules.OPEN_CASE, run(PanoptesRules.JOIN, null, now).actions().getFirst().type());
     }
 
     @Test

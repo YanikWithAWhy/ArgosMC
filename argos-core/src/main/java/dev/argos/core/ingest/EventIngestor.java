@@ -13,6 +13,7 @@ import dev.argos.core.ip.IpHashRepository;
 import dev.argos.core.ip.IpInfo;
 import dev.argos.core.panoptes.Panoptes;
 import dev.argos.core.ip.IpIntelligence;
+import dev.argos.core.players.AltLinks;
 import dev.argos.core.players.OnlinePlayers;
 import dev.argos.core.players.PlayerNotices;
 import dev.argos.core.players.PlayerDirectory;
@@ -58,12 +59,15 @@ public class EventIngestor {
     private final RoleSync roleSync;
     private final Panoptes panoptes;
     private final PlayerNotices notices;
+    private final AltLinks altLinks;
 
     EventIngestor(EventStore store, PlayerDirectory players, SessionRepository sessions, OnlinePlayers online,
             IpHashKey ipHashKey, IpHashRepository ipHashes, IpIntelligence ipIntelligence, FlagIngest flags,
             RiskQueue risk, ConsoleAuth console, AnticheatActions anticheatActions, RoleSync roleSync,
-            Panoptes panoptes, BlackboxStore blackbox, ReplayStatus replayStatus, PlayerNotices notices) {
+            Panoptes panoptes, BlackboxStore blackbox, ReplayStatus replayStatus, PlayerNotices notices,
+            AltLinks altLinks) {
         this.notices = notices;
+        this.altLinks = altLinks;
         this.blackbox = blackbox;
         this.replayStatus = replayStatus;
         this.roleSync = roleSync;
@@ -247,6 +251,13 @@ public class EventIngestor {
         }
         String clientVersion = data != null && data.has("protocolVersion") ? data.get("protocolVersion").getAsString() : null;
         sessions.start(event.id(), event.playerId(), time, connection.server().id(), ipHashId, clientVersion, data);
+        if (ipHashId != null) {
+            // In the session's transaction, so the facts Panoptes sends for this join know the links already.
+            altLinks.refresh(event.playerId(), ipHashId);
+            if (!altLinks.bannedPartners(event.playerId()).isEmpty()) {
+                risk.mark(event.playerId());
+            }
+        }
         online.online(event.playerId());
         if (connection.hello().standalone()) {
             online.at(event.playerId(), connection.server().name());

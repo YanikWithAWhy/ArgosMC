@@ -14,6 +14,7 @@ const ACTION_NAMES: Record<string, string> = {
   revoke: "Revoked a punishment",
   appeal_decided: "Answered an appeal",
   view_addresses: "Looked at connections",
+  view_links: "Looked at linked accounts",
   view_score_breakdown: "Looked at a score breakdown",
   view_context: "Opened “Around this moment”",
   panoptes_punished: "Punished automatically (Panoptes)",

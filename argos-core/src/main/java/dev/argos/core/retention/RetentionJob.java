@@ -136,6 +136,10 @@ class RetentionJob {
                 """)
                 .param(OffsetDateTime.now(ZoneOffset.UTC).minus(retention.ipHashes()))
                 .update();
+        // Links between accounts last as long as hashed addresses; links of a deleted address go with it.
+        jdbc.sql("DELETE FROM alt_links WHERE last_seen < ?")
+                .param(OffsetDateTime.now(ZoneOffset.UTC).minus(retention.ipHashes()))
+                .update();
     }
 
     private void purgeAuditLog() {

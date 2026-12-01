@@ -38,6 +38,7 @@ export const CONDITIONS: { value: Exclude<PanoptesConditionType, "all" | "any">;
   { value: "first_seen", label: "First joined", group: "Player" },
   { value: "punishments", label: "Earlier punishments", group: "Player" },
   { value: "reports", label: "Open cases", group: "Player" },
+  { value: "banned_alt", label: "Linked to a banned account", group: "Player" },
   { value: "permission", label: "Has a permission", group: "Player" },
   { value: "server", label: "Server", group: "Place and event" },
   { value: "world", label: "World", group: "Place and event" },
@@ -141,6 +142,7 @@ export function newCondition(type: PanoptesCondition["type"]): PanoptesCondition
     case "punishments":
       return { type, count: 1, days: 30 };
     case "reports":
+    case "banned_alt":
       return { type, count: 1 };
     case "permission":
       return { type, text: "" };
@@ -202,6 +204,8 @@ export function describeCondition(condition: PanoptesCondition): string {
         return `${plural(condition.count, "punishment")} or more in ${plural(condition.days, "day")}`;
       case "reports":
         return `${plural(condition.count, "open case")} or more`;
+      case "banned_alt":
+        return `linked to ${plural(condition.count ?? 1, "banned account")} or more`;
       case "permission":
         return `has ${condition.text || "…"}`;
       case "server":
