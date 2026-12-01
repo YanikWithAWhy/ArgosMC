@@ -2,6 +2,7 @@ package dev.argos.core.cases;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -45,13 +46,24 @@ class SecondApprovalTest extends CoreIntegrationTest {
 
         assertTrue(waiting.awaitingApproval());
         assertTrue(waiting.issued().isEmpty(), "nothing is issued yet");
-        assertTrue(cases.find(caseId).orElseThrow().open());
+        CaseRepository.StoredCase stored = cases.find(caseId).orElseThrow();
+        assertEquals(CaseStatus.APPROVAL, stored.status());
+        assertNull(stored.assignee(), "nobody has it until someone who may approve takes it");
         assertEquals(0, punishmentsOf(target.id()));
         assertEquals("invalid_request", code(() -> service.decide(caseId, decider.id(), Resolution.UNCLEAR,
                 List.of(), false, "changed my mind")), "withdraw first");
-        assertEquals("no_permission", code(() -> service.approve(caseId, decider.id())), "not the decider");
-        assertEquals("no_permission", code(() -> service.approve(caseId, lower.id())), "not a lower rank");
+        assertEquals("no_permission", code(() -> service.assign(caseId, decider.id(), decider.id())),
+                "not the decider");
+        assertEquals("no_permission", code(() -> service.assign(caseId, lower.id(), lower.id())), "not a lower rank");
+        assertEquals("no_permission", code(() -> service.approve(caseId, approver.id())), "take it first");
+        jdbc.sql("UPDATE staff_roles SET permissions = permissions || '{cases.hold}' WHERE id = ?")
+                .param(roleOf(approver)).update();
+        assertEquals("invalid_request", code(() -> service.putOnHold(caseId, approver.id(), "later",
+                java.time.Instant.now().plusSeconds(3600))), "no hold while it waits for the approval");
 
+        service.assign(caseId, approver.id(), approver.id());
+        assertTrue(approvals.find(caseId).isPresent(), "taking it keeps the verdict");
+        assertEquals(CaseStatus.APPROVAL, cases.find(caseId).orElseThrow().status());
         Verdict approved = service.approve(caseId, approver.id());
 
         assertFalse(approved.awaitingApproval());
@@ -66,7 +78,7 @@ class SecondApprovalTest extends CoreIntegrationTest {
     }
 
     @Test
-    void aDeclinedOrWithdrawnVerdictLeavesTheCaseOpen() {
+    void aDeclinedOrWithdrawnVerdictGoesBackToTheDeciderForANewOne() {
         int rank = uniqueRank();
         TestPlayer decider = member(rank, true);
         TestPlayer approver = member(rank + 1, false);
@@ -75,16 +87,21 @@ class SecondApprovalTest extends CoreIntegrationTest {
         service.assign(caseId, decider.id(), decider.id());
         service.decide(caseId, decider.id(), Resolution.JUSTIFIED, List.of("ban_evasion"), false, "alt");
 
+        service.assign(caseId, approver.id(), approver.id());
         assertEquals("invalid_request", code(() -> service.decline(caseId, approver.id(), " ")), "say why");
         service.decline(caseId, approver.id(), "The IP match is a shared school network");
         assertTrue(approvals.find(caseId).isEmpty());
-        assertTrue(cases.find(caseId).orElseThrow().open());
+        CaseRepository.StoredCase declined = cases.find(caseId).orElseThrow();
+        assertTrue(declined.open());
+        assertEquals(CaseStatus.IN_PROGRESS, declined.status());
+        assertEquals(decider.id(), declined.assignee(), "back with the decider for a new verdict");
         assertEquals(0, punishmentsOf(target.id()));
 
         service.decide(caseId, decider.id(), Resolution.JUSTIFIED, List.of("ban_evasion"), false, "alt, again");
         assertEquals("no_permission", code(() -> service.withdraw(caseId, approver.id())), "only the decider");
         service.withdraw(caseId, decider.id());
         assertTrue(approvals.find(caseId).isEmpty());
+        assertEquals(decider.id(), cases.find(caseId).orElseThrow().assignee(), "withdrawn, it is the decider's again");
 
         Verdict mute = service.decide(caseId, decider.id(), Resolution.JUSTIFIED, List.of("spam"), false, "spam");
         assertFalse(mute.awaitingApproval(), "only permanent bans wait");
@@ -92,20 +109,27 @@ class SecondApprovalTest extends CoreIntegrationTest {
     }
 
     @Test
-    void handingTheCaseOnDropsTheWaitingVerdict() {
+    void theReviewerCanGiveTheCaseBackAndTheVerdictKeepsWaiting() {
         int rank = uniqueRank();
         TestPlayer decider = member(rank, true);
+        TestPlayer approver = member(rank + 1, false);
         TestPlayer other = member(rank - 1, false);
         TestPlayer target = player("Alt");
         long caseId = cases.openOrCreate(target.id());
         service.assign(caseId, decider.id(), decider.id());
         service.decide(caseId, decider.id(), Resolution.JUSTIFIED, List.of("ban_evasion"), false, "alt");
+        service.assign(caseId, approver.id(), approver.id());
 
+        service.assign(caseId, approver.id(), null);
+
+        CaseRepository.StoredCase stored = cases.find(caseId).orElseThrow();
+        assertNull(stored.assignee());
+        assertEquals(CaseStatus.APPROVAL, stored.status());
+        assertTrue(approvals.find(caseId).isPresent(), "the verdict still waits for someone to review it");
         jdbc.sql("UPDATE staff_roles SET permissions = permissions || '{cases.assign}' WHERE id = ?")
-                .param(roleOf(decider)).update();
-        service.assign(caseId, decider.id(), other.id());
-
-        assertTrue(approvals.find(caseId).isEmpty(), "the new assignee decides afresh");
+                .param(roleOf(approver)).update();
+        assertEquals("no_permission", code(() -> service.assign(caseId, approver.id(), other.id())),
+                "only to someone who may approve it");
     }
 
     /** A staff member with a role of their own at this rank. */

@@ -37,7 +37,13 @@ const LEGEND = "mb-2 text-[0.8125rem] font-medium";
  * The verdict of a case, decided in its own window: first whether the case was justified, then what the player
  * did and why. A justified verdict shows the punishments it will issue before anything happens.
  */
-export function VerdictDialog({ detail, open, onClose }: { detail: CaseDetail; open: boolean; onClose: () => void }) {
+export function VerdictDialog({ detail, open, onClose, onAwaitingApproval }: {
+  detail: CaseDetail;
+  open: boolean;
+  onClose: () => void;
+  /** The verdict bans for good and waits for a second person */
+  onAwaitingApproval?: () => void;
+}) {
   const { me, can } = useSession();
   const minutes = me.rules.correctionMinutes;
   const client = useQueryClient();
@@ -69,6 +75,9 @@ export function VerdictDialog({ detail, open, onClose }: { detail: CaseDetail; o
       void client.invalidateQueries({ queryKey: keys.cases });
       void client.invalidateQueries({ queryKey: keys.players });
       onClose();
+      if (updated.approval) {
+        onAwaitingApproval?.();
+      }
     },
   });
 

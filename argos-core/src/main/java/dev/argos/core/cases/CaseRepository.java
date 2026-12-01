@@ -133,6 +133,27 @@ public class CaseRepository {
                 .update();
     }
 
+    /** The verdict waits for approval: nobody has the case until an approver takes it. */
+    void awaitApproval(long id) {
+        jdbc.sql("""
+                UPDATE cases SET status = 'APPROVAL', assignee_uuid = NULL, waiting_for = NULL, waiting_until = NULL
+                WHERE id = ?
+                """)
+                .param(id)
+                .update();
+    }
+
+    /** The case goes back to someone for a new verdict, or to nobody. */
+    void backTo(long id, UUID assignee) {
+        jdbc.sql("""
+                UPDATE cases SET assignee_uuid = ?, status = CASE WHEN ?::uuid IS NULL THEN 'NEW' ELSE 'IN_PROGRESS' END,
+                    waiting_for = NULL, waiting_until = NULL
+                WHERE id = ?
+                """)
+                .params(assignee, assignee, id)
+                .update();
+    }
+
     void waiting(long id, String waitingFor, Instant until) {
         jdbc.sql("UPDATE cases SET status = 'WAITING', waiting_for = ?, waiting_until = ? WHERE id = ?")
                 .params(waitingFor, Sql.utc(until), id)

@@ -221,11 +221,15 @@ class BanWaveTest extends CoreIntegrationTest {
 
         assertTrue(service.decide(caseId, decider.id(), Resolution.JUSTIFIED, List.of(permanent), false, "aimbot")
                 .awaitingApproval());
+        service.assign(caseId, approver.id(), approver.id());
         Verdict approved = service.approve(caseId, approver.id());
 
         assertTrue(approved.awaitingWave());
         assertTrue(waves.find(caseId).isPresent());
-        assertTrue(cases.find(caseId).orElseThrow().open());
+        CaseRepository.StoredCase stored = cases.find(caseId).orElseThrow();
+        assertTrue(stored.open());
+        assertEquals(decider.id(), stored.assignee(), "it waits for the wave as the decider's verdict");
+        assertEquals(CaseStatus.IN_PROGRESS, stored.status());
     }
 
     @Test

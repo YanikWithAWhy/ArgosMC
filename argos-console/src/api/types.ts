@@ -13,7 +13,7 @@ export type Permission =
   | "panoptes.commands" | "notifications.manage" | "waves.manage"
   | "staff.manage";
 export type Priority = "P1" | "P2" | "P3" | "P4";
-export type CaseStatus = "NEW" | "IN_PROGRESS" | "WAITING" | "CLOSED";
+export type CaseStatus = "NEW" | "IN_PROGRESS" | "WAITING" | "APPROVAL" | "CLOSED";
 export type CaseOrigin = "REPORT" | "FLAGS" | "SECURITY_BAN" | "STAFF" | "PANOPTES";
 export type Resolution = "JUSTIFIED" | "UNJUSTIFIED" | "UNCLEAR";
 export type PunishmentType = "WARN" | "KICK" | "MUTE" | "BAN" | "IP_BAN" | "SECURITY_BAN";
@@ -388,6 +388,8 @@ export interface CaseActions {
   assign: boolean;
   hold: boolean;
   decide: boolean;
+  /** Approve or decline the verdict waiting for approval, which the viewer has taken */
+  review: boolean;
 }
 
 export interface Approval {

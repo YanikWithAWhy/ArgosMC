@@ -171,7 +171,10 @@ class RoleRulesTest extends CoreIntegrationTest {
         assertTrue(service.decide(caseId, decider.id(), Resolution.JUSTIFIED, List.of("ban_evasion"), false, "alt")
                 .awaitingApproval());
 
+        assertEquals("no_permission", code(() -> service.assign(caseId, peer.id(), peer.id())),
+                "the same rank is not enough to take it for the review");
         assertEquals("no_permission", code(() -> service.approve(caseId, peer.id())), "the same rank is not enough");
+        service.assign(caseId, senior.id(), senior.id());
         assertFalse(service.approve(caseId, senior.id()).awaitingApproval());
     }
 

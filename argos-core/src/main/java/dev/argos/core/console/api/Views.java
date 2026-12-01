@@ -135,10 +135,11 @@ public final class Views {
      * @param hold put the case on hold, or take it off hold
      * @param decide give the verdict
      */
+    /** @param review approve or decline the verdict waiting for approval, which the viewer has taken */
     public record CaseActions(boolean take, boolean takeOver, boolean giveBack, boolean assign, boolean hold,
-            boolean decide) {
+            boolean decide, boolean review) {
 
-        static final CaseActions NONE = new CaseActions(false, false, false, false, false, false);
+        static final CaseActions NONE = new CaseActions(false, false, false, false, false, false, false);
     }
 
     public record Report(long id, PlayerRef reporter, String category, String comment, String server,

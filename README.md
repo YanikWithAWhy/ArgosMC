@@ -132,11 +132,11 @@ which are ordinary roles Managers can change, rename or delete:
 | Manager | everything, always; the only role that manages staff, roles and Console accounts. It stays on top and cannot be changed |
 
 A role can be set so that its **permanent bans need a second approval** (*Permanent bans need a second approval* in
-Manage → Roles). A verdict of such a role that would ban permanently waits until another staff member of at least the
-same rank who may ban permanently approves it in the case; until then nothing is punished, and the case shows who
-asked and why. The other staff member can approve or decline it with a reason, the one who asked can withdraw it, and
-handing the case to someone else drops it. Staff of that role cannot ban permanently in game or with an emergency
-ban either.
+Manage → Roles). A verdict of such a role that would ban permanently waits for another staff member of at least the
+same rank who may ban permanently: the case goes to the status *Waiting for approval*, nobody has it, and nothing is
+punished yet. Only staff who may approve it can take it; they open *Review verdict* and approve it, which bans as the
+first one decided, or decline it with a reason, which gives the case back to them for a new verdict. The one who asked
+can withdraw it until then. Staff of that role cannot ban permanently in game or with an emergency ban either.
 
 ### Roles from permission nodes
 

@@ -159,7 +159,8 @@ public class CaseService {
         StoredCase stored = openCase(caseId);
         checkAssign(role, actor, stored, assignee);
         boolean sameAssignee = assignee == null ? stored.assignee() == null : assignee.equals(stored.assignee());
-        if (!sameAssignee && approvals.delete(caseId)) {
+        // Waiting for approval, the case changes hands among approvers; the verdict stays.
+        if (!sameAssignee && stored.status() != CaseStatus.APPROVAL && approvals.delete(caseId)) {
             JsonObject withdrawn = new JsonObject();
             withdrawn.addProperty("why", "The case changed hands");
             events.add(caseId, actor, CaseEvents.APPROVAL_WITHDRAWN, withdrawn);
@@ -187,6 +188,11 @@ public class CaseService {
     }
 
     private void checkAssign(Role role, UUID actor, StoredCase stored, UUID assignee) {
+        if (stored.status() == CaseStatus.APPROVAL && assignee != null) {
+            approvals.find(stored.id()).map(pending -> reviewDenied(assignee, pending)).ifPresent(denied -> {
+                throw new RequestException(ErrorCodes.NO_PERMISSION, denied);
+            });
+        }
         UUID current = stored.assignee();
         if (current != null && !current.equals(actor)) {
             if (!role.has(Permission.CASES_TAKE_OVER)) {
@@ -218,6 +224,24 @@ public class CaseService {
         }
     }
 
+    /**
+     * Why this person may not review a verdict waiting for approval, or {@code null} if they may: someone else than
+     * the decider, who may ban permanently, of at least the decider's rank when they asked.
+     */
+    private String reviewDenied(UUID person, VerdictApprovals.Pending pending) {
+        if (person.equals(pending.requestedBy())) {
+            return "Someone else has to approve " + pending.requestedByName() + "'s verdict";
+        }
+        Optional<Role> role = staff.roleOf(person);
+        if (role.isEmpty() || !role.get().has(Permission.PUNISH_PERMANENT)) {
+            return "Only staff who may ban permanently review this verdict";
+        }
+        if (role.get().effectiveRank() < pending.minRank()) {
+            return "Reviewing needs at least the rank of " + pending.requestedByName();
+        }
+        return null;
+    }
+
     /** Resumes a waiting case. */
     @Transactional
     public void resume(long caseId, UUID actor) {
@@ -240,6 +264,9 @@ public class CaseService {
     public void putOnHold(long caseId, UUID actor, String waitingFor, Instant until) {
         staff.require(actor, Permission.CASES_HOLD);
         StoredCase stored = openCase(caseId);
+        if (stored.status() == CaseStatus.APPROVAL) {
+            throw new RequestException(ErrorCodes.INVALID_REQUEST, "The case waits for the approval of its verdict");
+        }
         if (waitingFor == null || waitingFor.isBlank()) {
             throw new RequestException(ErrorCodes.INVALID_REQUEST, "Give a reason for the hold");
         }
@@ -308,14 +335,7 @@ public class CaseService {
         if (!stored.open()) {
             throw new RequestException(ErrorCodes.INVALID_REQUEST, "Case #" + caseId + " is closed already");
         }
-        if (stored.assignee() == null && role.rules().decideUnassigned() && role.has(Permission.CASES_TAKE)) {
-            assign(caseId, actor, actor);
-            stored = cases.lock(caseId).orElseThrow(() -> notFound(caseId));
-        }
-        if (!actor.equals(stored.assignee())) {
-            throw new RequestException(ErrorCodes.NO_PERMISSION,
-                    "Take the case first: only whoever works on a case decides it");
-        }
+        // Before taking it: a case whose verdict waits for approval is nobody's, and nobody decides it anew.
         if (approvals.find(caseId).isPresent()) {
             throw new RequestException(ErrorCodes.INVALID_REQUEST,
                     "A verdict waits for a second approval; withdraw it to give another one");
@@ -323,6 +343,14 @@ public class CaseService {
         if (waves.find(caseId).isPresent()) {
             throw new RequestException(ErrorCodes.INVALID_REQUEST,
                     "A verdict waits for the ban wave; withdraw it to give another one");
+        }
+        if (stored.assignee() == null && role.rules().decideUnassigned() && role.has(Permission.CASES_TAKE)) {
+            assign(caseId, actor, actor);
+            stored = cases.lock(caseId).orElseThrow(() -> notFound(caseId));
+        }
+        if (!actor.equals(stored.assignee())) {
+            throw new RequestException(ErrorCodes.NO_PERMISSION,
+                    "Take the case first: only whoever works on a case decides it");
         }
         if (resolution == null) {
             throw new RequestException(ErrorCodes.INVALID_REQUEST, "Choose a verdict");
@@ -462,6 +490,8 @@ public class CaseService {
         int rank = role.effectiveRank();
         int approverRank = role.rules().approvedBy() == RankRule.HIGHER && rank < Integer.MAX_VALUE ? rank + 1 : rank;
         approvals.insert(caseId, actor, approverRank, codes, ipBan, text, atOnce, tellReporters);
+        // Nobody has the case now; someone who may approve takes it and reviews the verdict.
+        cases.awaitApproval(caseId);
         JsonObject details = new JsonObject();
         JsonArray reasons = new JsonArray();
         codes.forEach(reasons::add);
@@ -487,6 +517,9 @@ public class CaseService {
         if (approver.equals(pending.requestedBy())) {
             throw new RequestException(ErrorCodes.NO_PERMISSION, "Someone else has to approve your own verdict");
         }
+        if (!approver.equals(stored.assignee())) {
+            throw new RequestException(ErrorCodes.NO_PERMISSION, "Take the case first, then review the verdict");
+        }
         if (approverRole.effectiveRank() < pending.minRank()) {
             throw new RequestException(ErrorCodes.NO_PERMISSION,
                     "Approving needs at least the rank of " + pending.requestedByName());
@@ -502,6 +535,8 @@ public class CaseService {
         events.add(caseId, approver, CaseEvents.APPROVED, details);
         record(approver, "verdict_approved", target.id(), caseId, details);
         if (joinsWave(pending.reasons(), securityBans, pending.atOnce())) {
+            // The verdict waits for the wave as its decider's, as one that needed no approval.
+            cases.backTo(caseId, pending.requestedBy());
             return queueForWave(caseId, pending.requestedBy(), deciderRole, target, pending.reasons(), pending.ipBan(),
                     pending.justification(), pending.tellReporters());
         }
@@ -518,6 +553,9 @@ public class CaseService {
         if (approver.equals(pending.requestedBy())) {
             throw new RequestException(ErrorCodes.INVALID_REQUEST, "Withdraw your own verdict instead");
         }
+        if (!approver.equals(stored.assignee())) {
+            throw new RequestException(ErrorCodes.NO_PERMISSION, "Take the case first, then review the verdict");
+        }
         if (approverRole.effectiveRank() < pending.minRank()) {
             throw new RequestException(ErrorCodes.NO_PERMISSION,
                     "Declining needs at least the rank of " + pending.requestedByName());
@@ -531,6 +569,17 @@ public class CaseService {
         details.addProperty("reason", reason.strip());
         events.add(caseId, approver, CaseEvents.APPROVAL_DECLINED, details);
         record(approver, "verdict_approval_declined", stored.target(), caseId, details);
+        backToDecider(caseId, pending, approver);
+    }
+
+    /** The case goes back to whoever gave the verdict, for a new one; to nobody if they cannot decide any more. */
+    private void backToDecider(long caseId, VerdictApprovals.Pending pending, UUID actor) {
+        UUID decider = staff.roleOf(pending.requestedBy()).filter(role -> role.has(Permission.CASES_DECIDE))
+                .map(role -> pending.requestedBy()).orElse(null);
+        cases.backTo(caseId, decider);
+        JsonObject details = new JsonObject();
+        details.addProperty("assignee", decider == null ? null : pending.requestedByName());
+        events.add(caseId, actor, CaseEvents.ASSIGNED, details);
     }
 
     /** The decider takes their waiting verdict back. */
@@ -546,6 +595,7 @@ public class CaseService {
         approvals.delete(caseId);
         events.add(caseId, actor, CaseEvents.APPROVAL_WITHDRAWN, null);
         record(actor, "verdict_approval_withdrawn", stored.target(), caseId, null);
+        backToDecider(caseId, pending, actor);
     }
 
     private VerdictApprovals.Pending waiting(StoredCase stored) {

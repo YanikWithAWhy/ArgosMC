@@ -3,13 +3,11 @@ import { Clock, Gavel, Lock, ShieldAlert, TriangleAlert, UserRound, Waves } from
 import { useEffect, useState, type ReactNode } from "react";
 import { del, post } from "../../api/client";
 import { keys } from "../../api/queries";
-import type { Approval, CaseDetail, Resolution, WaveVerdict } from "../../api/types";
+import type { Approval, CaseDetail, PlayerRef, Resolution, WaveVerdict } from "../../api/types";
 import { formatDateTime, formatDuration, RESOLUTION_NAMES } from "../../lib/format";
 import { useSession } from "../../session/session";
-import { isStepUpCancelled, useStepUp } from "../../session/stepUp";
 import { ErrorNote, Meta, Notice, When } from "../../ui/bits";
 import { Button } from "../../ui/Button";
-import { Field, TextArea } from "../../ui/Field";
 
 /*
  * Everything a case is waiting for, or that limits what can be done with it, in one place right under the case bar:
@@ -40,7 +38,8 @@ export function CaseState({ detail }: { detail: CaseDetail }) {
   const mine = summary.assignee?.id === me.id;
   const notices: ReactNode[] = [];
   if (detail.approval) {
-    notices.push(<ApprovalNotice key="approval" caseId={summary.id} approval={detail.approval} />);
+    notices.push(<ApprovalNotice key="approval" caseId={summary.id} approval={detail.approval}
+      reviewer={summary.assignee} me={me.id} />);
   }
   if (detail.wave) {
     notices.push(<WaveNotice key="wave" caseId={summary.id} wave={detail.wave} next={detail.nextBanWave} />);
@@ -119,19 +118,30 @@ function VerdictNotice({ detail }: { detail: CaseDetail }) {
   );
 }
 
-/** A verdict that bans for good and waits for a second person: who gave it, what it issues, and the answers. */
-function ApprovalNotice({ caseId, approval }: { caseId: number; approval: Approval }) {
+/**
+ * A verdict that bans for good and waits for a second person: who gave it, what it issues, and who reviews it. The
+ * review itself is under Review verdict, for whoever took the case.
+ */
+function ApprovalNotice({ caseId, approval, reviewer, me }: {
+  caseId: number;
+  approval: Approval;
+  reviewer: PlayerRef | null;
+  me: string;
+}) {
   const client = useQueryClient();
-  const guarded = useStepUp();
-  const [declining, setDeclining] = useState(false);
-  const [reason, setReason] = useState("");
   const act = useMutation({
-    mutationFn: (action: () => Promise<CaseDetail>) => guarded(action),
+    mutationFn: () => del<CaseDetail>(`/cases/${caseId}/approval`),
     onSuccess: (updated) => {
       client.setQueryData(keys.case(caseId), updated);
       void client.invalidateQueries({ queryKey: keys.cases });
     },
   });
+  const status = approval.mine
+    ? reviewer ? `${reviewer.name} reviews it now.` : "Nobody has taken it to review yet."
+    : reviewer?.id === me ? "Approve or decline it with Review verdict above."
+      : reviewer ? `${reviewer.name} reviews it.`
+        : approval.mayApprove ? "Take the case to review the verdict."
+          : "Someone of at least the same rank who may ban permanently has to take the case and approve it.";
   return (
     <section id="case-approval" aria-label="Second approval">
       <Notice tone="bronze" icon={<ShieldAlert aria-hidden className="text-bronze" />}>
@@ -149,33 +159,11 @@ function ApprovalNotice({ caseId, approval }: { caseId: number; approval: Approv
           ))}
         </ul>
         <p className="whitespace-pre-line break-words text-ink-2">{approval.justification}</p>
-        {declining ? (
-          <div className="w-full max-w-xl">
-            <Field label="Why not?">
-              <TextArea value={reason} onChange={(event) => setReason(event.target.value)} autoFocus />
-            </Field>
-          </div>
-        ) : null}
-        {act.isError && !isStepUpCancelled(act.error) ? <ErrorNote error={act.error} /> : null}
+        {act.isError ? <ErrorNote error={act.error} /> : null}
         <div className="flex flex-wrap items-center gap-2">
-          {approval.mayApprove && !declining ? (
-            <Button size="sm" variant="danger" pending={act.isPending}
-              onClick={() => act.mutate(() => post<CaseDetail>(`/cases/${caseId}/approval`))}>Approve the ban</Button>
-          ) : null}
-          {approval.mayApprove ? (declining ? (
-            <>
-              <Button size="sm" variant="primary" pending={act.isPending} disabled={!reason.trim()}
-                onClick={() => act.mutate(() => post<CaseDetail>(`/cases/${caseId}/approval/decline`, { reason }),
-                  { onSuccess: () => setDeclining(false) })}>Decline</Button>
-              <Button size="sm" variant="quiet" onClick={() => setDeclining(false)}>Cancel</Button>
-            </>
-          ) : <Button size="sm" variant="quiet" onClick={() => setDeclining(true)}>Decline…</Button>) : null}
+          <Meta>{status}</Meta>
           {approval.mine ? (
-            <Button size="sm" variant="quiet" pending={act.isPending}
-              onClick={() => act.mutate(() => del<CaseDetail>(`/cases/${caseId}/approval`))}>Withdraw</Button>
-          ) : null}
-          {!approval.mine && !approval.mayApprove ? (
-            <Meta>Another staff member of at least the same rank who can ban permanently has to approve it.</Meta>
+            <Button size="sm" variant="quiet" pending={act.isPending} onClick={() => act.mutate()}>Withdraw</Button>
           ) : null}
         </div>
       </Notice>

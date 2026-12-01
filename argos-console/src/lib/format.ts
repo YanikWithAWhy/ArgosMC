@@ -91,6 +91,7 @@ export const STATUS_NAMES: Record<CaseStatus, string> = {
   NEW: "New",
   IN_PROGRESS: "In progress",
   WAITING: "Waiting",
+  APPROVAL: "Waiting for approval",
   CLOSED: "Closed",
 };
 

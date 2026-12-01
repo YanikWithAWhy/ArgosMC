@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Gavel, UserRoundPlus } from "lucide-react";
+import { ChevronLeft, ChevronRight, Gavel, ShieldAlert, ShieldCheck, UserRoundPlus } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { post } from "../../api/client";
@@ -9,12 +9,14 @@ import { useHeightVar } from "../../lib/useHeightVar";
 import { useSession } from "../../session/session";
 import { ErrorNote, OnlineDot } from "../../ui/bits";
 import { Button, buttonClass } from "../../ui/Button";
+import { Dialog, DialogActions } from "../../ui/Dialog";
 import { PriorityEye } from "../../ui/PriorityEye";
 import { AssignDialog } from "./AssignDialog";
 import { CaseChips } from "./CaseChips";
 import { CaseDrawer } from "./CaseDrawer";
 import type { Back } from "./CaseSidebar";
 import { useSecondsUntil } from "./CaseState";
+import { ReviewDialog } from "./ReviewDialog";
 import { VerdictDialog } from "./VerdictPanel";
 import { WaitDialog } from "./WaitDialog";
 
@@ -113,6 +115,8 @@ function CaseActions({ detail }: { detail: CaseDetail }) {
   const { me } = useSession();
   const client = useQueryClient();
   const [deciding, setDeciding] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
+  const [sentForApproval, setSentForApproval] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const [assigning, setAssigning] = useState(false);
   const { summary, actions } = detail;
@@ -138,6 +142,22 @@ function CaseActions({ detail }: { detail: CaseDetail }) {
     if (secondsLeft > 0) {
       next = <Button size="sm" variant="primary" pending={reopen.isPending} onClick={() => reopen.mutate()}>Change verdict</Button>;
     }
+  } else if (summary.status === "APPROVAL") {
+    // The verdict waits for a second person: one who may approve takes the case, then reviews the verdict.
+    if (actions.review) {
+      next = (
+        <Button size="sm" variant="primary" icon={<ShieldCheck aria-hidden className="size-4" />}
+          onClick={() => setReviewing(true)}>Review verdict</Button>
+      );
+    } else if (actions.take) {
+      next = <Button size="sm" variant="primary" pending={assign.isPending} onClick={() => assign.mutate(me.id)}>Take case</Button>;
+    } else if (actions.takeOver && summary.assignee) {
+      next = (
+        <Button size="sm" variant="primary" pending={assign.isPending} onClick={() => assign.mutate(me.id)}>
+          Take over from {summary.assignee.name}
+        </Button>
+      );
+    }
   } else if (!awaitingApproval) {
     if (actions.decide) {
       next = (
@@ -154,8 +174,24 @@ function CaseActions({ detail }: { detail: CaseDetail }) {
       );
     }
   }
+  const sent = (
+    <Dialog open={sentForApproval} onClose={() => setSentForApproval(false)} title="Waiting for approval">
+      <div className="flex flex-col gap-4">
+        <p className="flex items-start gap-2.5">
+          <ShieldAlert aria-hidden className="mt-0.5 size-5 shrink-0 text-bronze" />
+          <span>
+            A ban for good needs a second person, so nothing is issued yet. The case now waits for someone of at least
+            your rank who may ban permanently: they take it and review your verdict. Until then you can withdraw it.
+          </span>
+        </p>
+        <DialogActions>
+          <Button variant="primary" onClick={() => setSentForApproval(false)}>OK</Button>
+        </DialogActions>
+      </div>
+    </Dialog>
+  );
   if (!next && !actions.giveBack && !mayAssign && !actions.hold) {
-    return null;
+    return sent;
   }
   const error = assign.error ?? resume.error ?? reopen.error;
   return (
@@ -180,7 +216,10 @@ function CaseActions({ detail }: { detail: CaseDetail }) {
         {next}
       </div>
       {error ? <ErrorNote error={error} /> : null}
-      <VerdictDialog detail={detail} open={deciding} onClose={() => setDeciding(false)} />
+      <VerdictDialog detail={detail} open={deciding} onClose={() => setDeciding(false)}
+        onAwaitingApproval={() => setSentForApproval(true)} />
+      {actions.review ? <ReviewDialog detail={detail} open={reviewing} onClose={() => setReviewing(false)} /> : null}
+      {sent}
       <WaitDialog caseId={id} open={waiting} onClose={() => setWaiting(false)} />
       {mayAssign ? <AssignDialog detail={detail} open={assigning} onClose={() => setAssigning(false)} /> : null}
     </div>

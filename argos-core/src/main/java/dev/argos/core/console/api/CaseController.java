@@ -4,6 +4,7 @@ import dev.argos.core.cases.CaseEvents;
 import dev.argos.core.cases.CaseRepository;
 import dev.argos.core.cases.CaseRepository.StoredCase;
 import dev.argos.core.cases.CaseService;
+import dev.argos.core.cases.CaseStatus;
 import dev.argos.core.cases.Priority;
 import dev.argos.core.cases.Resolution;
 import dev.argos.core.cases.BanWaveSettings;
@@ -133,12 +134,13 @@ class CaseController {
         List<Views.Note> caseNotes = queries.notes(stored.target()).stream()
                 .filter(note -> note.caseId() != null && note.caseId() == id)
                 .toList();
+        Views.Approval approval = approval(user, stored);
         return new Views.CaseDetail(row, stored.justification(), decidedBy,
                 correctableUntil, profiles.profile(user, stored.target()), queries.reports(id),
                 playerQueries.flagSummary(stored.target(), stored.openedAt().minus(PlayerProfiles.FLAG_SUMMARY),
                         stored.decidedAt()),
-                punishmentQueries.ofCase(user, id), history, caseNotes, approval(user, stored),
-                actions(user, stored, row), wave(user, stored), waveSettings.next().orElse(null));
+                punishmentQueries.ofCase(user, id), history, caseNotes, approval,
+                actions(user, stored, row, approval), wave(user, stored), waveSettings.next().orElse(null));
     }
 
     private Views.WaveVerdict wave(ConsoleUser user, StoredCase stored) {
@@ -159,7 +161,8 @@ class CaseController {
     }
 
     /** What the user may do with the case now, by the same rules the actions themselves check. */
-    private Views.CaseActions actions(ConsoleUser user, StoredCase stored, Views.CaseRow row) {
+    private Views.CaseActions actions(ConsoleUser user, StoredCase stored, Views.CaseRow row,
+            Views.Approval approval) {
         if (!stored.open()) {
             return Views.CaseActions.NONE;
         }
@@ -168,13 +171,15 @@ class CaseController {
         boolean mine = me.equals(stored.assignee());
         boolean nobodys = stored.assignee() == null;
         boolean mayTakeIt = service.mayAssign(role, me, stored, me);
-        boolean mayDecide = !row.awaitingWave() && role.has(Permission.CASES_DECIDE)
+        boolean reviewing = stored.status() == CaseStatus.APPROVAL;
+        boolean mayDecide = !reviewing && !row.awaitingWave() && role.has(Permission.CASES_DECIDE)
                 && (mine || nobodys && role.rules().decideUnassigned() && role.has(Permission.CASES_TAKE))
                 && (!row.securityBan() || role.has(Permission.CASES_SECURITY_BAN));
         return new Views.CaseActions(nobodys && mayTakeIt, !nobodys && !mine && mayTakeIt,
                 mine && service.mayAssign(role, me, stored, null),
                 role.has(Permission.CASES_ASSIGN) && (nobodys || mine || mayTakeIt),
-                role.has(Permission.CASES_HOLD), mayDecide);
+                role.has(Permission.CASES_HOLD) && !reviewing, mayDecide,
+                reviewing && mine && approval != null && approval.mayApprove());
     }
 
     private Views.Approval approval(ConsoleUser user, StoredCase stored) {
