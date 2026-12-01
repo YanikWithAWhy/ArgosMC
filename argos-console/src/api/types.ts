@@ -5,7 +5,7 @@ export type Permission =
   | "cases.view" | "cases.take" | "cases.hold" | "cases.decide" | "cases.assign" | "cases.take_over"
   | "cases.correct_others" | "cases.decide_security_ban" | "score.breakdown"
   | "notes.write" | "evidence.add" | "evidence.remove_any"
-  | "players.connections" | "players.links" | "players.goto" | "players.moment" | "blackbox.watch"
+  | "flags.view" | "panoptes.view" | "players.connections" | "players.links" | "players.goto" | "players.moment" | "blackbox.watch"
   | "punish.kick" | "punish.mute" | "punish.security_ban" | "punish.in_game" | "punish.permanent" | "punish.ip"
   | "punish.revoke" | "punish.revoke_any" | "waves.skip" | "appeals.decide"
   | "alerts.reports" | "alerts.punishments" | "alerts.flags" | "alerts.panoptes"
@@ -706,7 +706,8 @@ export interface Dashboard {
   mine: number;
   securityBans: number;
   reportsToday: number;
-  flagsLastHour: number;
+  /** null for staff who may not read anticheat flags */
+  flagsLastHour: number | null;
   playersOnline: number;
   serversConnected: number;
   serversTotal: number;

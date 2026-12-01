@@ -77,10 +77,10 @@ class PlayerProfiles {
                 players.names(id),
                 players.client(id),
                 riskView,
-                caseQueries.openCaseOf(id).orElse(null),
+                Readable.row(viewer, caseQueries.openCaseOf(id).orElse(null)),
                 punishments.activeOf(viewer, id),
                 players.counts(id),
-                players.flagSummary(id, FLAG_SUMMARY),
+                Readable.flags(viewer) ? players.flagSummary(id, FLAG_SUMMARY) : List.of(),
                 caseQueries.notes(id),
                 staff.roleOf(id).map(Role::name).orElse(null));
     }

@@ -20,7 +20,8 @@ import type {
 export type QueueView = "open" | "mine" | "unassigned" | "closed" | "all";
 
 export const keys = {
-  dashboard: ["dashboard"] as const,
+  // Under the cases, so everything that changes a case refreshes the dashboard's figures too.
+  dashboard: ["cases", "dashboard"] as const,
   cases: ["cases"] as const,
   caseList: (view: QueueView, q: string, priority: Priority | "", page: number) =>
     ["cases", "list", view, q, priority, page] as const,

@@ -20,6 +20,8 @@ import static dev.argos.core.staff.Permission.NOTES_WRITE;
 import static dev.argos.core.staff.Permission.PANOPTES_MANAGE;
 import static dev.argos.core.staff.Permission.PLAYERS_CONNECTIONS;
 import static dev.argos.core.staff.Permission.PLAYERS_LINKS;
+import static dev.argos.core.staff.Permission.FLAGS_VIEW;
+import static dev.argos.core.staff.Permission.PANOPTES_VIEW;
 import static dev.argos.core.staff.Permission.PLAYERS_GOTO;
 import static dev.argos.core.staff.Permission.PLAYERS_MOMENT;
 import static dev.argos.core.staff.Permission.PUNISH_IN_GAME;
@@ -43,7 +45,7 @@ public final class TestRoles {
             ALERTS_REPORTS, ALERTS_PUNISHMENTS);
     private static final Set<Permission> MODERATOR_PERMISSIONS = with(SUPPORTER_PERMISSIONS, CASES_TAKE, CASES_HOLD,
             CASES_DECIDE, NOTES_WRITE, EVIDENCE_ADD, PLAYERS_GOTO, PUNISH_KICK, PUNISH_MUTE, PUNISH_IN_GAME, ALERTS_FLAGS,
-            ALERTS_PANOPTES);
+            ALERTS_PANOPTES, FLAGS_VIEW, PANOPTES_VIEW);
     private static final Set<Permission> SENIOR_MODERATOR_PERMISSIONS = with(MODERATOR_PERMISSIONS, CASES_ASSIGN,
             CASES_TAKE_OVER, EVIDENCE_REMOVE_ANY, CASES_SECURITY_BAN, PUNISH_SECURITY_BAN, PUNISH_PERMANENT, PUNISH_IP, PUNISH_REVOKE, APPEALS_DECIDE);
     private static final Set<Permission> ADMIN_PERMISSIONS = with(SENIOR_MODERATOR_PERMISSIONS, SCORE_BREAKDOWN,

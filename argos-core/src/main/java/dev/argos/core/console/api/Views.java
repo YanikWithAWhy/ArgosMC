@@ -71,6 +71,13 @@ public final class Views {
             int score, int risk, int urgency, PlayerRef assignee, int reports, int flags, boolean securityBan,
             boolean online, Instant openedAt, Instant decidedAt, Resolution resolution, String waitingFor,
             Instant waitingUntil, boolean awaitingApproval, boolean awaitingWave) {
+
+        /** For staff who may not read anticheat flags. */
+        CaseRow withoutFlags() {
+            return new CaseRow(id, player, status, origin, priority, score, risk, urgency, assignee, reports, 0,
+                    securityBan, online, openedAt, decidedAt, resolution, waitingFor, waitingUntil, awaitingApproval,
+                    awaitingWave);
+        }
     }
 
     /** What a verdict would issue; {@code seconds} is {@code null} for a permanent punishment and 0 for a warning. */
@@ -236,6 +243,12 @@ public final class Views {
      */
     public record SessionSummary(Instant startedAt, Instant endedAt, String via, String brand, String protocol,
             List<String> servers, int chat, int commands, int game, int flags, int reports) {
+
+        /** For staff who may not read anticheat flags. */
+        SessionSummary withoutFlags() {
+            return new SessionSummary(startedAt, endedAt, via, brand, protocol, servers, chat, commands, game, 0,
+                    reports);
+        }
     }
 
     public record Sessions(List<SessionSummary> sessions, Instant next) {
@@ -330,8 +343,9 @@ public final class Views {
             List<SessionView> sessions) {
     }
 
+    /** @param flagsLastHour {@code null} for staff who may not read anticheat flags */
     public record Dashboard(int openCases, Map<Priority, Integer> byPriority, int unassigned, int mine,
-            int securityBans, int reportsToday, int flagsLastHour, int playersOnline, int serversConnected,
+            int securityBans, int reportsToday, Integer flagsLastHour, int playersOnline, int serversConnected,
             int serversTotal, Emergency emergency, Integer pendingAccess, List<CaseRow> topCases) {
     }
 }

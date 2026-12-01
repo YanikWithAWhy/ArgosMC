@@ -537,6 +537,7 @@ export function ActivityGraph({ playerId, playerName, caseId, around, markers = 
   onMoment: (entry: TimelineEntry, player: PlayerRef) => void;
   onShowInList: (at: number) => void;
 }) {
+  const { can } = useSession();
   const presets = useMemo(() => {
     const now = Date.now();
     const last = (days: number, label: string): Range => ({ from: now - days * DAY, to: now, label });
@@ -1332,7 +1333,7 @@ export function ActivityGraph({ playerId, playerName, caseId, around, markers = 
       ) : null}
 
       <div role="group" aria-label="Show in the window and in the list" className="flex flex-wrap gap-1.5">
-        {GROUPS.map((group) => {
+        {GROUPS.filter((group) => group.id !== "flags" || can("flags.view")).map((group) => {
           const on = !hidden.includes(group.id);
           const count = group.id === "people" ? people : counts.get(group.id) ?? 0;
           return (

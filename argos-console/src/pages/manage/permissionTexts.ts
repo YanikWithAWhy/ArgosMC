@@ -14,6 +14,8 @@ export const PERMISSION_TITLES: Record<Permission, string> = {
   "cases.correct_others": "Correct verdicts",
   "cases.decide_security_ban": "Decide security bans",
   "score.breakdown": "View score breakdown",
+  "flags.view": "View anticheat flags",
+  "panoptes.view": "View Panoptes",
   "notes.write": "Write notes",
   "evidence.add": "Add evidence",
   "evidence.remove_any": "Remove evidence",

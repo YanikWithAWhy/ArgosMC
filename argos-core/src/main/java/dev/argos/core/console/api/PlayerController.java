@@ -100,6 +100,10 @@ class PlayerController {
         Set<String> selected = kinds == null || kinds.isBlank() ? PlayerQueries.TIMELINE_KINDS
                 : Arrays.stream(kinds.split(",")).map(kind -> kind.strip().toLowerCase(Locale.ROOT))
                         .filter(PlayerQueries.TIMELINE_KINDS::contains).collect(Collectors.toUnmodifiableSet());
+        selected = selected.stream()
+                .filter(kind -> !kind.equals("flag") || Readable.flags(user))
+                .filter(kind -> !kind.equals("filtered") || Readable.panoptes(user))
+                .collect(Collectors.toUnmodifiableSet());
         int size = limit != null ? Math.clamp(limit, 1, TIMELINE_MAX_LIMIT)
                 : after == null ? TIMELINE_LIMIT : SESSION_TIMELINE_LIMIT;
         return queries.timeline(id, before == null ? Instant.now() : before, after, size, selected);
@@ -109,7 +113,9 @@ class PlayerController {
     @GetMapping("/{id}/sessions")
     Views.Sessions sessions(ConsoleUser user, @PathVariable UUID id, @RequestParam(required = false) Instant before) {
         access.require(user, Permission.CASES_VIEW);
-        return activity.sessions(id, before == null ? Instant.now() : before, SESSIONS_LIMIT);
+        Views.Sessions sessions = activity.sessions(id, before == null ? Instant.now() : before, SESSIONS_LIMIT);
+        return Readable.flags(user) ? sessions : new Views.Sessions(
+                sessions.sessions().stream().map(Views.SessionSummary::withoutFlags).toList(), sessions.next());
     }
 
     /**
@@ -139,7 +145,7 @@ class PlayerController {
     @GetMapping("/{id}/cases")
     List<Views.CaseRow> cases(ConsoleUser user, @PathVariable UUID id) {
         access.require(user, Permission.CASES_VIEW);
-        return cases.ofPlayer(id);
+        return Readable.rows(user, cases.ofPlayer(id));
     }
 
     /** Country, provider and VPN of the hashed addresses. Never the addresses themselves; Argos has none. */

@@ -114,7 +114,7 @@ class CaseController {
             @RequestParam(defaultValue = "0") int page) {
         access.require(user, Permission.CASES_VIEW);
         CaseQueries.View selected = CaseQueries.View.valueOf(view.toUpperCase(Locale.ROOT));
-        return queries.list(selected, user.id(), q, priority, page);
+        return Readable.page(user, queries.list(selected, user.id(), q, priority, page));
     }
 
     @GetMapping("/cases/{id}")
@@ -133,10 +133,10 @@ class CaseController {
         List<Views.Note> caseNotes = queries.notes(stored.target()).stream()
                 .filter(note -> note.caseId() != null && note.caseId() == id)
                 .toList();
-        return new Views.CaseDetail(row, stored.justification(), decidedBy,
+        return new Views.CaseDetail(Readable.row(user, row), stored.justification(), decidedBy,
                 correctableUntil, profiles.profile(user, stored.target()), queries.reports(id),
-                playerQueries.flagSummary(stored.target(), stored.openedAt().minus(PlayerProfiles.FLAG_SUMMARY),
-                        stored.decidedAt()),
+                Readable.flags(user) ? playerQueries.flagSummary(stored.target(),
+                        stored.openedAt().minus(PlayerProfiles.FLAG_SUMMARY), stored.decidedAt()) : List.of(),
                 punishmentQueries.ofCase(user, id), history, caseNotes, approval(user, stored),
                 actions(user, stored, row), wave(user, stored), waveSettings.next().orElse(null));
     }

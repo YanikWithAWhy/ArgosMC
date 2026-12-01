@@ -46,13 +46,12 @@ export function OverviewPage() {
       <div className="flex flex-col gap-4">
         <h1 className="text-[1.875rem]">
           {!data ? "Overview" : data.openCases === 0 ? "Nothing waits for you."
-            : `${data.openCases} ${data.openCases === 1 ? "open case" : "open cases"}.`}
+            : `${data.openCases} ${data.openCases === 1 ? "open case" : "open cases"} (${data.unassigned} unassigned)`}
         </h1>
         <GlobalSearch />
         {data ? (
           <p className="max-w-[72ch] text-ink-2">
             {data.mine > 0 ? `${data.mine} of them ${data.mine === 1 ? "is" : "are"} yours. ` : ""}
-            {data.unassigned > 0 ? `${data.unassigned} ${data.unassigned === 1 ? "is" : "are"} unassigned. ` : ""}
             {data.securityBans > 0 ? `${data.securityBans} ${data.securityBans === 1 ? "account is" : "accounts are"} locked by a security ban until reviewed.` : ""}
             {data.pendingAccess ? (
               <> <Link to="/manage/staff" className="link">
@@ -93,7 +92,9 @@ export function OverviewPage() {
             <dl className="m-0 flex flex-col gap-2.5">
               <Stat label="Players online" value={data.playersOnline} />
               <Stat label="Reports in 24 hours" value={data.reportsToday} />
-              <Stat label="Anticheat flags in the last hour" value={data.flagsLastHour} />
+              {data.flagsLastHour !== null ? (
+                <Stat label="Anticheat flags in the last hour" value={data.flagsLastHour} />
+              ) : null}
               <Stat label="Servers connected" value={`${data.serversConnected} of ${data.serversTotal}`} />
             </dl>
           </section>

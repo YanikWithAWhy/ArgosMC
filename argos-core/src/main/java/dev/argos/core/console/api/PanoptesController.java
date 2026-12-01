@@ -110,9 +110,15 @@ class PanoptesController {
     record ListChange(Boolean enabled, List<String> words) {
     }
 
+    /** Whoever manages Panoptes reads it too. */
+    private void requireReading(ConsoleUser user) {
+        access.require(user, user.role().has(Permission.PANOPTES_MANAGE) ? Permission.PANOPTES_MANAGE
+                : Permission.PANOPTES_VIEW);
+    }
+
     @GetMapping
     Overview overview(ConsoleUser user) {
-        access.require(user, Permission.CASES_VIEW);
+        requireReading(user);
         List<ListView> lists = store.lists().stream()
                 .map(list -> new ListView(list.id(), list.kind(), list.name(), list.language(), list.url(),
                         list.enabled(), list.words().size(), list.kind() == ListKind.OWN ? list.words() : null,
@@ -129,7 +135,7 @@ class PanoptesController {
     /** Newest first; {@code rule} narrows to one rule. */
     @GetMapping("/hits")
     Hits hits(ConsoleUser user, @RequestParam(required = false) Long rule, @RequestParam(required = false) Long before) {
-        access.require(user, Permission.CASES_VIEW);
+        requireReading(user);
         List<Object> params = new ArrayList<>();
         StringBuilder where = new StringBuilder("TRUE");
         if (rule != null) {

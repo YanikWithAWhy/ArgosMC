@@ -125,8 +125,8 @@ which are ordinary roles Managers can change, rename or delete:
 
 | Role | Starts with |
 |---|---|
-| Supporter | reads cases, player files and punishments, to answer questions in support |
-| Moderator | takes cases and decides the ones they took; kicks and short mutes in game |
+| Supporter | reads cases, player files and punishments, to answer questions in support; no anticheat flags and nothing of Panoptes |
+| Moderator | takes cases and decides the ones they took, and sees anticheat flags and what Panoptes caught; kicks and short mutes in game |
 | Senior Moderator | also security bans, permanent and IP bans, cases with a security ban, handing cases to others, revoking punishments of lower ranks |
 | Admin | also what a score is made of and country, provider and VPN use of a player's connections (both logged), revoking any punishment, the audit log |
 | Manager | everything, always; the only role that manages staff, roles and Console accounts. It stays on top and cannot be changed |

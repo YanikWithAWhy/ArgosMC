@@ -59,7 +59,8 @@ class BlackboxController {
             @RequestParam(required = false) Instant to) {
         access.require(user, Permission.CASES_VIEW);
         Instant end = to == null ? Instant.now() : to;
-        return blackbox.of(id, from == null ? end.minus(Duration.ofDays(14)) : from, end);
+        return blackbox.of(id, from == null ? end.minus(Duration.ofDays(14)) : from, end).stream()
+                .map(summary -> Readable.recording(user, summary)).toList();
     }
 
     @GetMapping("/blackbox/{id}")
@@ -67,6 +68,10 @@ class BlackboxController {
         access.require(user, Permission.CASES_VIEW);
         BlackboxStore.Recording recording = blackbox.find(id).orElseThrow(() -> new RequestException(
                 ErrorCodes.NOT_FOUND, "There is no such recording"));
+        if ("flag".equals(recording.trigger())) {
+            // Its hits name the checks that flagged.
+            access.require(user, Permission.FLAGS_VIEW);
+        }
         return new RecordingView(recording.id(), new Views.PlayerRef(recording.player(), recording.playerName()),
                 recording.at(), recording.server(), recording.trigger(), recording.detail(), recording.data());
     }

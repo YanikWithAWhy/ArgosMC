@@ -48,7 +48,7 @@ class CheckController {
 
     @GetMapping
     List<Views.CheckStats> list(ConsoleUser user) {
-        access.require(user, Permission.CASES_VIEW);
+        access.require(user, Permission.FLAGS_VIEW);
         Instant now = Instant.now();
         return jdbc.sql("""
                 WITH recent AS (
@@ -105,7 +105,7 @@ class CheckController {
      */
     @GetMapping("/{source}/{check}/unreviewed")
     List<Views.UnreviewedPlayer> unreviewed(ConsoleUser user, @PathVariable String source, @PathVariable String check) {
-        access.require(user, Permission.CASES_VIEW);
+        access.require(user, Permission.FLAGS_VIEW);
         return jdbc.sql("SELECT u.*, p.name FROM (" + UNREVIEWED + """
                 ) u JOIN players p ON p.uuid = u.player_uuid
                 WHERE u.source = ? AND u.check_name = ?
