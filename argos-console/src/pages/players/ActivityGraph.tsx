@@ -339,9 +339,10 @@ function nodesOf(entries: TimelineEntry[], recordings: BlackboxSummary[], range:
       text: `${entry.kind === "note" && entry.data.mark ? "mark " : ""}${textOf(entry)}`, entry });
   }
   for (const recording of recordings) {
-    const cause = recording.trigger === "flag" ? "flagged" : "reported";
+    const cause = recording.trigger === "flag" ? "flagged" : recording.trigger === "panoptes" ? "kept by Panoptes"
+      : "reported";
     const entry: TimelineEntry = {
-      kind: recording.trigger === "flag" ? "flag" : "report",
+      kind: recording.trigger === "flag" ? "flag" : recording.trigger === "panoptes" ? "filtered" : "report",
       at: recording.at,
       title: `Recording: ${cause}${recording.detail ? ` for ${recording.detail}` : ""}`,
       detail: recording.hits > 0 ? `${recording.hits} ${recording.hits === 1 ? "hit" : "hits"} in the minute before`
@@ -411,7 +412,8 @@ function relationsOf(nodes: GraphNode[]): [number, number][] {
     if (!node.recording) {
       continue;
     }
-    const kind = node.recording.trigger === "flag" ? "flag" : "report";
+    const kind = node.recording.trigger === "flag" ? "flag" : node.recording.trigger === "panoptes" ? "filtered"
+      : "report";
     const cause = nodes.filter((other) => !other.recording && other.entry.kind === kind
       && other.entry.data.server === node.recording!.server && other.at <= node.at + SAME_MOMENT
       && other.at >= node.at - MINUTE)
@@ -537,7 +539,6 @@ export function ActivityGraph({ playerId, playerName, caseId, around, markers = 
   onMoment: (entry: TimelineEntry, player: PlayerRef) => void;
   onShowInList: (at: number) => void;
 }) {
-  const { can } = useSession();
   const presets = useMemo(() => {
     const now = Date.now();
     const last = (days: number, label: string): Range => ({ from: now - days * DAY, to: now, label });
@@ -1333,7 +1334,7 @@ export function ActivityGraph({ playerId, playerName, caseId, around, markers = 
       ) : null}
 
       <div role="group" aria-label="Show in the window and in the list" className="flex flex-wrap gap-1.5">
-        {GROUPS.filter((group) => group.id !== "flags" || can("flags.view")).map((group) => {
+        {GROUPS.map((group) => {
           const on = !hidden.includes(group.id);
           const count = group.id === "people" ? people : counts.get(group.id) ?? 0;
           return (

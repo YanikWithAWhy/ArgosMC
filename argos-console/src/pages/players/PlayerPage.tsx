@@ -122,7 +122,7 @@ function PlayerTabs({ profile }: { profile: PlayerProfile }) {
   const tabs: Tab[] = [
     { id: "activity", label: "Activity" },
     { id: "punishments", label: "Punishments", count: profile.activePunishments.length },
-    ...(can("flags.view") ? [{ id: "anticheat", label: "Anticheat", count: profile.flags.length }] : []),
+    { id: "anticheat", label: "Anticheat", count: profile.flags.length },
     { id: "team", label: "Team activity" },
     ...(can("players.links") ? [{ id: "links", label: "Linked accounts" }] : []),
     ...(can("players.connections") ? [{ id: "connections", label: "Connections" }] : []),

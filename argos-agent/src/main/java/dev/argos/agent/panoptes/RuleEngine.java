@@ -50,11 +50,12 @@ public final class RuleEngine {
      * What a trigger is about.
      *
      * @param text what the player wrote, {@code null} for triggers without a text
-     * @param detail the check of a flag, the category of a report or the name of a command
+     * @param detail the check of a flag, the category of a report, the name of a command, the victim of a kill
      * @param permission whether the player has a permission
+     * @param staff whether the player has a staff role in Argos
      */
     public record Context(String trigger, UUID player, String text, String detail, String world, String gameMode,
-            Predicate<String> permission, long now) {
+            Predicate<String> permission, long now, boolean staff) {
     }
 
     /**
@@ -184,15 +185,54 @@ public final class RuleEngine {
     private record Sent(String text, long at) {
     }
 
-    /** The hits of one rule on one player that count: those after the count last started over. */
+    /**
+     * The hits of one rule on one player that count: those after the count last started over, all together and by
+     * the trigger's detail, for counts of the same detail.
+     */
     private static final class Count {
 
+        /** So a player who kills many different players cannot fill the memory. */
+        static final int MAX_DETAILS = 64;
+
         final TreeSet<Long> times = new TreeSet<>();
+        final Map<String, TreeSet<Long>> byDetail = new java.util.LinkedHashMap<>();
         long resetAt = Long.MIN_VALUE;
 
         void reset(long at) {
             resetAt = Math.max(resetAt, at);
             times.headSet(at, true).clear();
+            byDetail.values().forEach(detail -> detail.headSet(at, true).clear());
+            byDetail.values().removeIf(TreeSet::isEmpty);
+        }
+
+        void add(long at, String detail, Keep keep) {
+            add(times, at, keep);
+            if (detail != null) {
+                String key = detail.toLowerCase(Locale.ROOT);
+                TreeSet<Long> own = byDetail.remove(key);
+                own = own == null ? new TreeSet<>() : own;
+                add(own, at, keep);
+                // The detail seen last goes to the end; the one not seen longest goes first.
+                byDetail.put(key, own);
+                while (byDetail.size() > MAX_DETAILS) {
+                    byDetail.remove(byDetail.keySet().iterator().next());
+                }
+            }
+        }
+
+        TreeSet<Long> of(String detail) {
+            return detail == null ? new TreeSet<>() : byDetail.getOrDefault(detail.toLowerCase(Locale.ROOT),
+                    new TreeSet<>());
+        }
+
+        private static void add(TreeSet<Long> into, long at, Keep keep) {
+            if (keep.millis() > 0) {
+                into.headSet(at - keep.millis()).clear();
+            }
+            into.add(at);
+            while (into.size() > Math.max(1, keep.times())) {
+                into.pollFirst();
+            }
         }
     }
 
@@ -437,6 +477,7 @@ public final class RuleEngine {
                 }
                 case "permission" -> condition.text() != null && !condition.text().isBlank()
                         && context.permission().test(condition.text().strip());
+                case "staff" -> context.staff();
                 case "server" -> oneOf(condition, serverName.get());
                 case "world" -> oneOf(condition, context.world());
                 case "gamemode" -> oneOf(condition, context.gameMode());
@@ -451,17 +492,13 @@ public final class RuleEngine {
             Count count = RuleEngine.this.count(context.player(), rule.id());
             synchronized (count) {
                 if (!counted) {
-                    Keep keep = current.keep().getOrDefault(rule.id(), Keep.NONE);
-                    count.times.headSet(now - keep.millis()).clear();
-                    count.times.add(now);
-                    while (count.times.size() > Math.max(1, keep.times())) {
-                        count.times.pollFirst();
-                    }
+                    count.add(now, context.detail(), current.keep().getOrDefault(rule.id(), Keep.NONE));
                     counted = true;
                 }
                 long window = Math.max(1, Math.min(MAX_COUNT_MINUTES, condition.minutes() == null ? 10
                         : condition.minutes())) * 60_000L;
-                return count.times.subSet(now - window, true, now, true).size();
+                TreeSet<Long> times = condition.sameDetail() ? count.of(context.detail()) : count.times;
+                return times.subSet(now - window, true, now, true).size();
             }
         }
 
@@ -522,13 +559,14 @@ public final class RuleEngine {
         if (player.facts() != null) {
             facts.put(player.player(), new Facts(player.facts(), now));
         }
+        Compiled current = compiled;
         for (PanoptesPlayer.Hit hit : player.hits()) {
             Count count = count(player.player(), hit.rule());
             synchronized (count) {
                 if (hit.reset()) {
                     count.reset(hit.at());
                 } else if (hit.at() > count.resetAt) {
-                    count.times.add(hit.at());
+                    count.add(hit.at(), hit.detail(), current.keep().getOrDefault(hit.rule(), Keep.NONE));
                 }
             }
         }

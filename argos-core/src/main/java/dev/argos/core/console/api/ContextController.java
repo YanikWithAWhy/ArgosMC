@@ -49,11 +49,6 @@ class ContextController {
         details.addProperty("server", server);
         details.addProperty("at", at.toString());
         audit.record(user.id(), "view_context", player, details);
-        Views.Context context = activity.context(serverId, server, at, at.minus(window), at.plus(window));
-        if (Readable.flags(user)) {
-            return context;
-        }
-        return new Views.Context(context.server(), context.at(), context.from(), context.to(), context.present(),
-                context.entries().stream().filter(entry -> !entry.kind().equals("flag")).toList(), context.truncated());
+        return activity.context(serverId, server, at, at.minus(window), at.plus(window));
     }
 }

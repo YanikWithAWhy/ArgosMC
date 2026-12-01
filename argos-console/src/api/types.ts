@@ -5,7 +5,7 @@ export type Permission =
   | "cases.view" | "cases.take" | "cases.hold" | "cases.decide" | "cases.assign" | "cases.take_over"
   | "cases.correct_others" | "cases.decide_security_ban" | "score.breakdown"
   | "notes.write" | "evidence.add" | "evidence.remove_any"
-  | "flags.view" | "panoptes.view" | "players.connections" | "players.links" | "players.goto" | "players.moment" | "blackbox.watch"
+  | "panoptes.view" | "players.connections" | "players.links" | "players.goto" | "players.moment" | "blackbox.watch"
   | "punish.kick" | "punish.mute" | "punish.security_ban" | "punish.in_game" | "punish.permanent" | "punish.ip"
   | "punish.revoke" | "punish.revoke_any" | "waves.skip" | "appeals.decide"
   | "alerts.reports" | "alerts.punishments" | "alerts.flags" | "alerts.panoptes"
@@ -174,11 +174,12 @@ export interface UnreviewedPlayer {
 }
 
 /** What a rule of Panoptes waits for, see dev.argos.protocol.rpc.PanoptesRules. */
-export type PanoptesTrigger = "chat" | "private" | "sign" | "book" | "command" | "join" | "flag" | "report";
+export type PanoptesTrigger = "chat" | "private" | "sign" | "book" | "command" | "join" | "flag" | "report"
+  | "kill" | "death" | "gamemode" | "teleport" | "punished" | "lifted";
 
 export type PanoptesConditionType =
   | "all" | "any" | "words" | "contains" | "pattern" | "links" | "caps" | "repeat" | "flood" | "length" | "count"
-  | "time" | "playtime" | "first_seen" | "punishments" | "reports" | "banned_alt" | "permission" | "server" | "world" | "gamemode"
+  | "time" | "playtime" | "first_seen" | "punishments" | "reports" | "banned_alt" | "staff" | "permission" | "server" | "world" | "gamemode"
   | "detail";
 
 /** One condition; which fields count depends on the type. */
@@ -195,13 +196,15 @@ export interface PanoptesCondition {
   hours?: number;
   days?: number;
   below?: boolean;
+  /** For a count: only the times with this trigger's detail, e.g. kills of the same victim */
+  sameDetail?: boolean;
   from?: string;
   to?: string;
 }
 
 export type PanoptesActionType =
   | "warn" | "censor" | "block" | "shadow" | "message" | "slow" | "notify" | "open_case" | "punish" | "command"
-  | "reset_count" | "stop";
+  | "reset_count" | "stop" | "kick" | "mute" | "record";
 
 export interface PanoptesAction {
   type: PanoptesActionType;
@@ -706,8 +709,7 @@ export interface Dashboard {
   mine: number;
   securityBans: number;
   reportsToday: number;
-  /** null for staff who may not read anticheat flags */
-  flagsLastHour: number | null;
+  flagsLastHour: number;
   playersOnline: number;
   serversConnected: number;
   serversTotal: number;

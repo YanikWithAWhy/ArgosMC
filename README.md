@@ -125,8 +125,8 @@ which are ordinary roles Managers can change, rename or delete:
 
 | Role | Starts with |
 |---|---|
-| Supporter | reads cases, player files and punishments, to answer questions in support; no anticheat flags and nothing of Panoptes |
-| Moderator | takes cases and decides the ones they took, and sees anticheat flags and what Panoptes caught; kicks and short mutes in game |
+| Supporter | reads cases, player files and punishments, to answer questions in support; of Panoptes only what a rule did, not the texts it caught |
+| Moderator | takes cases and decides the ones they took, and sees what Panoptes caught; kicks and short mutes in game |
 | Senior Moderator | also security bans, permanent and IP bans, cases with a security ban, handing cases to others, revoking punishments of lower ranks |
 | Admin | also what a score is made of and country, provider and VPN use of a player's connections (both logged), revoking any punishment, the audit log |
 | Manager | everything, always; the only role that manages staff, roles and Console accounts. It stays on top and cannot be changed |
@@ -326,13 +326,16 @@ When: chat message, private message
 | Joining a server | once the Core told the server what it knows about the player |
 | Anticheat flag | at most once a minute per check; silent checks do not count |
 | Reported | someone reported the player |
+| Killing a player, dying | the detail is the victim, or the killer or cause such as `lava` |
+| Game mode change, teleport | the new game mode; how the player was teleported (command, plugin or portal) |
+| Punished, punishment lifted | the detail is the kind, such as `mute`; these rules cannot punish, kick or mute themselves |
 
 | Conditions | |
 |---|---|
 | Text | a word of the enabled lists (also written with digits, look-alike letters, stretched or spelt out, but not inside other words), words of the rule's own, a link, a regular expression, mostly capitals, the same text again, writing too fast, a long text |
-| Count and time | the n-th time the rule got here for the player within some minutes; time of day and days of the week |
-| Player | time played in the network, first joined, earlier punishments, open cases, linked to a banned account, a permission |
-| Place and event | server, world, game mode; the check of a flag, the category of a report or the name of a command |
+| Count and time | the n-th time the rule got here for the player within some minutes, also only for the same detail (such as three kills of the same victim within two minutes, against spawn killing); time of day and days of the week |
+| Player | time played in the network, first joined, earlier punishments, open cases, linked to a banned account, staff, a permission |
+| Place and event | server, world, game mode; the detail: the check of a flag, the category of a report, the name of a command, the victim of a kill, and so on |
 
 Conditions combine with *all of* and *any of*, in groups, and each can be turned around with *not*.
 
@@ -340,7 +343,7 @@ Conditions combine with *all of* and *any of*, in groups, and each can be turned
 |---|---|
 | For the text | let it through and remind the player, censor it (listed words and matches become stars), block it and tell the player why, shadow block it (only the player sees it, as if it was sent) |
 | For the player | a message of your own, slowing them down (one text every few seconds for a while) |
-| For staff | telling staff online (permission `alerts.panoptes`), opening a case, punishing for a reason from the catalogue |
+| For staff | telling staff online (permission `alerts.panoptes`), opening a case, punishing for a reason from the catalogue, kicking, muting for up to an hour (both with a reason the player sees; never staff), saving a blackbox recording of the minute before |
 | Other | running a console command on the server (`%player%`, `%uuid%`, `%server%`, `%rule%`; needs the permission `panoptes.commands`, which no role has from the start), starting the count over, stopping the rules below |
 
 When several rules decide about one text, the strongest wins: remind, censor, block, shadow block. The count follows

@@ -272,6 +272,26 @@ public class PunishmentService {
         return info;
     }
 
+    /**
+     * A kick or a mute of at most an hour by Panoptes, with no issuer; the player sees the justification as the
+     * reason. Staff are never kicked or muted this way, and only an online player is kicked.
+     *
+     * @param duration of a mute; {@code null} for a kick
+     * @return what was issued, if anything
+     */
+    @Transactional
+    public Optional<PunishmentInfo> immediateAutomatically(KnownPlayer target, PunishmentType type, Duration duration,
+            String justification) {
+        if (staff.roleOf(target.id()).isPresent() || type == PunishmentType.KICK && !online.isOnline(target.id())) {
+            return Optional.empty();
+        }
+        Instant now = Instant.now();
+        Instant ends = type == PunishmentType.KICK ? now : now.plus(duration);
+        long id = punishments.insert(new NewPunishment(target.id(), type, List.of(), List.of(), justification, null,
+                null, null, PunishmentSource.PANOPTES, cases.openCaseOf(target.id()).orElse(null), now, ends));
+        return Optional.of(punishments.info(id));
+    }
+
     /** Immediate mute of at most an hour, e.g. against a spam wave. */
     @Transactional
     public PunishmentInfo quickMute(QuickMuteRequest request) {

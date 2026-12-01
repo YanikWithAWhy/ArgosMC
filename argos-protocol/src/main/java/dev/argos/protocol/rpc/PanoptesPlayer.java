@@ -21,8 +21,13 @@ public record PanoptesPlayer(UUID player, Facts facts, List<Hit> hits) {
      * @param rule the rule's id
      * @param at when, in epoch milliseconds
      * @param reset whether the count of the rule started over here
+     * @param detail the trigger's detail, for counts of the same detail; {@code null} if it had none
      */
-    public record Hit(long rule, long at, boolean reset) {
+    public record Hit(long rule, long at, boolean reset, String detail) {
+
+        public Hit(long rule, long at, boolean reset) {
+            this(rule, at, reset, null);
+        }
     }
 
     /**

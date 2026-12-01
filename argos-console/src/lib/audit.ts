@@ -18,6 +18,8 @@ const ACTION_NAMES: Record<string, string> = {
   view_score_breakdown: "Looked at a score breakdown",
   view_context: "Opened “Around this moment”",
   panoptes_punished: "Punished automatically (Panoptes)",
+  panoptes_kicked: "Kicked automatically (Panoptes)",
+  panoptes_muted: "Muted automatically (Panoptes)",
   panoptes_rule_created: "Added a Panoptes rule",
   panoptes_rule_updated: "Changed a Panoptes rule",
   panoptes_rule_deleted: "Deleted a Panoptes rule",

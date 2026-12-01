@@ -19,6 +19,7 @@ import dev.argos.core.staff.Permission;
 import dev.argos.core.staff.StaffAlerts;
 import dev.argos.core.support.Sql;
 import dev.argos.protocol.Push;
+import dev.argos.protocol.PunishmentType;
 import dev.argos.protocol.ServerRole;
 import dev.argos.protocol.rpc.PanoptesPlayer;
 import dev.argos.protocol.rpc.PanoptesRules;
@@ -109,7 +110,7 @@ public class Panoptes {
             // The other servers count it too, should the player come over.
             connections.push(connection -> connection.hello().role() == ServerRole.AGENT
                     && connection.server().id() != serverId, Topics.PANOPTES_PLAYER, new PanoptesPlayer(player, null,
-                    List.of(new PanoptesPlayer.Hit(ruleId, at.toEpochMilli(), reset))));
+                    List.of(new PanoptesPlayer.Hit(ruleId, at.toEpochMilli(), reset, detail))));
         }
         if (testMode || rule.isEmpty()) {
             return;
@@ -136,6 +137,10 @@ public class Panoptes {
                 case PanoptesRules.PUNISH -> punish(target, rule.get(), action.has("reasonId")
                         && !action.get("reasonId").isJsonNull() ? action.get("reasonId").getAsLong() : null, hitId,
                         shown);
+                case PanoptesRules.KICK -> immediate(target, ruleName, PunishmentType.KICK, null, note);
+                case PanoptesRules.MUTE -> immediate(target, ruleName, PunishmentType.MUTE,
+                        Duration.ofMinutes(Math.clamp(action.has("minutes") && !action.get("minutes").isJsonNull()
+                                ? action.get("minutes").getAsInt() : 10, 1, PanoptesRules.MAX_MUTE_MINUTES)), note);
                 default -> {
                 }
             }
@@ -229,6 +234,22 @@ public class Panoptes {
         if (!issued.isEmpty()) {
             publisher.issued(NAME, issued);
         }
+    }
+
+    /**
+     * A kick or a short mute, as staff give them in game: the reason the player sees is the action's text, or the
+     * rule's name.
+     */
+    private void immediate(KnownPlayer player, String ruleName, PunishmentType type, Duration duration, String note) {
+        String reason = note == null || note.isBlank() ? ruleName : note.strip();
+        punishments.immediateAutomatically(player, type, duration, reason).ifPresent(info -> {
+            JsonObject details = new JsonObject();
+            details.addProperty("rule", ruleName);
+            details.addProperty("punishment", info.id());
+            audit.record(null, type == PunishmentType.KICK ? "panoptes_kicked" : "panoptes_muted", player.id(),
+                    details);
+            publisher.issued(NAME, List.of(info));
+        });
     }
 
     private static JsonArray ids(List<PunishmentInfo> punishments) {

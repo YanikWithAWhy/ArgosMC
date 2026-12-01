@@ -21,8 +21,14 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import dev.argos.protocol.rpc.PunishmentInfo;
 import org.bukkit.event.block.SignChangeEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
+import org.bukkit.event.player.PlayerGameModeChangeEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
+import org.bukkit.event.player.PlayerTeleportEvent.TeleportCause;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerEditBookEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
@@ -30,8 +36,9 @@ import org.bukkit.inventory.meta.BookMeta;
 
 /**
  * Runs Panoptes' rules on this server: on chat, private messages, other commands, signs and books before anyone
- * sees them, and when a player joins, is flagged or reported. Carries out what the rules decided here, and reports
- * every rule that did something to the Core, which notifies staff, opens cases and punishes.
+ * sees them, and when a player joins, is flagged or reported, kills or dies, changes game mode, is teleported, or gets
+ * or loses a punishment. Carries out what the rules decided here, and reports every rule that did something to the
+ * Core, which notifies staff, opens cases, punishes, kicks and mutes.
  */
 final class PanoptesListener implements Listener {
 
@@ -40,6 +47,9 @@ final class PanoptesListener implements Listener {
     /** How long a join waits for what the Core knows about the player, at most. */
     private static final long JOIN_WAIT_TICKS = 100;
     private static final Pattern COLOR_CODE = Pattern.compile("&([0-9a-fk-orA-FK-OR])");
+    /** Teleports someone did on purpose, or that took a player to another world; not those of pearls or beds. */
+    private static final Set<TeleportCause> TELEPORTS = Set.of(TeleportCause.COMMAND, TeleportCause.PLUGIN,
+            TeleportCause.SPECTATE, TeleportCause.NETHER_PORTAL, TeleportCause.END_PORTAL, TeleportCause.END_GATEWAY);
 
     private final ArgosAgentPlugin plugin;
     private final RuleEngine rules;
@@ -164,6 +174,62 @@ final class PanoptesListener implements Listener {
         }
     }
 
+    /** A kill for the killer, with the victim as detail, and a death for the victim, with killer or cause. */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onDeath(PlayerDeathEvent event) {
+        Player victim = event.getEntity();
+        Player killer = victim.getKiller();
+        if (killer != null && !killer.equals(victim) && rules.watches(PanoptesRules.KILL)) {
+            run(killer, PanoptesRules.KILL, null, victim.getName());
+        }
+        if (rules.watches(PanoptesRules.DEATH)) {
+            EntityDamageEvent damage = victim.getLastDamageCause();
+            String cause = killer != null ? killer.getName()
+                    : damage == null ? "unknown" : damage.getCause().name().toLowerCase(Locale.ROOT);
+            run(victim, PanoptesRules.DEATH, null, cause);
+        }
+    }
+
+    /** Runs once the new game mode is set, so the game mode condition sees it. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onGameMode(PlayerGameModeChangeEvent event) {
+        if (!rules.watches(PanoptesRules.GAMEMODE)) {
+            return;
+        }
+        UUID playerId = event.getPlayer().getUniqueId();
+        String mode = event.getNewGameMode().name().toLowerCase(Locale.ROOT);
+        plugin.getServer().getScheduler().runTask(plugin, () -> {
+            Player player = plugin.getServer().getPlayer(playerId);
+            if (player != null) {
+                run(player, PanoptesRules.GAMEMODE, null, mode);
+            }
+        });
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onTeleport(PlayerTeleportEvent event) {
+        if (TELEPORTS.contains(event.getCause()) && rules.watches(PanoptesRules.TELEPORT)) {
+            run(event.getPlayer(), PanoptesRules.TELEPORT, null, event.getCause().name().toLowerCase(Locale.ROOT));
+        }
+    }
+
+    /** The player got a punishment, if they are here; called on the server's thread. */
+    void punished(PunishmentInfo punishment) {
+        onPlayer(punishment, PanoptesRules.PUNISHED);
+    }
+
+    /** A ban or mute of the player was taken back, if they are here; called on the server's thread. */
+    void lifted(PunishmentInfo punishment) {
+        onPlayer(punishment, PanoptesRules.LIFTED);
+    }
+
+    private void onPlayer(PunishmentInfo punishment, String trigger) {
+        Player player = plugin.getServer().getPlayer(punishment.playerId());
+        if (player != null && rules.watches(trigger)) {
+            run(player, trigger, null, punishment.type().name().toLowerCase(Locale.ROOT));
+        }
+    }
+
     /** A check flagged the player, the first time in a while. */
     void flagged(UUID playerId, String check) {
         Player player = plugin.getServer().getPlayer(playerId);
@@ -193,7 +259,8 @@ final class PanoptesListener implements Listener {
     private RuleEngine.Outcome run(Player player, String trigger, String text, String detail) {
         RuleEngine.Outcome outcome = rules.run(new RuleEngine.Context(trigger, player.getUniqueId(), text, detail,
                 player.getWorld().getName(), player.getGameMode().name().toLowerCase(Locale.ROOT),
-                player::hasPermission, System.currentTimeMillis()));
+                player::hasPermission, System.currentTimeMillis(),
+                plugin.roster().memberOf(player.getUniqueId()).isPresent()));
         for (RuleEngine.Fired fired : outcome.fired()) {
             report(player, trigger, text, detail, fired);
         }
@@ -220,6 +287,12 @@ final class PanoptesListener implements Listener {
                             action.seconds() == null ? 5 : action.seconds(),
                             action.minutes() == null ? 5 : action.minutes(), System.currentTimeMillis());
                     case PanoptesRules.COMMAND_ACTION -> command(action, player, fired);
+                    case PanoptesRules.RECORD -> {
+                        Blackbox blackbox = plugin.blackbox();
+                        if (blackbox != null) {
+                            blackbox.requested(player.getUniqueId(), fired.rule().name());
+                        }
+                    }
                     default -> {
                     }
                 }

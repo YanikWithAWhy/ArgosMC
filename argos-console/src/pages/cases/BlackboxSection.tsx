@@ -11,7 +11,7 @@ export interface BlackboxSummary {
   id: number;
   at: string;
   server: string;
-  trigger: "flag" | "report";
+  trigger: "flag" | "report" | "panoptes";
   detail: string | null;
   hits: number;
   replay: boolean;
@@ -91,7 +91,7 @@ export function Recording({ item }: { item: BlackboxSummary }) {
     <li className="flex flex-col gap-2 rounded-md border border-line px-3 py-2">
       <div className="flex flex-wrap items-center gap-3">
         <Clapperboard aria-hidden className="size-4 text-teal" />
-        <span className="font-medium">{item.trigger === "flag" ? "Flagged" : "Reported"}
+        <span className="font-medium">{item.trigger === "flag" ? "Flagged" : item.trigger === "panoptes" ? "Panoptes" : "Reported"}
           {item.detail ? <span className="font-normal text-ink-2">: {item.detail}</span> : null}</span>
         <span className="text-[0.8125rem] text-ink-3">{item.server}, {formatDateTime(item.at)}</span>
         <span className="ml-auto flex gap-1">

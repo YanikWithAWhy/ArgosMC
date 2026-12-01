@@ -13,8 +13,10 @@ import dev.argos.protocol.rpc.ErrorCodes;
 import dev.argos.protocol.rpc.PunishmentInfo;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -100,22 +102,32 @@ class PlayerController {
         Set<String> selected = kinds == null || kinds.isBlank() ? PlayerQueries.TIMELINE_KINDS
                 : Arrays.stream(kinds.split(",")).map(kind -> kind.strip().toLowerCase(Locale.ROOT))
                         .filter(PlayerQueries.TIMELINE_KINDS::contains).collect(Collectors.toUnmodifiableSet());
-        selected = selected.stream()
-                .filter(kind -> !kind.equals("flag") || Readable.flags(user))
-                .filter(kind -> !kind.equals("filtered") || Readable.panoptes(user))
-                .collect(Collectors.toUnmodifiableSet());
         int size = limit != null ? Math.clamp(limit, 1, TIMELINE_MAX_LIMIT)
                 : after == null ? TIMELINE_LIMIT : SESSION_TIMELINE_LIMIT;
-        return queries.timeline(id, before == null ? Instant.now() : before, after, size, selected);
+        Views.Timeline timeline = queries.timeline(id, before == null ? Instant.now() : before, after, size, selected);
+        // What Panoptes caught needs panoptes.view; whoever manages Panoptes reads it too. Without it, only the
+        // title: that a rule did something, which one and what, never the text the player wrote.
+        if (user.role().has(Permission.PANOPTES_VIEW) || user.role().has(Permission.PANOPTES_MANAGE)) {
+            return timeline;
+        }
+        return new Views.Timeline(timeline.entries().stream().map(PlayerController::titleOnly).toList(),
+                timeline.next());
+    }
+
+    private static Views.TimelineEntry titleOnly(Views.TimelineEntry entry) {
+        if (!entry.kind().equals("filtered")) {
+            return entry;
+        }
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("server", entry.data().get("server"));
+        return new Views.TimelineEntry(entry.kind(), entry.at(), entry.title(), null, data);
     }
 
     /** Visits to the network, newest first, with where the player went and how much happened in each. */
     @GetMapping("/{id}/sessions")
     Views.Sessions sessions(ConsoleUser user, @PathVariable UUID id, @RequestParam(required = false) Instant before) {
         access.require(user, Permission.CASES_VIEW);
-        Views.Sessions sessions = activity.sessions(id, before == null ? Instant.now() : before, SESSIONS_LIMIT);
-        return Readable.flags(user) ? sessions : new Views.Sessions(
-                sessions.sessions().stream().map(Views.SessionSummary::withoutFlags).toList(), sessions.next());
+        return activity.sessions(id, before == null ? Instant.now() : before, SESSIONS_LIMIT);
     }
 
     /**
@@ -145,7 +157,7 @@ class PlayerController {
     @GetMapping("/{id}/cases")
     List<Views.CaseRow> cases(ConsoleUser user, @PathVariable UUID id) {
         access.require(user, Permission.CASES_VIEW);
-        return Readable.rows(user, cases.ofPlayer(id));
+        return cases.ofPlayer(id);
     }
 
     /** Country, provider and VPN of the hashed addresses. Never the addresses themselves; Argos has none. */

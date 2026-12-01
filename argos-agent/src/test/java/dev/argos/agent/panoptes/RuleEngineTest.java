@@ -41,8 +41,12 @@ class RuleEngineTest {
     }
 
     private RuleEngine.Outcome run(String trigger, String text, long now) {
-        return rules.run(new RuleEngine.Context(trigger, player, text, null, "world", "survival",
-                permissions::contains, now));
+        return run(trigger, text, null, now, false);
+    }
+
+    private RuleEngine.Outcome run(String trigger, String text, String detail, long now, boolean staff) {
+        return rules.run(new RuleEngine.Context(trigger, player, text, detail, "world", "survival",
+                permissions::contains, now, staff));
     }
 
     private boolean stopped(String text) {
@@ -255,6 +259,57 @@ class RuleEngineTest {
     }
 
     @Test
+    void killsOfTheSameVictimCountApartFromOthers() {
+        long now = 1_000_000;
+        use("", rule(15, """
+                [{"if": {"type": "count", "count": 3, "minutes": 2, "sameDetail": true},
+                  "then": [{"do": {"type": "notify"}}]}]
+                """, PanoptesRules.KILL));
+
+        assertTrue(run(PanoptesRules.KILL, null, "Steve", now, false).actions().isEmpty());
+        assertTrue(run(PanoptesRules.KILL, null, "Alex", now + 1_000, false).actions().isEmpty());
+        assertTrue(run(PanoptesRules.KILL, null, "steve", now + 2_000, false).actions().isEmpty(),
+                "Alex does not count for Steve; names count without regard to case");
+        assertEquals(PanoptesRules.NOTIFY,
+                run(PanoptesRules.KILL, null, "Steve", now + 3_000, false).actions().getFirst().type());
+        assertTrue(run(PanoptesRules.KILL, null, "Alex", now + 4_000, false).actions().isEmpty());
+        assertTrue(run(PanoptesRules.KILL, null, "Steve", now + 200_000, false).actions().isEmpty(),
+                "the earlier kills are out of the two minutes");
+    }
+
+    @Test
+    void killsCountedOnOtherServersCountForTheSameVictim() {
+        long now = 1_000_000;
+        use("", rule(16, """
+                [{"if": {"type": "count", "count": 3, "minutes": 2, "sameDetail": true},
+                  "then": [{"do": {"type": "notify"}}]}]
+                """, PanoptesRules.KILL));
+        rules.learn(new PanoptesPlayer(player, null, List.of(new PanoptesPlayer.Hit(16, now - 2_000, false, "Steve"),
+                new PanoptesPlayer.Hit(16, now - 1_000, false, "Alex"))), now);
+        assertTrue(run(PanoptesRules.KILL, null, "Steve", now, false).actions().isEmpty());
+
+        rules.learn(new PanoptesPlayer(player, null, List.of(new PanoptesPlayer.Hit(16, now + 500, false, "Steve"))),
+                now + 500);
+        assertEquals(PanoptesRules.NOTIFY,
+                run(PanoptesRules.KILL, null, "Steve", now + 1_000, false).actions().getFirst().type());
+    }
+
+    @Test
+    void aGameModeRuleCanLeaveStaffAlone() {
+        long now = 1_000_000;
+        use("", rule(17, """
+                [{"if": {"type": "all", "of": [{"type": "staff", "not": true},
+                                               {"type": "detail", "values": ["creative"]}]},
+                  "then": [{"do": {"type": "kick"}}]}]
+                """, PanoptesRules.GAMEMODE));
+
+        assertTrue(run(PanoptesRules.GAMEMODE, null, "creative", now, true).actions().isEmpty(), "staff");
+        assertTrue(run(PanoptesRules.GAMEMODE, null, "survival", now, false).actions().isEmpty(), "survival");
+        assertEquals(PanoptesRules.KICK,
+                run(PanoptesRules.GAMEMODE, null, "creative", now, false).actions().getFirst().type());
+    }
+
+    @Test
     void placeTimeAndDetailAreChecked() {
         use("", rule(14, """
                 [{"if": {"type": "all", "of": [{"type": "server", "values": ["Lobby"]}, {"type": "detail", "values": ["Fly"]},
@@ -271,7 +326,7 @@ class RuleEngineTest {
 
     private List<RuleEngine.Fired> flagged(String check, long now) {
         return rules.run(new RuleEngine.Context(PanoptesRules.FLAG, player, null, check, "world", "survival",
-                permissions::contains, now)).fired();
+                permissions::contains, now, false)).fired();
     }
 
     @Test

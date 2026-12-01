@@ -15,7 +15,7 @@ import { Field, Input } from "../../../ui/Field";
 import { Toggle } from "../../../ui/Toggle";
 import {
   ACTIONS, CONDITIONS, DAYS, GAME_MODES, MAX_SPAN_MINUTES, newAction, newCondition, PANOPTES_KEY, SPAN_UNITS, spanUnit,
-  TEXT_CONDITIONS, TEXT_TRIGGERS, TRIGGERS, usesCommand,
+  PUNISHING_ACTIONS, PUNISHMENT_TRIGGERS, TEXT_CONDITIONS, TEXT_TRIGGERS, TRIGGERS, usesCommand,
 } from "./model";
 
 
@@ -70,6 +70,8 @@ function forSaving(blocks: PanoptesBlock[]): PanoptesBlock[] {
 /** Shared by every block of the form. */
 interface Context {
   text: boolean;
+  /** The rule waits for punishments, so it may not punish itself */
+  punishments: boolean;
   mayCommand: boolean;
   reasons: { id: number; name: string }[];
 }
@@ -99,6 +101,7 @@ function RuleForm({ rule, mayCommand }: { rule: PanoptesRule | null; mayCommand:
   const remove = useMutation({ mutationFn: () => del<PanoptesOverview>(`/panoptes/rules/${rule!.id}`), onSuccess: done });
   const context: Context = {
     text: triggers.some((trigger) => TEXT_TRIGGERS.includes(trigger)),
+    punishments: triggers.some((trigger) => PUNISHMENT_TRIGGERS.includes(trigger)),
     mayCommand,
     reasons: (catalog.data ?? []).filter((reason) => reason.active),
   };
@@ -508,7 +511,13 @@ function ConditionParams({ condition, onChange }: { condition: PanoptesCondition
       return <><span className={muted}>at least</span>
         <NumberInput label="Times" min={1} max={1000} value={condition.count} onChange={(count) => set({ count })} />
         <span className={muted}>times within</span>
-        <SpanInput minutes={condition.minutes ?? 10} onChange={(minutes) => set({ minutes })} /></>;
+        <SpanInput minutes={condition.minutes ?? 10} onChange={(minutes) => set({ minutes })} />
+        <label className="flex items-center gap-1.5 text-[0.875rem] text-ink-2"
+          title="Only times with the same detail count, e.g. kills of the same victim or flags of the same check">
+          <input type="checkbox" checked={condition.sameDetail ?? false}
+            onChange={(event) => set({ sameDetail: event.target.checked || undefined })} className="accent-[var(--teal)]" />
+          same detail only
+        </label></>;
     case "time":
       return <><span className={muted}>from</span>
         <input type="time" className="field w-auto py-1" aria-label="From" value={condition.from ?? ""}
@@ -558,7 +567,7 @@ function ConditionParams({ condition, onChange }: { condition: PanoptesCondition
       return <ValuesInput values={condition.values} onChange={(values) => set({ values })} label="Worlds" placeholder="world, world_nether" />;
     case "detail":
       return <ValuesInput values={condition.values} onChange={(values) => set({ values })} label="Checks, categories or commands"
-        placeholder="Fly, chat, tpa" />;
+        placeholder="Fly, Steve, creative, tpa" />;
     case "gamemode":
       return (
         <span className="flex flex-wrap gap-1" role="group" aria-label="Game modes">
@@ -597,7 +606,8 @@ function ActionEditor({ action, onChange, context }: {
         onChange={(event) => onChange(newAction(event.target.value as PanoptesActionType))}>
         {ACTIONS.map((entry) => (
           <option key={entry.value} value={entry.value}
-            disabled={entry.value === "command" && !context.mayCommand && action.type !== "command"}>
+            disabled={entry.value === "command" && !context.mayCommand && action.type !== "command"
+              || context.punishments && PUNISHING_ACTIONS.includes(entry.value) && action.type !== entry.value}>
             {entry.label}
           </option>
         ))}
@@ -606,6 +616,16 @@ function ActionEditor({ action, onChange, context }: {
       {action.type === "block" ? textInput("Reason", "Shown to the player (optional)") : null}
       {action.type === "message" ? textInput("Message", "&eHello %player%, …", true) : null}
       {action.type === "notify" ? textInput("Note for staff", "Note for staff (optional)") : null}
+      {action.type === "kick" ? textInput("Reason", "Reason for the player (optional, else the rule's name)") : null}
+      {action.type === "mute" ? (
+        <><span className={muted}>for</span>
+          <NumberInput label="Minutes" min={1} max={60} value={action.minutes ?? 10} onChange={(minutes) => set({ minutes })} />
+          <span className={muted}>min</span>
+          {textInput("Reason", "Reason for the player (optional)")}</>
+      ) : null}
+      {context.punishments && PUNISHING_ACTIONS.includes(action.type) ? (
+        <span className="text-[0.8125rem] text-p1">A rule on punishments cannot punish, kick or mute.</span>
+      ) : null}
       {action.type === "command" ? (
         <input className="field min-w-[14rem] flex-1 py-1 font-mono text-[0.8125rem]" aria-label="Command"
           value={action.text ?? ""} maxLength={256} required disabled={!context.mayCommand} placeholder="warn %player% Spam"
@@ -625,7 +645,7 @@ function ActionEditor({ action, onChange, context }: {
           {context.reasons.map((reason) => <option key={reason.id} value={reason.id}>{reason.name}</option>)}
         </select>
       ) : null}
-      {["censor", "shadow", "open_case", "reset_count", "stop"].includes(action.type)
+      {["censor", "shadow", "open_case", "reset_count", "stop", "record"].includes(action.type)
         ? <span className="text-[0.8125rem] text-ink-3">{hint}</span> : null}
     </>
   );

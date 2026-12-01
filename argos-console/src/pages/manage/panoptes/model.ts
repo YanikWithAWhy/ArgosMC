@@ -12,7 +12,17 @@ export const TRIGGERS: { value: PanoptesTrigger; label: string; hint: string }[]
   { value: "join", label: "Joining a server", hint: "After the Core has sent the player’s data" },
   { value: "flag", label: "Anticheat flag", hint: "At most once a minute per check" },
   { value: "report", label: "Reported", hint: "Someone reported the player" },
+  { value: "kill", label: "Killing a player", hint: "The detail is the victim" },
+  { value: "death", label: "Dying", hint: "The detail is the killer, or the cause such as lava" },
+  { value: "gamemode", label: "Game mode change", hint: "The detail is the new game mode" },
+  { value: "teleport", label: "Teleport", hint: "By command, plugin or portal; the detail is how" },
+  { value: "punished", label: "Punished", hint: "The detail is the kind, such as mute" },
+  { value: "lifted", label: "Punishment lifted", hint: "A ban or mute taken back" },
 ];
+
+/** Rules on these may not punish, kick or mute, or they would set themselves off again. */
+export const PUNISHMENT_TRIGGERS: PanoptesTrigger[] = ["punished", "lifted"];
+export const PUNISHING_ACTIONS: PanoptesActionType[] = ["punish", "kick", "mute"];
 
 export const TEXT_TRIGGERS: PanoptesTrigger[] = ["chat", "private", "sign", "book", "command"];
 
@@ -39,11 +49,12 @@ export const CONDITIONS: { value: Exclude<PanoptesConditionType, "all" | "any">;
   { value: "punishments", label: "Earlier punishments", group: "Player" },
   { value: "reports", label: "Open cases", group: "Player" },
   { value: "banned_alt", label: "Linked to a banned account", group: "Player" },
+  { value: "staff", label: "Is staff", group: "Player" },
   { value: "permission", label: "Has a permission", group: "Player" },
   { value: "server", label: "Server", group: "Place and event" },
   { value: "world", label: "World", group: "Place and event" },
   { value: "gamemode", label: "Game mode", group: "Place and event" },
-  { value: "detail", label: "Check, category or command", group: "Place and event" },
+  { value: "detail", label: "Detail: check, victim, command…", group: "Place and event" },
 ];
 
 export const TEXT_CONDITIONS = new Set(CONDITIONS.filter((condition) => condition.text).map((condition) => condition.value));
@@ -59,6 +70,9 @@ export const ACTIONS: { value: PanoptesActionType; label: string; hint: string }
   { value: "notify", label: "Tell staff online", hint: "Staff with Panoptes alerts see it in chat" },
   { value: "open_case", label: "Open a case", hint: "For staff to review. Uses the player’s open case if there is one." },
   { value: "punish", label: "Punish", hint: "For a catalogue reason, with a case that is closed at once" },
+  { value: "kick", label: "Kick", hint: "Off the network; they can join again. Never staff." },
+  { value: "mute", label: "Mute", hint: "For up to an hour, like a quick mute. Never staff." },
+  { value: "record", label: "Save a recording", hint: "The minute before, as with a flag; needs the blackbox" },
   { value: "command", label: "Run a command", hint: "Runs as the server console. Needs its own permission." },
   { value: "reset_count", label: "Start the count over", hint: "The next time counts as the first again" },
   { value: "stop", label: "Stop", hint: "No further rule runs for this" },
@@ -78,6 +92,9 @@ export const ACTION_DONE: Record<PanoptesActionType, string> = {
   notify: "told staff",
   open_case: "opened a case",
   punish: "punished",
+  kick: "kicked",
+  mute: "muted",
+  record: "saved a recording",
   command: "ran a command",
   reset_count: "count started over",
   stop: "stopped further rules",
@@ -155,6 +172,8 @@ export function newAction(type: PanoptesActionType): PanoptesAction {
   switch (type) {
     case "slow":
       return { type, seconds: 5, minutes: 5 };
+    case "mute":
+      return { type, minutes: 10 };
     case "punish":
       return { type, reasonId: null };
     case "message":
@@ -192,7 +211,10 @@ export function describeCondition(condition: PanoptesCondition): string {
       case "length":
         return `${condition.count ?? 100} characters or more`;
       case "count":
-        return `this rule got here at least ${plural(condition.count, "time")} within ${describeSpan(condition.minutes ?? 10)}`;
+        return `this rule got here at least ${plural(condition.count, "time")}`
+          + `${condition.sameDetail ? " for the same detail" : ""} within ${describeSpan(condition.minutes ?? 10)}`;
+      case "staff":
+        return "is staff";
       case "time":
         return `between ${condition.from || "00:00"} and ${condition.to || "24:00"}${condition.values?.length
           ? ` on ${condition.values.map((day) => day.slice(0, 1) + day.slice(1).toLowerCase()).join(", ")}` : ""}`;
@@ -230,6 +252,10 @@ export function describeAction(action: PanoptesAction, reasonName: (id: number |
       return `punish for ${reasonName(action.reasonId)}`;
     case "slow":
       return `slow down to every ${action.seconds ?? 5} s for ${action.minutes ?? 5} min`;
+    case "mute":
+      return `mute for ${action.minutes ?? 10} min${action.text ? `: “${action.text}”` : ""}`;
+    case "kick":
+      return action.text ? `kick: “${action.text}”` : "kick";
     case "message":
       return `message: “${action.text ?? ""}”`;
     case "command":

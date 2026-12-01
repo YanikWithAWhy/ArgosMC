@@ -145,6 +145,8 @@ public final class ArgosAgentPlugin extends JavaPlugin {
         consoleCommand.bind(client);
         panoptesListener = new PanoptesListener(this, panoptes);
         flags.onFirstFlag((playerId, source, check) -> panoptesListener.flagged(playerId, check));
+        punishments.onAdded(punishment -> sync(() -> panoptesListener.punished(punishment)));
+        punishments.onRevoked(punishment -> sync(() -> panoptesListener.lifted(punishment)));
         if (config.recording().blackbox()) {
             blackbox = new Blackbox(this, config.recording().blackboxEntities());
             flags.onAnyFirstFlag(blackbox::flagged);

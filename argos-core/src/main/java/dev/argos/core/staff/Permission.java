@@ -22,10 +22,9 @@ public enum Permission {
     CASES_SECURITY_BAN("cases.decide_security_ban", "Cases",
             "Give the verdict on cases whose player is locked by a security ban", true),
     SCORE_BREAKDOWN("score.breakdown", "Cases", "See what a case's score is made of; every look is logged", true),
-    FLAGS_VIEW("flags.view", "Cases",
-            "See the anticheat flags of players and cases, and the anticheat checks page", true),
+    /** Without it, a player's activity shows only the titles of what Panoptes did, never the texts. */
     PANOPTES_VIEW("panoptes.view", "Cases",
-            "See Panoptes' rules and word lists, and what they caught in a player's activity", true),
+            "See Panoptes' rules and word lists, and the texts they caught in a player's activity", true),
 
     NOTES_WRITE("notes.write", "Notes and evidence",
             "Write notes only staff see, and mark moments in a player's activity", true),

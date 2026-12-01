@@ -92,9 +92,7 @@ export function OverviewPage() {
             <dl className="m-0 flex flex-col gap-2.5">
               <Stat label="Players online" value={data.playersOnline} />
               <Stat label="Reports in 24 hours" value={data.reportsToday} />
-              {data.flagsLastHour !== null ? (
-                <Stat label="Anticheat flags in the last hour" value={data.flagsLastHour} />
-              ) : null}
+              <Stat label="Anticheat flags in the last hour" value={data.flagsLastHour} />
               <Stat label="Servers connected" value={`${data.serversConnected} of ${data.serversTotal}`} />
             </dl>
           </section>

@@ -62,6 +62,7 @@ final class Blackbox implements Listener {
     private final Map<UUID, BlackboxBuffer> buffers = new ConcurrentHashMap<>();
     private final Map<UUID, Long> lastFlag = new ConcurrentHashMap<>();
     private final Map<UUID, Long> lastReport = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> lastRequest = new ConcurrentHashMap<>();
     private final BlackboxEntities entities;
     private final BlackboxBlocks blocks;
     private final BlackboxTerrain terrain;
@@ -223,12 +224,20 @@ final class Blackbox implements Listener {
         }
         lastFlag.remove(id);
         lastReport.remove(id);
+        lastRequest.remove(id);
     }
 
     /** A check flagged the player, its first flag in a while; may come from any thread. */
     void flagged(UUID player, String source, String check) {
         if (cooledDown(lastFlag, player, FLAG_COOLDOWN_MILLIS)) {
             plugin.sync(() -> record(player, "flag", source + ": " + check));
+        }
+    }
+
+    /** A Panoptes rule asked for a recording of the player; once per rule in the cooldown of reports. */
+    void requested(UUID player, String rule) {
+        if (cooledDown(lastRequest, player, REPORT_COOLDOWN_MILLIS)) {
+            plugin.sync(() -> record(player, "panoptes", rule));
         }
     }
 

@@ -54,7 +54,8 @@ public class BlackboxStore {
 
     public void store(UUID player, long serverId, Instant at, JsonObject data) {
         String trigger = text(data, "trigger");
-        if (!"flag".equals(trigger) && !"report".equals(trigger)) {
+        // Started by a flag, a report, or a Panoptes rule that asked for one.
+        if (!"flag".equals(trigger) && !"report".equals(trigger) && !"panoptes".equals(trigger)) {
             return;
         }
         byte[] replay = null;

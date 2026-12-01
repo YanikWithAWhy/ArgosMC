@@ -8,7 +8,7 @@ import java.util.UUID;
  * @param viewer the staff member who watches; the Agent does nothing unless they are on its server
  * @param recording the recording's id in the Core
  * @param player the recorded player
- * @param trigger {@code flag} or {@code report}
+ * @param trigger {@code flag}, {@code report} or {@code panoptes}
  * @param detail the check or the report category
  * @param recordedAt epoch milliseconds of the flag or report
  * @param server where it was recorded

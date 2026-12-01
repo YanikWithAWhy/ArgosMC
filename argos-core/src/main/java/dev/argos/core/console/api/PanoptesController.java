@@ -318,7 +318,8 @@ class PanoptesController {
         if (blocks.isEmpty()) {
             throw invalid("Give the rule something to do");
         }
-        Check check = new Check(user, triggers.stream().anyMatch(PanoptesRules.TEXT_TRIGGERS::contains));
+        Check check = new Check(user, triggers.stream().anyMatch(PanoptesRules.TEXT_TRIGGERS::contains),
+                triggers.stream().anyMatch(PanoptesRules.PUNISHMENT_TRIGGERS::contains));
         check.blocks(blocks, 1);
         if (check.actions == 0) {
             throw invalid("Give the rule at least one action");
@@ -332,12 +333,15 @@ class PanoptesController {
 
         final ConsoleUser user;
         final boolean text;
+        /** The rule waits for punishments, so it may not punish itself. */
+        final boolean punishments;
         int count;
         int actions;
 
-        Check(ConsoleUser user, boolean text) {
+        Check(ConsoleUser user, boolean text, boolean punishments) {
             this.user = user;
             this.text = text;
+            this.punishments = punishments;
         }
 
         void blocks(List<Block> blocks, int depth) {
@@ -452,6 +456,10 @@ class PanoptesController {
             if (action.text() != null && action.text().length() > 256) {
                 throw invalid("Keep texts in actions under 256 characters");
             }
+            if (punishments && PanoptesRules.PUNISHING.contains(action.type())) {
+                throw invalid("A rule that waits for punishments cannot punish, kick or mute, or it would set itself "
+                        + "off again");
+            }
             switch (action.type()) {
                 case PanoptesRules.MESSAGE -> {
                     if (action.text() == null || action.text().isBlank()) {
@@ -462,6 +470,8 @@ class PanoptesController {
                     bounded(action.seconds(), 5, 1, 600, "seconds between messages");
                     bounded(action.minutes(), 5, 1, 1440, "minutes");
                 }
+                case PanoptesRules.MUTE -> bounded(action.minutes(), 10, 1, PanoptesRules.MAX_MUTE_MINUTES,
+                        "minutes of the mute");
                 case PanoptesRules.PUNISH -> {
                     if (action.reasonId() == null || !jdbc.sql(
                             "SELECT EXISTS (SELECT 1 FROM punishment_reasons WHERE id = ? AND active)")

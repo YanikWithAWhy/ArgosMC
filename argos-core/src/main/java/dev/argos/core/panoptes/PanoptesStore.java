@@ -205,7 +205,7 @@ public class PanoptesStore {
                 continue;
             }
             hits.addAll(jdbc.sql("""
-                    SELECT occurred_at, reset FROM panoptes_hits
+                    SELECT occurred_at, reset, detail FROM panoptes_hits
                     WHERE player_uuid = ? AND rule_id = ? AND (counted OR reset)
                       AND occurred_at > now() - make_interval(mins => ?)
                     ORDER BY occurred_at DESC
@@ -213,7 +213,7 @@ public class PanoptesStore {
                     """)
                     .params(player, rule.id(), keep[0], keep[1] + 1)
                     .query((rs, row) -> new PanoptesPlayer.Hit(rule.id(), Sql.instant(rs, "occurred_at").toEpochMilli(),
-                            rs.getBoolean("reset")))
+                            rs.getBoolean("reset"), rs.getString("detail")))
                     .list());
         }
         return hits;

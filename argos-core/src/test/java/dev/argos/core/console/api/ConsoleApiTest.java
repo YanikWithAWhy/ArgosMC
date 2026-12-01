@@ -241,9 +241,8 @@ class ConsoleApiTest extends CoreIntegrationTest {
 
     @Test
     void theChecksPageCountsFalseAlarms() throws Exception {
-        // Reading flags needs flags.view, which a Supporter does not have.
-        TestPlayer moderator = staffMember(TestRoles.MODERATOR);
-        byte[] secret = accounts.createActive(moderator.id());
+        TestPlayer supporter = staffMember(TestRoles.SUPPORTER);
+        byte[] secret = accounts.createActive(supporter.id());
         TestPlayer target = player("Chk");
         long caseId = cases.openOrCreate(target.id());
         CoreClient agent = connected(AGENT_TOKEN, ServerRole.AGENT);
@@ -258,7 +257,7 @@ class ConsoleApiTest extends CoreIntegrationTest {
         jdbc.sql("UPDATE cases SET status = 'CLOSED', resolution = 'UNJUSTIFIED', decided_at = now() WHERE id = ?")
                 .param(caseId).update();
         ConsoleHttp browser = new ConsoleHttp(port);
-        login(browser, moderator.name(), secret);
+        login(browser, supporter.name(), secret);
 
         ConsoleHttp.Response checks = browser.get("/api/checks");
 

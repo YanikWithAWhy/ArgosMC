@@ -20,8 +20,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
- * Anticheat flags and what Panoptes caught need flags.view and panoptes.view; staff who only read cases, such as a
- * Supporter, see the rest of a case without them.
+ * The texts Panoptes caught and its settings need panoptes.view; staff who only read cases, such as a Supporter, see
+ * only the titles of what a rule did, and the rest of a case with its anticheat flags.
  */
 class ReadPermissionsTest extends CoreIntegrationTest {
 
@@ -35,33 +35,23 @@ class ReadPermissionsTest extends CoreIntegrationTest {
     CaseRepository cases;
 
     @Test
-    void aSupporterSeesTheCaseButNoFlags() throws Exception {
+    void aSupporterReadsTheAnticheatFlagsWithTheCase() throws Exception {
         TestPlayer target = player("Flg");
         flag(target);
         long caseId = cases.openOrCreate(target.id());
         ConsoleHttp supporter = loggedIn(TestRoles.SUPPORTER);
 
         JsonObject detail = supporter.get("/api/cases/" + caseId).json();
-        assertTrue(detail.getAsJsonArray("flags").isEmpty());
-        assertEquals(0, detail.getAsJsonObject("summary").get("flags").getAsInt());
-        JsonObject profile = supporter.get("/api/players/" + target.id()).json();
-        assertTrue(profile.getAsJsonArray("flags").isEmpty());
-        assertEquals(0, profile.getAsJsonObject("openCase").get("flags").getAsInt());
-        assertTrue(kinds(supporter, target).stream().noneMatch("flag"::equals), "no flags in the activity");
-        assertTrue(supporter.get("/api/dashboard").json().get("flagsLastHour").isJsonNull());
-        assertEquals("no_permission", supporter.get("/api/checks").code());
-
-        ConsoleHttp moderator = loggedIn(TestRoles.MODERATOR);
-        JsonObject seen = moderator.get("/api/cases/" + caseId).json();
-        assertFalse(seen.getAsJsonArray("flags").isEmpty());
-        assertTrue(seen.getAsJsonObject("summary").get("flags").getAsInt() > 0);
-        assertTrue(kinds(moderator, target).contains("flag"));
-        assertTrue(moderator.get("/api/dashboard").json().get("flagsLastHour").getAsInt() > 0);
-        assertEquals(200, moderator.get("/api/checks").status());
+        assertFalse(detail.getAsJsonArray("flags").isEmpty());
+        assertTrue(detail.getAsJsonObject("summary").get("flags").getAsInt() > 0);
+        assertFalse(supporter.get("/api/players/" + target.id()).json().getAsJsonArray("flags").isEmpty());
+        assertTrue(kinds(supporter, target).contains("flag"));
+        assertTrue(supporter.get("/api/dashboard").json().get("flagsLastHour").getAsInt() > 0);
+        assertEquals(200, supporter.get("/api/checks").status());
     }
 
     @Test
-    void aSupporterSeesNothingOfPanoptes() throws Exception {
+    void aSupporterSeesOnlyTheTitlesOfWhatPanoptesDid() throws Exception {
         TestPlayer target = player("Pan");
         jdbc.sql("""
                 INSERT INTO panoptes_hits (occurred_at, player_uuid, rule_name, trigger, text, test_mode, actions)
@@ -73,17 +63,29 @@ class ReadPermissionsTest extends CoreIntegrationTest {
 
         assertEquals("no_permission", supporter.get("/api/panoptes").code());
         assertEquals("no_permission", supporter.get("/api/panoptes/hits").code());
-        assertTrue(kinds(supporter, target).stream().noneMatch("filtered"::equals), "no Panoptes in the activity");
+        JsonObject titleOnly = filtered(supporter, target);
+        assertEquals("Panoptes: blocked (Words)", titleOnly.get("title").getAsString());
+        assertTrue(titleOnly.get("detail").isJsonNull(), "not what the player wrote");
+        assertFalse(titleOnly.getAsJsonObject("data").has("trigger"));
 
         ConsoleHttp moderator = loggedIn(TestRoles.MODERATOR);
         assertEquals(200, moderator.get("/api/panoptes").status());
-        assertTrue(kinds(moderator, target).contains("filtered"));
+        assertEquals("idiot", filtered(moderator, target).get("detail").getAsString());
+    }
+
+    private static JsonObject filtered(ConsoleHttp browser, TestPlayer player) throws Exception {
+        ConsoleHttp.Response timeline = browser.get("/api/players/" + player.id() + "/timeline?kinds=filtered");
+        assertEquals(200, timeline.status(), timeline.body().toString());
+        assertEquals(1, timeline.json().getAsJsonArray("entries").size(), timeline.body().toString());
+        return timeline.json().getAsJsonArray("entries").get(0).getAsJsonObject();
     }
 
     @Test
-    void theUpdateTakesBothFromRolesThatOnlyReadCases() {
+    void flagsViewIsGoneAndOnlyRolesThatWorkOnCasesReadPanoptes() {
+        assertEquals(0, jdbc.sql("SELECT count(*) FROM staff_roles WHERE 'flags.view' = ANY (permissions)")
+                .query(Integer.class).single(), "V26 took flags.view back");
         assertEquals(List.of(false, false), granted("Supporter"));
-        assertEquals(List.of(true, true), granted("Moderator"));
+        assertEquals(List.of(false, true), granted("Moderator"));
     }
 
     private List<Boolean> granted(String role) {

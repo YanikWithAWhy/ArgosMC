@@ -72,7 +72,6 @@ function CaseView({ detail }: { detail: CaseDetail }) {
 
 /** Evidence first; what the player did, and what happened to the case, a click away. */
 function CaseTabs({ detail, back }: { detail: CaseDetail; back: Back }) {
-  const { can } = useSession();
   const { summary, player } = detail;
   const [moment, setMoment] = useState<Moment | null>(null);
   const from = new Date(Date.parse(summary.openedAt) - BEFORE_CASE_MS).toISOString();
@@ -114,16 +113,14 @@ function CaseTabs({ detail, back }: { detail: CaseDetail; back: Back }) {
               </ItemList>
             )}
           </Section>
-          {can("flags.view") ? (
-            <Section title="Anticheat flags" count={detail.flags.length} id="case-flags"
-              description={detail.flags.length === 0 ? undefined
-                : `The anticheat flagged ${player.name} ${flagged === 1 ? "once" : `${flagged.toLocaleString("en-GB")} times`}, `
-                  + `for ${detail.flags.length === 1 ? "one suspected cheat" : `${detail.flags.length} suspected cheats`}.`}>
-              {detail.flags.length === 0
-                ? <EmptyLine>The anticheat did not flag {player.name} in this case.</EmptyLine>
-                : <FlagTable checks={detail.flags} />}
-            </Section>
-          ) : null}
+          <Section title="Anticheat flags" count={detail.flags.length} id="case-flags"
+            description={detail.flags.length === 0 ? undefined
+              : `The anticheat flagged ${player.name} ${flagged === 1 ? "once" : `${flagged.toLocaleString("en-GB")} times`}, `
+                + `for ${detail.flags.length === 1 ? "one suspected cheat" : `${detail.flags.length} suspected cheats`}.`}>
+            {detail.flags.length === 0
+              ? <EmptyLine>The anticheat did not flag {player.name} in this case.</EmptyLine>
+              : <FlagTable checks={detail.flags} />}
+          </Section>
           <CaseMedia caseId={summary.id} open={summary.status !== "CLOSED"} recordings={recordings} evidence={evidence} />
           <MomentDialog key={moment ? `${moment.server}-${moment.at}` : "none"} moment={moment}
             onClose={() => setMoment(null)} />

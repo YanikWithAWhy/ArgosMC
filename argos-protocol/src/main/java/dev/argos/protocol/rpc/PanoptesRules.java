@@ -37,12 +37,30 @@ public record PanoptesRules(List<Rule> rules, List<String> words) {
     public static final String FLAG = "flag";
     /** Someone reported the player; the detail is the category. */
     public static final String REPORT = "report";
+    /** The player killed another player; the detail is the victim's name. */
+    public static final String KILL = "kill";
+    /** The player died; the detail is the killer's name, or the cause such as {@code lava}. */
+    public static final String DEATH = "death";
+    /** The player's game mode changed; the detail is the new one, which the game mode condition sees too. */
+    public static final String GAMEMODE = "gamemode";
+    /** The player was teleported by a command, a plugin or a portal; the detail is how, such as {@code command}. */
+    public static final String TELEPORT = "teleport";
+    /** The player got a punishment; the detail is its kind, such as {@code mute}. */
+    public static final String PUNISHED = "punished";
+    /** A ban or mute of the player was taken back; the detail is its kind. */
+    public static final String LIFTED = "lifted";
 
-    public static final Set<String> TRIGGERS = Set.of(CHAT, PRIVATE, SIGN, BOOK, COMMAND, JOIN, FLAG, REPORT);
+    public static final Set<String> TRIGGERS = Set.of(CHAT, PRIVATE, SIGN, BOOK, COMMAND, JOIN, FLAG, REPORT, KILL,
+            DEATH, GAMEMODE, TELEPORT, PUNISHED, LIFTED);
     /** The triggers with a text, which the text conditions look at. */
     public static final Set<String> TEXT_TRIGGERS = Set.of(CHAT, PRIVATE, SIGN, BOOK, COMMAND);
     /** The triggers where the text can still be stopped. */
     public static final Set<String> STOPPABLE = Set.of(CHAT, PRIVATE, SIGN, BOOK, COMMAND);
+    /**
+     * The triggers about punishments. Their rules may not punish, kick or mute, or a rule could set itself off again
+     * and again.
+     */
+    public static final Set<String> PUNISHMENT_TRIGGERS = Set.of(PUNISHED, LIFTED);
 
     /**
      * @param testMode the rule only records what it would have done
@@ -77,24 +95,26 @@ public record PanoptesRules(List<Rule> rules, List<String> words) {
      *   same text {@code count} times within {@code seconds}. {@code flood}: more than {@code count} texts within
      *   {@code seconds}. {@code length}: at least {@code count} characters.</li>
      *   <li>{@code count}: this is the {@code count}-th time or more the rule got here for the player within
-     *   {@code minutes}. A rule has one count, raised once per trigger, kept across the network.</li>
+     *   {@code minutes}. A rule has one count, raised once per trigger, kept across the network. With
+     *   {@code sameDetail}, only the times with this trigger's detail count, e.g. kills of the same victim.</li>
      *   <li>{@code time}: the server's clock is between {@code from} and {@code to} ({@code HH:mm}, may wrap
      *   midnight), on one of the {@code values} days ({@code MON}...{@code SUN}) if any are given.</li>
      *   <li>{@code playtime}: the player played {@code hours} or more in the network; with {@code below}, less.
      *   {@code first_seen}: they first joined {@code hours} or more ago; with {@code below}, less.
      *   {@code punishments}: {@code count} punishments or more within {@code days}. {@code reports}: {@code count}
      *   open cases or more about them. {@code banned_alt}: {@code count} or more accounts that are banned now
-     *   played from the same internet connection. {@code permission}: they have the permission {@code text}.</li>
+     *   played from the same internet connection. {@code permission}: they have the permission {@code text}.
+     *   {@code staff}: they have a staff role in Argos.</li>
      *   <li>{@code server}, {@code world}, {@code gamemode}: one of the {@code values}.</li>
-     *   <li>{@code detail}: the check of a flag, the category of a report or the command's name is one of the
-     *   {@code values}.</li>
+     *   <li>{@code detail}: the trigger's detail is one of the {@code values}: the check of a flag, the category of
+     *   a report, the command's name, the victim of a kill, and so on.</li>
      * </ul>
      *
      * @param not the condition holds when the check does not
      */
     public record Condition(String type, boolean not, List<Condition> of, List<String> values, String text,
             Integer count, Integer seconds, Integer minutes, Integer percent, Integer hours, Integer days,
-            boolean below, String from, String to) {
+            boolean below, String from, String to, boolean sameDetail) {
 
         public Condition {
             of = of == null ? List.of() : List.copyOf(of);
@@ -119,6 +139,10 @@ public record PanoptesRules(List<Rule> rules, List<String> words) {
      *   closed at once.</li>
      *   <li>{@code command}: the server runs the console command {@code text}; {@code %player%}, {@code %uuid%},
      *   {@code %server%} and {@code %rule%} are filled in.</li>
+     *   <li>{@code kick}: the Core kicks the player off the network; {@code text} is the reason they see, the rule's
+     *   name if left out. {@code mute}: the Core mutes them for {@code minutes}, at most an hour, with that reason.
+     *   Staff are never kicked or muted this way. {@code record}: the Agent saves a blackbox recording of the
+     *   minute before, as a flag would.</li>
      *   <li>{@code reset_count}: the rule's count starts over. {@code stop}: no further rule runs for this
      *   trigger.</li>
      * </ul>
@@ -138,9 +162,16 @@ public record PanoptesRules(List<Rule> rules, List<String> words) {
     public static final String COMMAND_ACTION = "command";
     public static final String RESET_COUNT = "reset_count";
     public static final String STOP = "stop";
+    public static final String KICK = "kick";
+    public static final String MUTE = "mute";
+    public static final String RECORD = "record";
+    /** The longest mute a rule may give, as the quick mute of staff. */
+    public static final int MAX_MUTE_MINUTES = 60;
 
     public static final Set<String> ACTIONS = Set.of(WARN, CENSOR, BLOCK, SHADOW, MESSAGE, SLOW, NOTIFY, OPEN_CASE,
-            PUNISH, COMMAND_ACTION, RESET_COUNT, STOP);
+            PUNISH, COMMAND_ACTION, RESET_COUNT, STOP, KICK, MUTE, RECORD);
+    /** The actions that punish; not allowed on {@link #PUNISHMENT_TRIGGERS}. */
+    public static final Set<String> PUNISHING = Set.of(PUNISH, KICK, MUTE);
 
     /** What happens to the text; when several rules decide, the strongest wins. 0 for actions that leave it alone. */
     public static int strength(String action) {
@@ -155,7 +186,7 @@ public record PanoptesRules(List<Rule> rules, List<String> words) {
 
     public static final Set<String> CONDITIONS = Set.of("all", "any", "words", "contains", "pattern", "links", "caps",
             "repeat", "flood", "length", "count", "time", "playtime", "first_seen", "punishments", "reports",
-            "banned_alt", "permission", "server", "world", "gamemode", "detail");
+            "banned_alt", "staff", "permission", "server", "world", "gamemode", "detail");
 
     /** The conditions that look at a text; for a trigger without one they do not hold. */
     public static final Set<String> TEXT_CONDITIONS = Set.of("words", "contains", "pattern", "links", "caps",

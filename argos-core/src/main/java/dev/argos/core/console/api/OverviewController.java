@@ -76,12 +76,10 @@ class OverviewController {
         }
         queries.openScores().forEach(score -> byPriority.merge(Priority.of(score), 1, Integer::sum));
         return new Views.Dashboard(counts.openCases(), byPriority, counts.unassigned(), counts.mine(),
-                counts.securityBans(), counts.reportsToday(),
-                Readable.flags(user) ? flags.countSince(Instant.now().minus(Duration.ofHours(1))) : null,
+                counts.securityBans(), counts.reportsToday(), flags.countSince(Instant.now().minus(Duration.ofHours(1))),
                 online.count(), connections.connectedServers().size(),
                 (int) servers.all().stream().filter(s -> s.revokedAt() == null).count(), emergencyView(),
-                user.role().has(Permission.STAFF_MANAGE) ? queries.pendingAccounts() : null,
-                Readable.rows(user, cases.top(8)));
+                user.role().has(Permission.STAFF_MANAGE) ? queries.pendingAccounts() : null, cases.top(8));
     }
 
     /** Cases by number or player, players by name, earlier name or UUID, and punishments by ban ID. */
@@ -91,8 +89,7 @@ class OverviewController {
         if (q.isBlank()) {
             return new Views.SearchResult(List.of(), List.of(), List.of());
         }
-        return new Views.SearchResult(Readable.rows(user, cases.search(q, 5)), players.search(q, 6),
-                punishments.byId(user, q));
+        return new Views.SearchResult(cases.search(q, 5), players.search(q, 6), punishments.byId(user, q));
     }
 
     /**
