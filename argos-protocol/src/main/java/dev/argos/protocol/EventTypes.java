@@ -12,8 +12,8 @@ public final class EventTypes {
 
     /**
      * A player entered the network (Gateway, or standalone Agent). Data: {@code ip} (dropped by the Core after
-     * hashing), {@code ipHash}, {@code subnetHash}, {@code protocolVersion}, {@code virtualHost}, optionally
-     * {@code bedrock} with {@code device}, {@code input} and {@code xuid}.
+     * hashing), {@code ipHash}, {@code protocolVersion}, {@code virtualHost}, optionally {@code bedrock} with
+     * {@code device}, {@code input} and {@code xuid}.
      */
     public static final String SESSION_START = "session_start";
 

@@ -45,6 +45,13 @@ Later you can do this in the Console under Manage, Servers.
 
 Restart the servers. The Core's log shows each one connecting.
 
+Guard the proxy's token (or that of a standalone server) like the keys of the Core: whoever connects with it gets the
+key behind the hashed IP addresses.
+
+Argos stores no IP addresses, but your servers write them into their own logs. To stop that, set
+`enable-player-address-logging = false` in `velocity.toml` and `log-ips=false` in every `server.properties`.
+BungeeCord logs them too; let nobody else read its logs, and delete old ones.
+
 ## 4. Set up the first Console account
 
 1. Give yourself the role Manager, once you have joined:
@@ -87,7 +94,8 @@ in another container, set `ARGOS_MANAGEMENT_ADDRESS=0.0.0.0` and `ARGOS_MANAGEME
 
 ## Updating
 
-Replace `core/argos-core.jar` and the plugin jars with those of the new release, then:
+Back up the database first (see below): an older Core does not work with the database of a newer one. Then replace
+`core/argos-core.jar` and the plugin jars with those of the new release, and run:
 
 ```bash
 docker compose up -d --build
@@ -97,4 +105,9 @@ docker compose up -d --build
 
 Back up the database (`docker compose exec postgres pg_dump -U argos argos > argos.sql`) and, apart from it, the
 `core-data` volume with the IP hash key and the Console key. Without those keys, stored IP hashes no longer match
-and every staff member has to set up their Console account again.
+and every staff member has to set up their Console account again: delete the old accounts with
+`docker compose run --rm core --reset-console=Name`. Never keep both backups in one place; together they give away
+players' addresses and the staff's two-factor secrets.
+
+Backups from before Console password hashes were encrypted still hold them unencrypted. Delete those you no longer
+need.

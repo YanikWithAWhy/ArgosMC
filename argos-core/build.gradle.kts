@@ -26,6 +26,8 @@ dependencies {
     implementation(libs.webauthn4j.core)
     // Password hashing only; the Console's login and sessions are Argos' own.
     implementation("org.springframework.security:spring-security-crypto")
+    // Refuses Console passwords that are easy to guess.
+    implementation(libs.zxcvbn)
     runtimeOnly("org.postgresql:postgresql")
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")

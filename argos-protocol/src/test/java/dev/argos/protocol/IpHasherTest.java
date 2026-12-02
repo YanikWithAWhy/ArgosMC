@@ -19,27 +19,18 @@ class IpHasherTest {
     }
 
     @Test
-    void neighboursShareTheSubnetButNotTheAddress() throws Exception {
-        InetAddress first = InetAddress.getByName("203.0.113.7");
-        InetAddress second = InetAddress.getByName("203.0.113.200");
-
-        assertNotEquals(hasher.hash(first), hasher.hash(second));
-        assertEquals(hasher.subnetHash(first), hasher.subnetHash(second));
+    void neighboursHaveDifferentHashes() throws Exception {
+        assertNotEquals(hasher.hash(InetAddress.getByName("203.0.113.7")),
+                hasher.hash(InetAddress.getByName("203.0.113.8")));
     }
 
+    /** Stored hashes and IP bans stop matching if this ever changes. */
     @Test
-    void ipv6SubnetIsSlash64() throws Exception {
-        assertEquals(hasher.subnetHash(InetAddress.getByName("2001:db8:1:2::1")),
-                hasher.subnetHash(InetAddress.getByName("2001:db8:1:2:ffff::9")));
-        assertNotEquals(hasher.subnetHash(InetAddress.getByName("2001:db8:1:2::1")),
-                hasher.subnetHash(InetAddress.getByName("2001:db8:1:3::1")));
-    }
-
-    @Test
-    void subnetHashDiffersFromAddressHash() throws Exception {
-        InetAddress network = InetAddress.getByName("203.0.113.0");
-
-        assertNotEquals(hasher.hash(network), hasher.subnetHash(network));
+    void hashesStayTheSameAcrossVersions() throws Exception {
+        assertEquals("a75156414e0f4a2e0be765d2550f4deaf3569eb603bc61cfb899ac30f51d894c",
+                hasher.hash(InetAddress.getByName("203.0.113.7")));
+        assertEquals("b7167c6d9a2a20515144175b7574473d939358e1f90f6936c24a022f28c1ca32",
+                hasher.hash(InetAddress.getByName("2001:db8:1:2::1")));
     }
 
     @Test

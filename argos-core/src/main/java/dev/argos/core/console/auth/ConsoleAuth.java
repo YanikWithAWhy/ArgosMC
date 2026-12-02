@@ -158,6 +158,12 @@ public class ConsoleAuth {
                 setup.expiresAt());
     }
 
+    /** Refuses a password the account could not have; {@link #completeSetup} checks it again. */
+    public void checkSetupPassword(String token, String password) {
+        SetupToken setup = setupToken(token);
+        passwords.validate(password, players.find(setup.staff()).orElseThrow().name());
+    }
+
     /**
      * Creates the account. It stays pending until a Manager approves it, unless a Manager enters the
      * bootstrap code from the Core's log.

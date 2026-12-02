@@ -274,7 +274,8 @@ environment variable `ARGOS_CORE_RETENTION_EVENTS=60d`:
 | `retention.ip-hashes` / `audit-log` | `365d` / `365d` | Retention |
  
 The `core-data` volume (`/app/data`) holds the **IP hash key** and the **Console key**. Back it up separately from the database:
-without it, stored IP hashes no longer match and every staff member has to set up their Console account again.
+without it, stored IP hashes no longer match and every staff member has to set up their Console account again. Never keep both
+backups in one place; together they give away players' addresses and the staff's two-factor secrets.
  
 ### Proxy (`config.properties`)
  
@@ -405,16 +406,24 @@ of the CI artifacts; it is not published to a Maven repository yet.
 ## Security and privacy
  
 - **No IP addresses are stored**, only keyed hashes. That is enough to find accounts on the same connection and to enforce IP
-  bans. The address is hashed and looked up once on arrival, then dropped. The key lives in a file next to the Core, never in
-  the database.
+  bans. The address is hashed and looked up once on arrival, then dropped. The key lives in a file next to the Core and in
+  the memory of the login servers (the proxy, or a standalone server), never in the database.
+- **Guard the IP hash key like a password.** Without it, a hash says nothing about the address. With it, an address can be
+  worked out again, since there are only about four billion IPv4 addresses, so under the GDPR the hashes are still personal
+  data. The token of a login server is just as sensitive: the Core sends the key to whoever connects with it.
+- **Your servers' own logs** are beyond Argos. Unless told otherwise, Velocity and Paper write players' addresses into them,
+  readable without any key: set `enable-player-address-logging = false` in `velocity.toml` and `log-ips=false` in every
+  `server.properties`. BungeeCord logs them too; let nobody else read its logs, and delete old ones.
 - **Linked accounts are hints, never proof:** how sure a link is depends on how many accounts shared the connection and
   whether it is a VPN or hosting network.
 - **Viewing connection details** (country, provider, VPN) needs its own permission and a fresh code each time, and is logged.
-- **Server tokens** and **Console sessions** are stored only as hashes. TOTP secrets are encrypted with the Console key,
-  which is kept outside the database too, so a database leak alone gives nobody a working second factor.
+- **Server tokens** and **Console sessions** are stored only as hashes. TOTP secrets and password hashes are
+  encrypted with the Console key, which is kept outside the database too, so a database leak alone gives nobody a working
+  second factor or a hash to guess passwords with.
 - **Console logins:** passwords with PBKDF2-HMAC-SHA256 (600,000 iterations), a second factor always, login throttling
   (5 failures per name or 20 per address in 15 minutes), sensitive actions need a fresh code, new accounts need a Manager's
   approval. Accounts stop working when their owner loses the staff role.
+- **Passwords that are easy to guess** are refused, such as a common word or name with a year behind it.
 - **Browser hardening:** HttpOnly, `SameSite=Strict` and `__Host-` cookies, a custom header against cross-site requests, a
   strict Content Security Policy, no framing.
 - **Uploads:** only PNG, JPEG and GIF, recognised by their bytes and written again from scratch, so metadata or anything
@@ -425,6 +434,28 @@ of the CI artifacts; it is not published to a Maven repository yet.
 - **Audit log:** every staff action, append only.
 - **Supply chain:** npm packages may not run install scripts, versions are pinned exactly, CI runs `npm audit`, GitHub
   Actions are pinned to commit SHAs and Dependabot updates them weekly.
+
+### Replacing a leaked IP hash key
+
+1. If the token of a login server may have leaked, replace it first (*Manage → Servers*). Otherwise the new key leaks the same
+   way.
+2. Stop the Core and delete the stored hashes. Whoever has the old key could still work out the addresses behind them, and
+   those of IP bans are otherwise kept for good:
+
+   ```sql
+   BEGIN;
+   UPDATE sessions SET ip_hash_id = NULL WHERE ip_hash_id IS NOT NULL;
+   UPDATE punishments SET ip_hash_id = NULL WHERE ip_hash_id IS NOT NULL;
+   DELETE FROM ip_hashes;
+   COMMIT;
+   ```
+
+3. Delete `ip-hash.key` from the Core's data folder (the `core-data` volume) and start the Core. It creates a new key and
+   sends it to the login servers.
+
+IP bans then only keep out the banned account itself, and links between accounts start over. Older backups of the database
+still hold the old hashes.
+
 ---
  
 ## Development

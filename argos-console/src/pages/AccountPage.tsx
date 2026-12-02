@@ -61,7 +61,8 @@ function PasswordForm() {
           <Input type="password" autoComplete="current-password" value={current}
             onChange={(event) => setCurrent(event.target.value)} required />
         </Field>
-        <Field label="New password" hint="At least 12 characters, not your Minecraft name. Other logins end.">
+        <Field label="New password"
+          hint="At least 12 characters, hard to guess and without your Minecraft name. Other logins end.">
           <Input type="password" autoComplete="new-password" value={next} minLength={12}
             onChange={(event) => setNext(event.target.value)} required />
         </Field>

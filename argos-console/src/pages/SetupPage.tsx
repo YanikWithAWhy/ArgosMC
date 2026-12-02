@@ -81,7 +81,7 @@ type Step = "password" | "app" | "bootstrap" | "approval";
 
 /**
  * One thing per page: the password, then the authenticator app, then (for the very first Manager) the bootstrap
- * code. Nothing is sent before the last page; the Core checks everything at once.
+ * code. The Core looks at the password before the next page, and at everything again at the end.
  */
 function SetupForm({ token, setup }: { token: string; setup: SetupStart }) {
   const [done, setDone] = useState<SetupDone | null>(null);
@@ -117,6 +117,10 @@ function SetupForm({ token, setup }: { token: string; setup: SetupStart }) {
       }
     },
   });
+  const checkPassword = useMutation({
+    mutationFn: () => post("/setup/password", { token, password }),
+    onSuccess: () => setStep("app"),
+  });
   const passwordReady = passwordRules(password, setup.name).every((rule) => rule.met) && repeat === password;
 
   // Each later page starts at its heading, also for screen readers; the first starts in the password field.
@@ -135,8 +139,12 @@ function SetupForm({ token, setup }: { token: string; setup: SetupStart }) {
     }
     if (last) {
       complete.mutate();
+      return;
+    }
+    complete.reset();
+    if (step === "password") {
+      checkPassword.mutate();
     } else {
-      complete.reset();
       setStep(steps[index + 1]!.id);
     }
   }
@@ -181,8 +189,12 @@ function SetupForm({ token, setup }: { token: string; setup: SetupStart }) {
           {step === "password" ? (
             <>
               <h2 ref={heading} tabIndex={-1} className="outline-none">Choose a password</h2>
-              <PasswordFields name={setup.name} password={password} repeat={repeat} onPassword={setPassword}
-                onRepeat={setRepeat} />
+              <PasswordFields name={setup.name} password={password} repeat={repeat} onRepeat={setRepeat}
+                onPassword={(value) => {
+                  setPassword(value);
+                  checkPassword.reset();
+                }} />
+              {checkPassword.isError ? <ErrorNote error={checkPassword.error} /> : null}
             </>
           ) : step === "app" ? (
             <>
@@ -219,7 +231,7 @@ function SetupForm({ token, setup }: { token: string; setup: SetupStart }) {
 
           {complete.isError && !isApiError(complete.error, "invalid_code") ? <ErrorNote error={complete.error} /> : null}
           <div className="flex flex-wrap items-center gap-2 pt-1">
-            <Button variant="primary" type="submit" pending={complete.isPending}
+            <Button variant="primary" type="submit" pending={complete.isPending || checkPassword.isPending}
               disabled={(step === "password" && !passwordReady) || (step === "app" && code.length < 6)}>
               {last ? "Create account" : "Continue"}
             </Button>
@@ -233,17 +245,12 @@ function SetupForm({ token, setup }: { token: string; setup: SetupStart }) {
   );
 }
 
-const COMMON_PASSWORDS = new Set(["passwordpassword", "123456789012", "qwertzuiopas", "qwertyuiopas",
-  "minecraftminecraft", "password1234", "iloveminecraft"]);
-
-/** The Core's rules for passwords, shown while typing; the Core checks them again. */
+/** The rules that can be told while typing. Whether a password is easy to guess, only the Core knows. */
 function passwordRules(password: string, name: string) {
   const lower = password.toLowerCase();
   return [
     { label: "At least 12 characters", met: password.length >= 12 && password.length <= 256 },
     { label: "Not your Minecraft name", met: password !== "" && !lower.includes(name.toLowerCase()) },
-    { label: "Not easy to guess: at least 4 different characters", met: new Set(lower).size >= 4
-      && !COMMON_PASSWORDS.has(lower) },
   ];
 }
 
@@ -288,7 +295,10 @@ function PasswordFields({ name, password, repeat, onPassword, onRepeat }: {
         <Input type="password" autoComplete="new-password" value={repeat}
           onChange={(event) => onRepeat(event.target.value)} onBlur={() => setRepeatLeft(true)} required />
       </Field>
-      <p className="text-[0.8125rem] text-ink-3">A password manager can make one up and remember it for you.</p>
+      <p className="text-[0.8125rem] text-ink-3">
+        A common word with a year behind it is too easy to guess. Take a few unrelated words, or let a password manager
+        make one up and remember it for you.
+      </p>
     </>
   );
 }

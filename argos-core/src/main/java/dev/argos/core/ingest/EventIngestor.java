@@ -140,6 +140,8 @@ public class EventIngestor {
             case EventTypes.SESSION_START -> {
                 // Never keep an address, even from a server that should not have sent one.
                 String ip = removeString(data, "ip");
+                // Older plugins also send a hash of the subnet, which is not kept either.
+                removeString(data, "subnetHash");
                 if (loginServer) {
                     startSession(connection, event, data, ip, time);
                     consoleAccess(event, data, connection.server().name());
@@ -230,20 +232,18 @@ public class EventIngestor {
 
     private void startSession(Connection connection, Event event, JsonObject data, String ip, Instant time) {
         String ipHash = removeString(data, "ipHash");
-        String subnetHash = removeString(data, "subnetHash");
         IpInfo info = IpInfo.UNKNOWN;
         if (ip != null) {
             try {
                 // Literal only: a host name would make the Core resolve whatever a server sends.
                 InetAddress address = InetAddress.ofLiteral(ip);
                 ipHash = ipHashKey.hasher().hash(address);
-                subnetHash = ipHashKey.hasher().subnetHash(address);
                 info = ipIntelligence.lookup(address);
             } catch (IllegalArgumentException e) {
                 log.warn("Ignoring invalid address in a session of {}", event.playerName());
             }
         }
-        Long ipHashId = ipHash != null && subnetHash != null ? ipHashes.upsert(ipHash, subnetHash, info, time) : null;
+        Long ipHashId = ipHash != null ? ipHashes.upsert(ipHash, info, time) : null;
 
         if (data != null && data.has("bedrock") && data.get("bedrock").isJsonObject()) {
             JsonObject bedrock = data.getAsJsonObject("bedrock");

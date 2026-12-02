@@ -1,6 +1,6 @@
 package dev.argos.core.console.auth;
 
-import dev.argos.core.servers.Tokens;
+import dev.argos.core.support.ThrottleKeys;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
@@ -13,8 +13,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Slows down password guessing: after five failed logins for one name, or twenty from one address, within 15
- * minutes, further attempts are refused until the oldest failure is 15 minutes old. Kept in memory only; the
- * addresses are hashed even there.
+ * minutes, further attempts are refused until the oldest failure is 15 minutes old. Kept in memory only, and the
+ * addresses even there only as {@link ThrottleKeys}.
  */
 @Component
 public class LoginThrottle {
@@ -104,6 +104,6 @@ public class LoginThrottle {
     }
 
     private static String addressKey(String address) {
-        return "addr:" + Tokens.hash(address == null ? "" : address);
+        return "addr:" + ThrottleKeys.address(address);
     }
 }

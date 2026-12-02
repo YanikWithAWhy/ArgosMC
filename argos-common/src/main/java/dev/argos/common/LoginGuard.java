@@ -65,7 +65,6 @@ public final class LoginGuard {
         }
         if (address != null && current != null) {
             data.addProperty("ipHash", current.hash(address));
-            data.addProperty("subnetHash", current.subnetHash(address));
         }
         if (protocolVersion >= 0) {
             data.addProperty("protocolVersion", protocolVersion);

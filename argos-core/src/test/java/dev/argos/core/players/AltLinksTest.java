@@ -163,12 +163,11 @@ class AltLinksTest extends CoreIntegrationTest {
     }
 
     private long address(boolean vpn) {
-        String hash = UUID.randomUUID().toString();
         return jdbc.sql("""
-                INSERT INTO ip_hashes (ip_hmac, subnet_hmac, vpn, first_seen, last_seen)
-                VALUES (?, ?, ?, now(), now()) RETURNING id
+                INSERT INTO ip_hashes (ip_hmac, vpn, first_seen, last_seen)
+                VALUES (?, ?, now(), now()) RETURNING id
                 """)
-                .params(hash, "subnet-" + hash, vpn)
+                .params(UUID.randomUUID().toString(), vpn)
                 .query(Long.class)
                 .single();
     }

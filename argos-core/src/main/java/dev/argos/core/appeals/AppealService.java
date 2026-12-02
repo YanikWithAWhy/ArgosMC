@@ -9,11 +9,11 @@ import dev.argos.core.notify.Notifications;
 import dev.argos.core.punishments.PunishmentPublisher;
 import dev.argos.core.punishments.PunishmentRepository;
 import dev.argos.core.punishments.PunishmentService;
-import dev.argos.core.servers.Tokens;
 import dev.argos.core.staff.Permission;
 import dev.argos.core.staff.StaffAlerts;
 import dev.argos.core.staff.StaffDirectory;
 import dev.argos.core.support.Sql;
+import dev.argos.core.support.ThrottleKeys;
 import dev.argos.protocol.PunishmentType;
 import dev.argos.protocol.rpc.AppealRequest;
 import dev.argos.protocol.rpc.AppealResult;
@@ -291,8 +291,7 @@ public class AppealService {
     /** Counts a request to the public page; too many from one address within the window are refused. */
     private void throttle(String address) {
         Instant now = Instant.now();
-        Deque<Instant> times = requests.computeIfAbsent(Tokens.hash("appeal:" + address),
-                ignored -> new ArrayDeque<>());
+        Deque<Instant> times = requests.computeIfAbsent(ThrottleKeys.address(address), ignored -> new ArrayDeque<>());
         synchronized (times) {
             while (!times.isEmpty() && !times.peekFirst().plus(PUBLIC_WINDOW).isAfter(now)) {
                 times.removeFirst();

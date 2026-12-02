@@ -20,9 +20,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
- * The secret that protects staff logins at rest: it encrypts TOTP secrets and keys the hashes of backup codes.
- * It lives in a file next to the Core, never in the database, and is never sent to any server. A database leak
- * alone therefore gives nobody a working second factor.
+ * The secret that protects staff logins at rest: it encrypts TOTP secrets and the hashes of passwords, and keys the
+ * hashes of backup codes. It lives in a file next to the Core, never in the database, and is never sent to any
+ * server. A database leak alone therefore gives nobody a working second factor, nor a hash to guess passwords with.
  */
 @Component
 public class ConsoleKey {
@@ -33,6 +33,7 @@ public class ConsoleKey {
     private static final int TAG_BITS = 128;
 
     private final SecretKeySpec encryptionKey;
+    private final SecretKeySpec passwordKey;
     private final SecretKeySpec macKey;
     private final SecureRandom random = new SecureRandom();
 
@@ -46,15 +47,34 @@ public class ConsoleKey {
             throw new IllegalStateException(file + " does not hold a valid Console key");
         }
         this.encryptionKey = new SecretKeySpec(derive(master, "argos totp encryption"), "AES");
+        this.passwordKey = new SecretKeySpec(derive(master, "argos password hashes"), "AES");
         this.macKey = new SecretKeySpec(derive(master, "argos backup codes"), "HmacSHA256");
     }
 
     public String encrypt(String plain) {
+        return encrypt(encryptionKey, plain);
+    }
+
+    /** @throws IllegalStateException if the value was not encrypted with this key */
+    public String decrypt(String stored) {
+        return decrypt(encryptionKey, stored);
+    }
+
+    String encryptPasswordHash(String hash) {
+        return encrypt(passwordKey, hash);
+    }
+
+    /** @throws IllegalStateException if the hash was not encrypted with this key */
+    String decryptPasswordHash(String stored) {
+        return decrypt(passwordKey, stored);
+    }
+
+    private String encrypt(SecretKeySpec with, String plain) {
         try {
             byte[] iv = new byte[IV_BYTES];
             random.nextBytes(iv);
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.ENCRYPT_MODE, encryptionKey, new GCMParameterSpec(TAG_BITS, iv));
+            cipher.init(Cipher.ENCRYPT_MODE, with, new GCMParameterSpec(TAG_BITS, iv));
             byte[] encrypted = cipher.doFinal(plain.getBytes(StandardCharsets.UTF_8));
             return VERSION + Base64.getEncoder().encodeToString(ByteBuffer.allocate(iv.length + encrypted.length)
                     .put(iv).put(encrypted).array());
@@ -63,18 +83,17 @@ public class ConsoleKey {
         }
     }
 
-    /** @throws IllegalStateException if the value was not encrypted with this key */
-    public String decrypt(String stored) {
+    private static String decrypt(SecretKeySpec with, String stored) {
         if (stored == null || !stored.startsWith(VERSION)) {
             throw new IllegalStateException("Not an encrypted value");
         }
         try {
             byte[] bytes = Base64.getDecoder().decode(stored.substring(VERSION.length()));
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.DECRYPT_MODE, encryptionKey, new GCMParameterSpec(TAG_BITS, bytes, 0, IV_BYTES));
+            cipher.init(Cipher.DECRYPT_MODE, with, new GCMParameterSpec(TAG_BITS, bytes, 0, IV_BYTES));
             return new String(cipher.doFinal(bytes, IV_BYTES, bytes.length - IV_BYTES), StandardCharsets.UTF_8);
         } catch (GeneralSecurityException | IllegalArgumentException e) {
-            throw new IllegalStateException("Could not decrypt a TOTP secret; was the Console key replaced?", e);
+            throw new IllegalStateException("Could not decrypt a stored secret; was the Console key replaced?", e);
         }
     }
 

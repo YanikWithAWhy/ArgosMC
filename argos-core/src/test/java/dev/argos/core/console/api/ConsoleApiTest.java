@@ -71,7 +71,13 @@ class ConsoleApiTest extends CoreIntegrationTest {
         String secret = started.json().get("secret").getAsString();
         assertEquals(moderator.name(), started.json().get("name").getAsString());
 
-        assertEquals(400, browser.post("/api/setup/complete", Map.of("token", token, "password", "short",
+        assertEquals(400, browser.post("/api/setup/password", Map.of("token", token, "password", "Minecraft2024!"))
+                .status(), "refused before the authenticator app");
+        assertEquals(200, browser.post("/api/setup/password", Map.of("token", token, "password", TestAccounts.PASSWORD))
+                .status());
+        assertEquals(404, browser.post("/api/setup/password", Map.of("token", "wrong", "password",
+                TestAccounts.PASSWORD)).status(), "only with a setup link");
+        assertEquals(400, browser.post("/api/setup/complete", Map.of("token", token, "password", "Minecraft2024!",
                 "code", TestAccounts.code(secret, 0))).status());
         ConsoleHttp.Response done = browser.post("/api/setup/complete", Map.of("token", token,
                 "password", TestAccounts.PASSWORD, "code", TestAccounts.code(secret, 0)));

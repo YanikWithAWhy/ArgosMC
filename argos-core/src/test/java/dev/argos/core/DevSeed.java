@@ -216,10 +216,10 @@ class DevSeed {
 
     private long address(String key, boolean vpn) {
         return jdbc.sql("""
-                INSERT INTO ip_hashes (ip_hmac, subnet_hmac, vpn, country, provider, first_seen, last_seen)
-                VALUES (?, ?, ?, 'DE', ?, now() - interval '30 days', now()) RETURNING id
+                INSERT INTO ip_hashes (ip_hmac, vpn, country, provider, first_seen, last_seen)
+                VALUES (?, ?, 'DE', ?, now() - interval '30 days', now()) RETURNING id
                 """)
-                .params(key, key + "-subnet", vpn, vpn ? "Example VPN" : "Example Telecom")
+                .params(key, vpn, vpn ? "Example VPN" : "Example Telecom")
                 .query(Long.class)
                 .single();
     }

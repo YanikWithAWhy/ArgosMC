@@ -22,12 +22,21 @@ class SetupController {
     record StartRequest(String token) {
     }
 
+    record PasswordRequest(String token, String password) {
+    }
+
     record CompleteRequest(String token, String password, String code, String bootstrapCode) {
     }
 
     @PostMapping("/start")
     SetupStart start(@RequestBody StartRequest request) {
         return auth.startSetup(request.token());
+    }
+
+    /** Refuses a password the account could not have, before its owner goes on to the authenticator app. */
+    @PostMapping("/password")
+    void password(@RequestBody PasswordRequest request) {
+        auth.checkSetupPassword(request.token(), request.password());
     }
 
     @PostMapping("/complete")

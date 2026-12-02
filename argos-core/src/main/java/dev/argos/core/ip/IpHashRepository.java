@@ -16,11 +16,11 @@ public class IpHashRepository {
     }
 
     /** Stores or refreshes a hashed address and returns its id. Known details are kept when new ones are missing. */
-    public long upsert(String ipHash, String subnetHash, IpInfo info, Instant seen) {
+    public long upsert(String ipHash, IpInfo info, Instant seen) {
         OffsetDateTime time = OffsetDateTime.ofInstant(seen, ZoneOffset.UTC);
         return jdbc.sql("""
-                INSERT INTO ip_hashes (ip_hmac, subnet_hmac, asn, provider, country, vpn, first_seen, last_seen)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO ip_hashes (ip_hmac, asn, provider, country, vpn, first_seen, last_seen)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT (ip_hmac) DO UPDATE SET
                     last_seen = GREATEST(ip_hashes.last_seen, EXCLUDED.last_seen),
                     asn = COALESCE(EXCLUDED.asn, ip_hashes.asn),
@@ -29,7 +29,7 @@ public class IpHashRepository {
                     vpn = COALESCE(EXCLUDED.vpn, ip_hashes.vpn)
                 RETURNING id
                 """)
-                .params(ipHash, subnetHash, info.asn(), info.provider(), info.country(), info.vpn(), time, time)
+                .params(ipHash, info.asn(), info.provider(), info.country(), info.vpn(), time, time)
                 .query(Long.class)
                 .single();
     }
