@@ -41,7 +41,7 @@ export function VerdictDialog({ detail, open, onClose, onAwaitingApproval }: {
   detail: CaseDetail;
   open: boolean;
   onClose: () => void;
-  /** The verdict bans for good and waits for a second person */
+  /** The verdict bans permanently and waits for a second person */
   onAwaitingApproval?: () => void;
 }) {
   const { me, can } = useSession();
@@ -134,7 +134,7 @@ export function VerdictDialog({ detail, open, onClose, onAwaitingApproval }: {
                 <p className="flex items-start gap-2">
                   <Waves aria-hidden className="mt-0.5 size-4 shrink-0 text-teal" />
                   <span>
-                    {atOnce ? "This verdict punishes at once."
+                    {atOnce ? "This verdict punishes immediately."
                       : `This verdict waits for the next ban wave, ${formatDateTime(detail.nextBanWave!)}. Until then the `
                         + "player plays on and sees nothing."}
                   </span>
@@ -145,7 +145,7 @@ export function VerdictDialog({ detail, open, onClose, onAwaitingApproval }: {
                       className="mt-1 accent-[var(--bronze)]" />
                     <span className="flex flex-col">
                       <span className="flex items-center gap-1.5">
-                        Punish at once
+                        Punish immediately
                         <TriangleAlert aria-hidden className="size-3.5 text-bronze" />
                       </span>
                       <span className="text-[0.8125rem] text-ink-2">

@@ -37,7 +37,7 @@ export function describe(event: CaseEvent): string {
     case "reopened":
       return `${actor} reopened the case to change the verdict`;
     case "approval_requested":
-      return `${actor} decided to ban for good; it waits for a second approval`;
+      return `${actor} decided to ban permanently; it waits for a second approval`;
     case "approved":
       return `${actor} approved the verdict of ${String(details.decidedBy ?? "the decider")}`;
     case "approval_declined":
@@ -47,7 +47,7 @@ export function describe(event: CaseEvent): string {
     case "wave_queued":
       return `${actor} decided; the verdict waits for the next ban wave`;
     case "wave_issued":
-      return details.early ? `${actor} punished at once instead of waiting for the ban wave`
+      return details.early ? `${actor} punished immediately instead of waiting for the ban wave`
         : "The ban wave carried out the verdict";
     case "wave_withdrawn":
       return details.why ? `The verdict waiting for the ban wave was dropped: ${String(details.why)}`

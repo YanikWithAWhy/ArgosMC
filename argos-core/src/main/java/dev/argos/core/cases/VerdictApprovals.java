@@ -12,7 +12,7 @@ import java.util.stream.Collectors;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** Verdicts that would ban for good and wait for a second person, because their decider's role asks for that. */
+/** Verdicts that would ban permanently and wait for a second person, because their decider's role asks for that. */
 @Repository
 public class VerdictApprovals {
 

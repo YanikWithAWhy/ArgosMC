@@ -101,7 +101,7 @@ function Editor({ data }: { data: BanWaves }) {
         <h2 className="text-[1.25rem]">Ban waves</h2>
         <p className="text-ink-2">
           Verdicts for reasons marked in the catalogue wait and are carried out together, at a random time within the
-          window on the chosen days. Cheaters cannot tell which cheat gave them away. Staff allowed to punish at once
+          window on the chosen days. Cheaters cannot tell which cheat gave them away. Staff allowed to punish immediately
           can still do so for a single verdict.
         </p>
       </div>
@@ -111,7 +111,7 @@ function Editor({ data }: { data: BanWaves }) {
           <span className="flex flex-col">
             <span id="wave-schedule" className="text-[1.0625rem] font-semibold">Ban waves</span>
             <span className="text-[0.875rem] text-ink-2">
-              {draft.enabled ? "On: marked verdicts wait for the next wave." : "Off: every verdict punishes at once."}
+              {draft.enabled ? "On: marked verdicts wait for the next wave." : "Off: every verdict punishes immediately."}
             </span>
           </span>
           <input type="checkbox" role="switch" className="peer sr-only" checked={draft.enabled}
@@ -257,7 +257,7 @@ function Editor({ data }: { data: BanWaves }) {
       <Dialog open={confirm !== null} onClose={() => setConfirm(null)}
         title={confirm === "off" ? "Switch ban waves off?" : "Run a ban wave now?"}
         description={`${waiting === 1 ? "One verdict waits" : `${waiting} verdicts wait`}. ${confirm === "off"
-          ? "Switching off carries them out now; after that every verdict punishes at once."
+          ? "Switching off carries them out now; after that every verdict punishes immediately."
           : "They are carried out now instead of at the next wave."}`}>
         <DialogActions>
           <Button variant="quiet" onClick={() => setConfirm(null)}>Cancel</Button>

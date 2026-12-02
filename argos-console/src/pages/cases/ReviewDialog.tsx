@@ -23,7 +23,7 @@ const ANSWERS: { value: Answer; label: string; icon: LucideIcon; tone: string; h
 ];
 
 /**
- * The second look at a verdict that bans for good, for whoever took the case: what it gives the player and why, and
+ * The second look at a verdict that bans permanently, for whoever took the case: what it gives the player and why, and
  * the answer. Approving bans as the decider decided; declining sends the case back to them.
  */
 export function ReviewDialog({ detail, open, onClose }: { detail: CaseDetail; open: boolean; onClose: () => void }) {
@@ -34,7 +34,7 @@ export function ReviewDialog({ detail, open, onClose }: { detail: CaseDetail; op
   const id = detail.summary.id;
   const approval = detail.approval;
   const review = useMutation({
-    // Approving bans for good, so it asks for a fresh code.
+    // Approving bans permanently, so it asks for a fresh code.
     mutationFn: () => answer === "approve"
       ? guarded(() => post<CaseDetail>(`/cases/${id}/approval`))
       : post<CaseDetail>(`/cases/${id}/approval/decline`, { reason }),
@@ -59,7 +59,7 @@ export function ReviewDialog({ detail, open, onClose }: { detail: CaseDetail; op
 
   return (
     <Dialog open={open} onClose={onClose} size="wide" title={`Review the verdict on case #${id}`}
-      description={`${decider} wants to ban ${detail.player.name} for good. A second person has to agree.`}>
+      description={`${decider} wants to ban ${detail.player.name} permanently. A second person has to agree.`}>
       <form onSubmit={submit} className="flex flex-col gap-6">
         <Well title={`${decider}'s verdict gives the player`}>
           <ul className="m-0 flex list-none flex-col gap-1 p-0">

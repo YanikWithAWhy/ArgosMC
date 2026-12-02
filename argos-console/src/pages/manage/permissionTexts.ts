@@ -45,7 +45,7 @@ export const PERMISSION_TITLES: Record<Permission, string> = {
   "panoptes.commands": "Run server commands",
   "notifications.manage": "Manage notifications",
   "staff.manage": "Manage staff",
-  "waves.skip": "Punish at once",
+  "waves.skip": "Punish immediately",
   "waves.manage": "Manage ban waves",
 };
 
@@ -55,7 +55,7 @@ export const PERMISSION_TITLES: Record<Permission, string> = {
  */
 export const DESTRUCTIVE: Partial<Record<Permission, string>> = {
   "cases.correct_others": "Changing a verdict also takes back the punishments it issued.",
-  "evidence.remove_any": "A removed screenshot or clip is gone for good.",
+  "evidence.remove_any": "A removed screenshot or clip is deleted permanently.",
   "punish.security_ban": "The lock takes effect at once, before anyone has looked at the case.",
   "punish.in_game": "These punishments skip the case and the evidence the Console shows.",
   "punish.permanent": "A wrong permanent ban stays until someone revokes it.",

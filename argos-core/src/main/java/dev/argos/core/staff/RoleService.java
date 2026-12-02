@@ -57,7 +57,8 @@ public class RoleService {
         int rank = roles.all().stream().filter(role -> !role.owner()).mapToInt(Role::rank).min()
                 .orElse(RANK_STEP * 2) - RANK_STEP;
         long id = roles.create(cleanName, rank, permissions, cleanNode);
-        boolean approval = Boolean.TRUE.equals(secondApproval);
+        // On unless asked otherwise: a permanent ban is worth a second look.
+        boolean approval = secondApproval == null || secondApproval;
         roles.secondApproval(id, approval);
         RoleRules chosen = RoleRules.DEFAULTS.with(rules);
         roles.rules(id, chosen);

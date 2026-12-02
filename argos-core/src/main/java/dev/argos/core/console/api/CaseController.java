@@ -1,5 +1,6 @@
 package dev.argos.core.console.api;
 
+import dev.argos.core.inbox.Inbox;
 import dev.argos.core.cases.CaseEvents;
 import dev.argos.core.cases.CaseRepository;
 import dev.argos.core.cases.CaseRepository.StoredCase;
@@ -29,6 +30,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -56,12 +58,14 @@ class CaseController {
     private final WaveVerdicts waves;
     private final BanWaveSettings waveSettings;
     private final Access access;
+    private final Inbox inbox;
 
     CaseController(CaseQueries queries, PunishmentQueries punishmentQueries, PunishmentService punishments,
             PlayerQueries playerQueries,
             PlayerProfiles profiles, CaseRepository cases, CaseEvents events, CaseService service,
             PlayerDirectory players, Notes notes, RiskEngine risk, AdminQueries admin, AuditLog audit,
-            VerdictApprovals approvals, WaveVerdicts waves, BanWaveSettings waveSettings, Access access) {
+            VerdictApprovals approvals, WaveVerdicts waves, BanWaveSettings waveSettings, Access access, Inbox inbox) {
+        this.inbox = inbox;
         this.queries = queries;
         this.punishmentQueries = punishmentQueries;
         this.punishments = punishments;
@@ -140,7 +144,8 @@ class CaseController {
                 playerQueries.flagSummary(stored.target(), stored.openedAt().minus(PlayerProfiles.FLAG_SUMMARY),
                         stored.decidedAt()),
                 punishmentQueries.ofCase(user, id), history, caseNotes, approval,
-                actions(user, stored, row, approval), wave(user, stored), waveSettings.next().orElse(null));
+                actions(user, stored, row, approval), wave(user, stored), waveSettings.next().orElse(null),
+                inbox.follows(user.id(), id));
     }
 
     private Views.WaveVerdict wave(ConsoleUser user, StoredCase stored) {
@@ -292,7 +297,7 @@ class CaseController {
                 .toList();
     }
 
-    /** Carries out a verdict that waits for a second approval; it bans for good, so it needs a fresh code. */
+    /** Carries out a verdict that waits for a second approval; it bans permanently, so it needs a fresh code. */
     @PostMapping("/cases/{id}/approval")
     Views.CaseDetail approve(ConsoleUser user, @PathVariable long id) {
         access.requireStepUp(user, Permission.PUNISH_PERMANENT);
@@ -321,6 +326,22 @@ class CaseController {
         return detail(user, id);
     }
 
+    /** Following a case brings news about it to the bell, without having it. */
+    @PutMapping("/cases/{id}/follow")
+    Views.CaseDetail follow(ConsoleUser user, @PathVariable long id) {
+        access.require(user, Permission.CASES_VIEW);
+        cases.find(id).orElseThrow(() -> new RequestException(ErrorCodes.NOT_FOUND, "There is no case #" + id));
+        inbox.follow(user.id(), id, true);
+        return detail(user, id);
+    }
+
+    @DeleteMapping("/cases/{id}/follow")
+    Views.CaseDetail unfollow(ConsoleUser user, @PathVariable long id) {
+        access.require(user, Permission.CASES_VIEW);
+        inbox.follow(user.id(), id, false);
+        return detail(user, id);
+    }
+
     @PostMapping("/cases/{id}/notes")
     Views.Note note(ConsoleUser user, @PathVariable long id, @RequestBody NoteRequest request) {
         access.require(user, Permission.NOTES_WRITE);
@@ -331,6 +352,8 @@ class CaseController {
         details.addProperty("case", id);
         details.addProperty("note", note.id());
         audit.record(user.id(), "note_added", stored.target(), details);
+        inbox.aboutCase(id, user.id(), "note", user.name() + " wrote a note on case #" + id + " ("
+                + players.find(stored.target()).map(p -> p.name()).orElse("?") + ")");
         return note;
     }
 

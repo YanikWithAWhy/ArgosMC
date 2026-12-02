@@ -10,7 +10,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
  * After an update the browser must load the new Console: the page itself is checked with the Core on every visit,
- * while the scripts and styles it names carry a hash in their file name and can be kept for good.
+ * while the scripts and styles it names carry a hash in their file name and can be kept permanently.
  */
 public class CacheHeadersFilter extends OncePerRequestFilter {
 

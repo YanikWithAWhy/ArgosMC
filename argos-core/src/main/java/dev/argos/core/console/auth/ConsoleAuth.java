@@ -1,5 +1,6 @@
 package dev.argos.core.console.auth;
 
+import dev.argos.core.inbox.Inbox;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.argos.core.CoreProperties;
@@ -71,12 +72,14 @@ public class ConsoleAuth {
     private final RoleSync roleSync;
     private final Passkeys passkeys;
     private final CoreProperties.Console settings;
+    private final Inbox inbox;
 
     ConsoleAuth(ConsoleAccounts accounts, ConsoleSessions sessions, SetupTokens setupTokens, BackupCodes backupCodes,
             ConsoleKey key, Passwords passwords, LoginThrottle throttle, LoginChallenges challenges,
             BootstrapCode bootstrap, StaffDirectory staff, PlayerDirectory players, OnlinePlayers online,
             ConnectionRegistry connections, StaffAlerts alerts, AuditLog audit, CoreProperties properties,
-            RoleSync roleSync, Passkeys passkeys) {
+            RoleSync roleSync, Passkeys passkeys, Inbox inbox) {
+        this.inbox = inbox;
         this.roleSync = roleSync;
         this.passkeys = passkeys;
         this.accounts = accounts;
@@ -196,6 +199,8 @@ public class ConsoleAuth {
         audit.record(player.id(), "console_account_created", player.id(), details);
         if (status == Status.PENDING) {
             alerts.send(Permission.STAFF_MANAGE, "alert.access-request", List.of(player.name()), null);
+            inbox.toPermission(Permission.STAFF_MANAGE, player.id(), "access", null,
+                    player.name() + " wants Console access", "/manage/staff");
         }
         return new SetupDone(status, codes);
     }

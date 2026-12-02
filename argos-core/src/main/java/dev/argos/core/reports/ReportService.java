@@ -1,5 +1,6 @@
 package dev.argos.core.reports;
 
+import dev.argos.core.inbox.Inbox;
 import dev.argos.core.cases.CaseRepository;
 import dev.argos.core.connections.RequestException;
 import dev.argos.core.panoptes.PanoptesTriggers;
@@ -28,9 +29,11 @@ public class ReportService {
     private final CaseRepository cases;
     private final RiskQueue risk;
     private final PanoptesTriggers triggers;
+    private final Inbox inbox;
 
     ReportService(ReportRepository reports, PlayerDirectory players, CaseRepository cases, RiskQueue risk,
-            PanoptesTriggers triggers) {
+            PanoptesTriggers triggers, Inbox inbox) {
+        this.inbox = inbox;
         this.reports = reports;
         this.players = players;
         this.cases = cases;
@@ -67,6 +70,8 @@ public class ReportService {
                 request.evidence(), caseId);
         risk.mark(target.id());
         triggers.reported(target.id(), request.category());
+        inbox.aboutCase(caseId, request.reporter(), "report", "New report on case #" + caseId + " (" + target.name()
+                + "): " + request.category().replace('_', ' ') + ", by " + reporterName);
         return new Filed(reportId, caseId, target);
     }
 }

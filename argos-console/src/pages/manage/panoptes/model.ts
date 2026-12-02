@@ -12,13 +12,26 @@ export const TRIGGERS: { value: PanoptesTrigger; label: string; hint: string }[]
   { value: "join", label: "Joining a server", hint: "After the Core has sent the player’s data" },
   { value: "flag", label: "Anticheat flag", hint: "At most once a minute per check" },
   { value: "report", label: "Reported", hint: "Someone reported the player" },
-  { value: "kill", label: "Killing a player", hint: "The detail is the victim" },
-  { value: "death", label: "Dying", hint: "The detail is the killer, or the cause such as lava" },
-  { value: "gamemode", label: "Game mode change", hint: "The detail is the new game mode" },
-  { value: "teleport", label: "Teleport", hint: "By command, plugin or portal; the detail is how" },
-  { value: "punished", label: "Punished", hint: "The detail is the kind, such as mute" },
-  { value: "lifted", label: "Punishment lifted", hint: "A ban or mute taken back" },
+  { value: "kill", label: "Killing a player", hint: "The player killed another player" },
+  { value: "death", label: "Dying", hint: "The player died" },
+  { value: "gamemode", label: "Game mode change", hint: "The player's game mode changed" },
+  { value: "teleport", label: "Teleport", hint: "By a command, a plugin or a portal" },
+  { value: "punished", label: "Punished", hint: "The player got a punishment" },
+  { value: "lifted", label: "Punishment lifted", hint: "A ban or mute of the player was taken back" },
 ];
+
+/** What the detail condition compares for each trigger that has one. */
+export const DETAIL_OF: Partial<Record<PanoptesTrigger, string>> = {
+  command: "the command's name",
+  flag: "the check, such as Fly",
+  report: "the category, such as hacking",
+  kill: "the victim's name",
+  death: "the killer's name, or the cause such as lava",
+  gamemode: "the new game mode, such as creative",
+  teleport: "how: command, plugin or a portal",
+  punished: "the kind, such as mute or ban",
+  lifted: "the kind, ban or mute",
+};
 
 /** Rules on these may not punish, kick or mute, or they would set themselves off again. */
 export const PUNISHMENT_TRIGGERS: PanoptesTrigger[] = ["punished", "lifted"];

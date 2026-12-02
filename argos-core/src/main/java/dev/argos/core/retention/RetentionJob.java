@@ -1,5 +1,6 @@
 package dev.argos.core.retention;
 
+import dev.argos.core.inbox.Inbox;
 import dev.argos.core.CoreProperties;
 import dev.argos.core.blackbox.BlackboxStore;
 import dev.argos.core.players.PlayerNotices;
@@ -44,8 +45,10 @@ class RetentionJob {
     private final BlackboxStore blackbox;
 
     private final PlayerNotices notices;
+    private final Inbox inbox;
 
-    RetentionJob(JdbcClient jdbc, CoreProperties properties, BlackboxStore blackbox, PlayerNotices notices) {
+    RetentionJob(JdbcClient jdbc, CoreProperties properties, BlackboxStore blackbox, PlayerNotices notices, Inbox inbox) {
+        this.inbox = inbox;
         this.notices = notices;
         this.blackbox = blackbox;
         this.jdbc = jdbc;
@@ -71,6 +74,7 @@ class RetentionJob {
             purgeIpHashes();
             purgeAuditLog();
             notices.purge();
+            inbox.purge();
             blackbox.purgeBefore(Instant.now().minus(retention.flags()));
         } catch (DataAccessException e) {
             log.error("Retention job failed", e);

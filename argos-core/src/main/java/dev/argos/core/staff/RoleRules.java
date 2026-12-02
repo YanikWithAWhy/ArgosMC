@@ -22,7 +22,7 @@ import java.util.Set;
  * @param revokeOwnAnytime whether staff allowed to revoke take back their own punishments after the correction window
  * @param handTo who cases are handed to: {@link RankRule#SAME_OR_HIGHER} keeps them at the same rank or below
  * @param takeOverFrom whose cases staff with {@link Permission#CASES_TAKE_OVER} take over, by the assignee's rank
- * @param punishStaff which staff the role punishes, by their rank
+ * @param punishStaff which staff the role punishes, by their rank; {@link RankRule#NONE} for no staff at all
  * @param approvedBy who approves a permanent ban by this role when it needs a second person
  * @param decideUnassigned whether the role decides a case nobody has, taking it on the way
  * @param answerOwnAppeals whether the role answers appeals against punishments it issued itself
@@ -40,6 +40,8 @@ public record RoleRules(int correctionMinutes, RankRule correctOthers, RankRule 
     private static final Set<RankRule> ALL = EnumSet.allOf(RankRule.class);
     private static final Set<RankRule> RANKED = EnumSet.of(RankRule.HIGHER, RankRule.SAME_OR_HIGHER);
     private static final Set<RankRule> AT_MOST_OWN = EnumSet.of(RankRule.SAME_OR_HIGHER, RankRule.ANY);
+    /** Punishing staff may also be never. */
+    private static final Set<RankRule> STAFF = EnumSet.of(RankRule.HIGHER, RankRule.SAME_OR_HIGHER, RankRule.NONE);
 
     public Duration correctionWindow() {
         return Duration.ofMinutes(correctionMinutes);
@@ -69,7 +71,7 @@ public record RoleRules(int correctionMinutes, RankRule correctOthers, RankRule 
                 changes.revokeOwnAnytime() == null ? revokeOwnAnytime : changes.revokeOwnAnytime(),
                 choose("handing cases on", changes.handTo(), handTo, AT_MOST_OWN),
                 choose("taking cases over", changes.takeOverFrom(), takeOverFrom, ALL),
-                choose("punishing staff", changes.punishStaff(), punishStaff, RANKED),
+                choose("punishing staff", changes.punishStaff(), punishStaff, STAFF),
                 choose("approving permanent bans", changes.approvedBy(), approvedBy, RANKED),
                 changes.decideUnassigned() == null ? decideUnassigned : changes.decideUnassigned(),
                 changes.answerOwnAppeals() == null ? answerOwnAppeals : changes.answerOwnAppeals());
@@ -122,7 +124,7 @@ public record RoleRules(int correctionMinutes, RankRule correctOthers, RankRule 
         return new RoleRules(minutes >= 0 && minutes <= MAX_CORRECTION_MINUTES ? minutes : d.correctionMinutes,
                 rule(json, "correctOthers", d.correctOthers, ALL), rule(json, "revoke", d.revoke, RANKED),
                 flag(json, "revokeOwnAnytime", d.revokeOwnAnytime), rule(json, "handTo", d.handTo, AT_MOST_OWN),
-                rule(json, "takeOverFrom", d.takeOverFrom, ALL), rule(json, "punishStaff", d.punishStaff, RANKED),
+                rule(json, "takeOverFrom", d.takeOverFrom, ALL), rule(json, "punishStaff", d.punishStaff, STAFF),
                 rule(json, "approvedBy", d.approvedBy, RANKED), flag(json, "decideUnassigned", d.decideUnassigned),
                 flag(json, "answerOwnAppeals", d.answerOwnAppeals));
     }

@@ -14,6 +14,7 @@ import dev.argos.core.punishments.PunishmentRepository.NewPunishment;
 import dev.argos.core.punishments.PunishmentRepository.StoredPunishment;
 import dev.argos.core.risk.RiskQueue;
 import dev.argos.core.staff.Permission;
+import dev.argos.core.staff.RankRule;
 import dev.argos.core.staff.Role;
 import dev.argos.core.staff.StaffDirectory;
 import dev.argos.protocol.PunishmentType;
@@ -199,7 +200,7 @@ public class PunishmentService {
     public record Preview(CatalogReason.Kind kind, Optional<Duration> length, List<String> reasons, List<Integer> offences) {
     }
 
-    /** Whether punishing for these reasons would ban the player for good, by how often they offended before. */
+    /** Whether punishing for these reasons would ban the player permanently, by how often they offended before. */
     @Transactional(readOnly = true)
     public boolean bansPermanently(UUID target, List<String> codes) {
         return preview(target, codes).stream()
@@ -413,8 +414,9 @@ public class PunishmentService {
         }
         var rule = actorRole.rules().punishStaff();
         staff.roleOf(target.id()).filter(role -> !rule.allows(actorRole, role)).ifPresent(role -> {
-            throw new RequestException(ErrorCodes.TARGET_PROTECTED,
-                    target.name() + " is " + role.name() + " and can only be punished by " + rule.phrase());
+            throw new RequestException(ErrorCodes.TARGET_PROTECTED, rule == RankRule.NONE
+                    ? target.name() + " is " + role.name() + ", and your role " + actorRole.name() + " punishes no staff"
+                    : target.name() + " is " + role.name() + " and can only be punished by " + rule.phrase());
         });
     }
 

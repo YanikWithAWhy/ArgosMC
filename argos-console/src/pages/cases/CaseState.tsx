@@ -119,7 +119,7 @@ function VerdictNotice({ detail }: { detail: CaseDetail }) {
 }
 
 /**
- * A verdict that bans for good and waits for a second person: who gave it, what it issues, and who reviews it. The
+ * A verdict that bans permanently and waits for a second person: who gave it, what it issues, and who reviews it. The
  * review itself is under Review verdict, for whoever took the case.
  */
 function ApprovalNotice({ caseId, approval, reviewer, me }: {
@@ -146,7 +146,7 @@ function ApprovalNotice({ caseId, approval, reviewer, me }: {
     <section id="case-approval" aria-label="Second approval">
       <Notice tone="bronze" icon={<ShieldAlert aria-hidden className="text-bronze" />}>
         <p className="font-semibold">
-          {approval.mine ? "Your verdict waits for a second approval" : `${approval.requestedBy.name} wants to ban for good`}
+          {approval.mine ? "Your verdict waits for a second approval" : `${approval.requestedBy.name} wants to ban permanently`}
           <span className="font-normal text-ink-2"> · <When at={approval.requestedAt} /></span>
         </p>
         <ul className="m-0 flex list-none flex-col gap-0.5 p-0">

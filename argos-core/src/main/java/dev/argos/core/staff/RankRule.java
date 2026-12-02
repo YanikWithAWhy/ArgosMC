@@ -11,13 +11,16 @@ public enum RankRule {
     /** The same rank or above. */
     SAME_OR_HIGHER,
     /** Whatever the ranks. */
-    ANY;
+    ANY,
+    /** Never, whatever the ranks; only offered where nobody at all is a choice, such as punishing staff. */
+    NONE;
 
     public boolean allows(int actorRank, int otherRank) {
         return switch (this) {
             case HIGHER -> actorRank > otherRank;
             case SAME_OR_HIGHER -> actorRank >= otherRank;
             case ANY -> true;
+            case NONE -> false;
         };
     }
 
@@ -31,6 +34,7 @@ public enum RankRule {
             case HIGHER -> "a higher rank";
             case SAME_OR_HIGHER -> "the same or a higher rank";
             case ANY -> "any rank";
+            case NONE -> "nobody";
         };
     }
 }

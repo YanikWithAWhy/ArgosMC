@@ -49,7 +49,8 @@ const RANKS: Record<RankKey, { label: string; hint: string; options: [RankRule, 
   punishStaff: {
     label: "Staff it punishes",
     hint: "For every punishment of this role, by verdict or in game. Nobody punishes themselves.",
-    options: [["HIGHER", "Lower ranks only"], ["SAME_OR_HIGHER", "The same or a lower rank"]],
+    options: [["HIGHER", "Lower ranks only"], ["SAME_OR_HIGHER", "The same or a lower rank"],
+      ["NONE", "No staff at all"]],
   },
   approvedBy: {
     label: "Approval by",
@@ -190,14 +191,7 @@ export function rulesFor(permission: Permission, props: RuleProps): ReactNode {
         </div>
       );
     case "punish.revoke":
-      return (
-        <>
-          <RankChoice rule="revoke" props={props} />
-          <OwnAnytime props={props} />
-        </>
-      );
-    case "punish.revoke_any":
-      return has("punish.revoke") ? null : <OwnAnytime props={props} />;
+      return <RankChoice rule="revoke" props={props} />;
     case "appeals.decide":
       return (
         <Flag rule="answerOwnAppeals" props={props} label="Appeals against its own punishments"
@@ -212,8 +206,8 @@ function OwnAnytime({ props }: { props: RuleProps }) {
   const minutes = props.draft.rules.correctionMinutes;
   return (
     <Flag rule="revokeOwnAnytime" props={props} label="Own punishments at any time"
-      hint={`Off: its own punishments only within the correction window of ${minutes === 1 ? "one minute"
-        : `${minutes} minutes`}.`} />
+      hint={`With a revoke permission. Off: its own punishments only within the correction window of ${minutes === 1
+        ? "one minute" : `${minutes} minutes`}; others' have no time limit.`} />
   );
 }
 
@@ -224,12 +218,15 @@ function OwnAnytime({ props }: { props: RuleProps }) {
 export function PunishmentRules({ props, onShowCases }: { props: RuleProps; onShowCases: () => void }) {
   const has = (key: Permission) => props.draft.permissions.has(key);
   const minutes = props.draft.rules.correctionMinutes;
-  // Unfolds with the first punishing permission, so switching one on below shows where its rules went.
+  const punishes = PUNISHING.some(has);
+  const revokes = has("punish.revoke") || has("punish.revoke_any");
+  // Unfolds with the first punishing or revoking permission, so switching one on below shows where its rules went;
+  // its rules stay in this one place, whichever permission came first.
   return (
-    <Unfold open={PUNISHING.some(has)}>
+    <Unfold open={punishes || revokes}>
       <div className="mb-4 flex flex-col gap-3 rounded-lg border border-line bg-surface-2/50 p-4">
         <h4 className="text-[0.8125rem] font-semibold uppercase tracking-wide text-ink-3">For every punishment</h4>
-        <RankChoice rule="punishStaff" props={props} />
+        {punishes ? <RankChoice rule="punishStaff" props={props} /> : null}
         {has("cases.decide") ? (
           <p className="text-[0.8125rem] text-ink-3">
             Correction window: {minutes === 1 ? "one minute" : `${minutes} minutes`}, set under{" "}
@@ -239,6 +236,7 @@ export function PunishmentRules({ props, onShowCases }: { props: RuleProps; onSh
           <CorrectionWindow props={props}
             hint="After a punishment, its giver can still take it back. 0 for never." />
         )}
+        {revokes ? <OwnAnytime props={props} /> : null}
       </div>
     </Unfold>
   );

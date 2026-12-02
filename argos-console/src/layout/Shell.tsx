@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleUser, LogOut, Palette, Siren } from "lucide-react";
+import { Bell, CircleUser, LogOut, Palette, Siren } from "lucide-react";
 import { Fragment, useEffect, useRef } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { get, post } from "../api/client";
@@ -10,6 +10,7 @@ import { useHeightVar } from "../lib/useHeightVar";
 import { applyAppearance } from "../lib/theme";
 import { ME_KEY, useSession } from "../session/session";
 import { GlobalSearch } from "../ui/GlobalSearch";
+import { InboxBell } from "./InboxBell";
 import { ArgosMark } from "./ArgosMark";
 
 const NAV = [
@@ -66,6 +67,7 @@ function TopBar() {
         </nav>
         <div className="ml-auto flex items-center gap-2">
           {onOverview ? null : <div className="hidden sm:block"><GlobalSearch size="compact" /></div>}
+          <InboxBell />
           <UserMenu />
         </div>
       </div>
@@ -149,6 +151,9 @@ function UserMenu() {
         <Link to="/account" className="rounded px-3 py-2 no-underline hover:bg-surface-2">Your account</Link>
         <Link to="/appearance" className="flex items-center gap-2 rounded px-3 py-2 no-underline hover:bg-surface-2">
           <Palette aria-hidden className="size-4" /> Appearance
+        </Link>
+        <Link to="/news" className="flex items-center gap-2 rounded px-3 py-2 no-underline hover:bg-surface-2">
+          <Bell aria-hidden className="size-4" /> News
         </Link>
         <button type="button" onClick={logout}
           className="flex items-center gap-2 rounded px-3 py-2 text-left hover:bg-surface-2">

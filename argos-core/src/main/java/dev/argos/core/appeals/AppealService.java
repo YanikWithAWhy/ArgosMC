@@ -1,5 +1,6 @@
 package dev.argos.core.appeals;
 
+import dev.argos.core.inbox.Inbox;
 import com.google.gson.JsonObject;
 import dev.argos.core.CoreProperties;
 import dev.argos.core.audit.AuditLog;
@@ -85,10 +86,12 @@ public class AppealService {
     private final Notifications notifications;
     private final StaffDirectory staff;
     private final Map<String, Deque<Instant>> requests = new ConcurrentHashMap<>();
+    private final Inbox inbox;
 
     AppealService(JdbcClient jdbc, PunishmentService punishments, PunishmentRepository stored,
             PunishmentPublisher publisher, StaffAlerts alerts, AuditLog audit, CoreProperties properties,
-            Notifications notifications, StaffDirectory staff) {
+            Notifications notifications, StaffDirectory staff, Inbox inbox) {
+        this.inbox = inbox;
         this.staff = staff;
         this.jdbc = jdbc;
         this.punishments = punishments;
@@ -259,6 +262,8 @@ public class AppealService {
         alerts.send(Permission.APPEALS_DECIDE, "alert.appeal", List.of(punishment.name(), type,
                 String.valueOf(punishment.id())), null);
         notifications.appeal(punishment.name(), type, punishment.id(), "INGAME".equals(source), written);
+        inbox.toPermission(Permission.APPEALS_DECIDE, punishment.target(), "appeal", null,
+                punishment.name() + " appealed their " + type + " #" + punishment.id(), "/appeals");
         return id.get();
     }
 

@@ -270,7 +270,7 @@ function ReasonDialog({ reason, onClose }: { reason: CatalogReason | null; onClo
           <span className="flex flex-col">
             <span>Waits for the ban wave</span>
             <span className="text-[0.8125rem] text-ink-3">
-              A justified verdict with it is carried out with the next ban wave instead of at once, so the player
+              A justified verdict with it is carried out with the next ban wave instead of immediately, so the player
               cannot tell which cheat was seen.
               {waves.data && !waves.data.enabled ? " Ban waves are off; set them up under Manage, Ban waves." : ""}
             </span>

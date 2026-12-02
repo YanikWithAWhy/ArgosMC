@@ -15,7 +15,7 @@ import { Field, Input } from "../../../ui/Field";
 import { Toggle } from "../../../ui/Toggle";
 import {
   ACTIONS, CONDITIONS, DAYS, GAME_MODES, MAX_SPAN_MINUTES, newAction, newCondition, PANOPTES_KEY, SPAN_UNITS, spanUnit,
-  PUNISHING_ACTIONS, PUNISHMENT_TRIGGERS, TEXT_CONDITIONS, TEXT_TRIGGERS, TRIGGERS, usesCommand,
+  DETAIL_OF, PUNISHING_ACTIONS, PUNISHMENT_TRIGGERS, TEXT_CONDITIONS, TEXT_TRIGGERS, TRIGGER_NAMES, TRIGGERS, usesCommand,
 } from "./model";
 
 
@@ -70,6 +70,8 @@ function forSaving(blocks: PanoptesBlock[]): PanoptesBlock[] {
 /** Shared by every block of the form. */
 interface Context {
   text: boolean;
+  /** The rule's triggers, for what the detail condition compares */
+  triggers: PanoptesTrigger[];
   /** The rule waits for punishments, so it may not punish itself */
   punishments: boolean;
   mayCommand: boolean;
@@ -101,6 +103,7 @@ function RuleForm({ rule, mayCommand }: { rule: PanoptesRule | null; mayCommand:
   const remove = useMutation({ mutationFn: () => del<PanoptesOverview>(`/panoptes/rules/${rule!.id}`), onSuccess: done });
   const context: Context = {
     text: triggers.some((trigger) => TEXT_TRIGGERS.includes(trigger)),
+    triggers,
     punishments: triggers.some((trigger) => PUNISHMENT_TRIGGERS.includes(trigger)),
     mayCommand,
     reasons: (catalog.data ?? []).filter((reason) => reason.active),
@@ -401,6 +404,7 @@ function ConditionRow({ condition, onChange, onRemove, removable, context }: {
         ))}
       </select>
       <ConditionParams condition={condition} onChange={onChange} />
+      {condition.type === "detail" ? <DetailMeaning triggers={context.triggers} /> : null}
       {removable ? (
         <Button size="sm" variant="quiet" className="ml-auto" onClick={onRemove} title="Remove condition"
           icon={<Trash2 aria-hidden className="size-4" />}><span className="sr-only">Remove this condition</span></Button>
@@ -474,6 +478,16 @@ function BelowSelect({ below, onChange }: { below?: boolean; onChange: (below: b
       <option value="below">less than</option>
       <option value="atLeast">at least</option>
     </select>
+  );
+}
+
+/** What the detail is for the rule's triggers; a trigger without one never matches the detail condition. */
+function DetailMeaning({ triggers }: { triggers: PanoptesTrigger[] }) {
+  const meant = triggers.flatMap((trigger) => DETAIL_OF[trigger] ? [`${TRIGGER_NAMES[trigger]}: ${DETAIL_OF[trigger]}`] : []);
+  return (
+    <span className="basis-full text-[0.8125rem] text-ink-3">
+      {meant.length === 0 ? "None of this rule's triggers has a detail, so this never holds." : `The detail is, for ${meant.join("; ")}.`}
+    </span>
   );
 }
 
@@ -566,7 +580,7 @@ function ConditionParams({ condition, onChange }: { condition: PanoptesCondition
     case "world":
       return <ValuesInput values={condition.values} onChange={(values) => set({ values })} label="Worlds" placeholder="world, world_nether" />;
     case "detail":
-      return <ValuesInput values={condition.values} onChange={(values) => set({ values })} label="Checks, categories or commands"
+      return <ValuesInput values={condition.values} onChange={(values) => set({ values })} label="Details"
         placeholder="Fly, Steve, creative, tpa" />;
     case "gamemode":
       return (

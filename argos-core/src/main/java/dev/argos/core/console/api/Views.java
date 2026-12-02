@@ -78,7 +78,7 @@ public final class Views {
     }
 
     /**
-     * A verdict that bans for good and waits for a second person.
+     * A verdict that bans permanently and waits for a second person.
      *
      * @param mayApprove whether the viewer may approve or decline it
      * @param mine whether the viewer gave it and may withdraw it
@@ -94,7 +94,7 @@ public final class Views {
     public record CaseDetail(CaseRow summary, String justification, PlayerRef decidedBy,
             Instant correctableUntil, PlayerProfile player, List<Report> reports, List<CheckSummary> flags,
             List<PunishmentRow> punishments, List<CaseEvent> events, List<Note> notes, Approval approval,
-            CaseActions actions, WaveVerdict wave, Instant nextBanWave) {
+            CaseActions actions, WaveVerdict wave, Instant nextBanWave, boolean following) {
     }
 
     /**

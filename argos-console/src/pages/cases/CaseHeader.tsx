@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Gavel, ShieldAlert, ShieldCheck, UserRoundPlus } from "lucide-react";
+import { Bell, BellOff, ChevronLeft, ChevronRight, Gavel, ShieldAlert, ShieldCheck, UserRoundPlus } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
-import { post } from "../../api/client";
+import { del, post, put } from "../../api/client";
 import { keys, useCaseList } from "../../api/queries";
 import type { CaseDetail } from "../../api/types";
 import { useHeightVar } from "../../lib/useHeightVar";
@@ -132,6 +132,10 @@ function CaseActions({ detail }: { detail: CaseDetail }) {
     onSuccess: update,
   });
   const resume = useMutation({ mutationFn: () => post<CaseDetail>(`/cases/${id}/resume`), onSuccess: update });
+  const follow = useMutation({
+    mutationFn: (on: boolean) => on ? put<CaseDetail>(`/cases/${id}/follow`, {}) : del<CaseDetail>(`/cases/${id}/follow`),
+    onSuccess: update,
+  });
   const reopen = useMutation({ mutationFn: () => post<CaseDetail>(`/cases/${id}/reopen`), onSuccess: update });
   const mayAssign = actions.assign;
   const awaitingApproval = detail.approval !== null || summary.awaitingApproval || detail.wave !== null
@@ -180,7 +184,7 @@ function CaseActions({ detail }: { detail: CaseDetail }) {
         <p className="flex items-start gap-2.5">
           <ShieldAlert aria-hidden className="mt-0.5 size-5 shrink-0 text-bronze" />
           <span>
-            A ban for good needs a second person, so nothing is issued yet. The case now waits for someone of at least
+            A permanent ban needs a second person, so nothing is issued yet. The case now waits for someone of at least
             your rank who may ban permanently: they take it and review your verdict. Until then you can withdraw it.
           </span>
         </p>
@@ -190,13 +194,28 @@ function CaseActions({ detail }: { detail: CaseDetail }) {
       </div>
     </Dialog>
   );
+  // Anyone who reads the case can follow it; its news then comes to the bell.
+  const following = (
+    <Button size="sm" variant="quiet" pending={follow.isPending} onClick={() => follow.mutate(!detail.following)}
+      title={detail.following ? "News about this case comes to your bell. Click to stop."
+        : "Get news about this case in your bell: reports, notes, the verdict"}
+      icon={detail.following ? <BellOff aria-hidden className="size-4" /> : <Bell aria-hidden className="size-4" />}>
+      {detail.following ? "Unfollow" : "Follow"}
+    </Button>
+  );
   if (!next && !actions.giveBack && !mayAssign && !actions.hold) {
-    return sent;
+    return (
+      <div className="flex w-full flex-col items-start gap-2 sm:ml-auto sm:w-auto sm:items-end">
+        <div className="flex flex-wrap items-center gap-1.5 sm:justify-end">{following}</div>
+        {sent}
+      </div>
+    );
   }
   const error = assign.error ?? resume.error ?? reopen.error;
   return (
     <div className="flex w-full flex-col items-start gap-2 sm:ml-auto sm:w-auto sm:items-end">
       <div className="flex flex-wrap items-center gap-1.5 sm:justify-end">
+        {following}
         {closed ? null : (
           <>
             {actions.giveBack ? (

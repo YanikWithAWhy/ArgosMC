@@ -212,14 +212,36 @@ class AdminQueries {
         return new Views.AuditPage(entries, next);
     }
 
+    /**
+     * Every action in the log. A walk along the index, one step per action, so a log of millions of entries answers
+     * as fast as a small one.
+     */
     List<String> auditActions() {
-        return jdbc.sql("SELECT DISTINCT action FROM audit_log ORDER BY action").query(String.class).list();
+        return jdbc.sql("""
+                WITH RECURSIVE found AS (
+                    (SELECT action FROM audit_log ORDER BY action LIMIT 1)
+                    UNION ALL
+                    SELECT (SELECT l.action FROM audit_log l WHERE l.action > found.action ORDER BY l.action LIMIT 1)
+                    FROM found WHERE found.action IS NOT NULL
+                )
+                SELECT action FROM found WHERE action IS NOT NULL
+                """)
+                .query(String.class)
+                .list();
     }
 
     /** Everyone who appears as the one acting in the audit log, by name. */
     List<Views.PlayerRef> auditActors() {
+        // The same walk along the index, by actor.
         return jdbc.sql("""
-                SELECT DISTINCT l.actor_uuid, a.name FROM audit_log l JOIN players a ON a.uuid = l.actor_uuid
+                WITH RECURSIVE found AS (
+                    (SELECT actor_uuid FROM audit_log WHERE actor_uuid IS NOT NULL ORDER BY actor_uuid LIMIT 1)
+                    UNION ALL
+                    SELECT (SELECT l.actor_uuid FROM audit_log l WHERE l.actor_uuid > found.actor_uuid
+                            ORDER BY l.actor_uuid LIMIT 1)
+                    FROM found WHERE found.actor_uuid IS NOT NULL
+                )
+                SELECT f.actor_uuid, a.name FROM found f JOIN players a ON a.uuid = f.actor_uuid
                 ORDER BY a.name
                 """)
                 .query((rs, row) -> new Views.PlayerRef(rs.getObject("actor_uuid", UUID.class), rs.getString("name")))

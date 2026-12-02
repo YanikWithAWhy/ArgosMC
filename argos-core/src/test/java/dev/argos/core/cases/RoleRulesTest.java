@@ -159,6 +159,30 @@ class RoleRulesTest extends CoreIntegrationTest {
     }
 
     @Test
+    void aRoleCanBeSetToPunishNoStaffAtAll() {
+        int rank = uniqueRank();
+        long role = role(rank, "cases.view,punish.security_ban", "{\"punishStaff\":\"NONE\"}");
+        TestPlayer senior = member(role);
+        TestPlayer junior = member(role(rank - 1, "cases.view", "{}"));
+
+        RequestException refused = assertThrows(RequestException.class, () -> punishments.securityBan(senior.id(),
+                junior.id(), "sold the account", PunishmentSource.CONSOLE));
+        assertEquals("target_protected", refused.code(), "not even a lower rank");
+        assertTrue(refused.getMessage().contains("punishes no staff"), refused.getMessage());
+        punishments.securityBan(senior.id(), player("Plr").id(), "sold the account", PunishmentSource.CONSOLE);
+        assertEquals(RankRule.NONE, roles.find(role).orElseThrow().rules().punishStaff());
+        assertEquals("invalid_request", code(() -> RoleRules.DEFAULTS.with(new RoleRules.Changes(null, null, "NONE",
+                null, null, null, null, null, null, null))), "only staff punishment offers it");
+    }
+
+    @Test
+    void aNewRolesPermanentBansNeedASecondApprovalUnlessSaidOtherwise() {
+        Role created = roleService.create(staffMember(TestRoles.MANAGER).id(), "Fresh " + uniqueRank(),
+                List.of("cases.view", "punish.permanent"), null, null);
+        assertTrue(created.secondApproval());
+    }
+
+    @Test
     void aRoleMayWantHigherRanksToApproveItsPermanentBans() {
         int rank = uniqueRank();
         long role = role(rank, WORK + ",punish.permanent", "{\"approvedBy\":\"HIGHER\"}");

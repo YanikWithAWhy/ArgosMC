@@ -18,6 +18,7 @@ const SetupPage = lazyPage(() => import("./pages/SetupPage"));
 const AppealPage = lazyPage(() => import("./pages/AppealPage"));
 const AccountPage = lazyPage(() => import("./pages/AccountPage"));
 const AppearancePage = lazyPage(() => import("./pages/AppearancePage"));
+const NewsSettingsPage = lazyPage(() => import("./pages/NewsSettingsPage"));
 const ManageLayout = lazyPage(() => import("./pages/manage/ManageLayout"));
 const CatalogPage = lazyPage(() => import("./pages/manage/CatalogPage"));
 const StaffPage = lazyPage(() => import("./pages/manage/StaffPage"));
@@ -60,6 +61,7 @@ export const router = createBrowserRouter([
           { path: "appeals", element: <AppealsPage /> },
           { path: "account", element: later(<AccountPage />) },
           { path: "appearance", element: later(<AppearancePage />) },
+          { path: "news", element: later(<NewsSettingsPage />) },
           {
             path: "manage",
             element: later(<ManageLayout />),

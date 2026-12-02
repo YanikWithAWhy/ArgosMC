@@ -1,5 +1,6 @@
 package dev.argos.core.cases;
 
+import dev.argos.core.inbox.Inbox;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import dev.argos.core.audit.AuditLog;
@@ -36,7 +37,7 @@ import org.springframework.transaction.annotation.Transactional;
  * The case workflow: staff take a case, work on it, and close it with a verdict. A justified verdict issues the
  * punishments; any verdict ends a security ban, which a justified one replaces. Whoever decided may change their
  * mind within five minutes: reopening takes the verdict's punishments back and restores the security ban. When the
- * decider's role asks for it, a verdict that bans for good waits until someone else approves it. While ban waves are
+ * decider's role asks for it, a verdict that bans permanently waits until someone else approves it. While ban waves are
  * on, a verdict for a reason the catalogue marks for them waits for the next wave, unless its decider may and chooses
  * to punish at once. Once a justified verdict is carried out, the players who reported the case hear in game that
  * their report led to action, unless the decider chose otherwise.
@@ -99,11 +100,13 @@ public class CaseService {
     private final BanWaveSettings waveSettings;
     private final ReportRepository reports;
     private final PlayerNotices notices;
+    private final Inbox inbox;
 
     CaseService(CaseRepository cases, CaseEvents events, PunishmentService punishmentService,
             PunishmentRepository punishments, PunishmentPublisher publisher, PlayerDirectory players,
             StaffDirectory staff, AuditLog audit, RiskQueue risk, VerdictApprovals approvals, StaffAlerts alerts,
-            WaveVerdicts waves, BanWaveSettings waveSettings, ReportRepository reports, PlayerNotices notices) {
+            WaveVerdicts waves, BanWaveSettings waveSettings, ReportRepository reports, PlayerNotices notices, Inbox inbox) {
+        this.inbox = inbox;
         this.cases = cases;
         this.events = events;
         this.punishmentService = punishmentService;
@@ -175,6 +178,16 @@ public class CaseService {
         details.addProperty("assignee", assignee == null ? null : nameOf(assignee));
         events.add(caseId, actor, CaseEvents.ASSIGNED, details);
         record(actor, "case_assigned", stored.target(), caseId, details);
+        String which = which(caseId, stored.target());
+        if (assignee != null && !assignee.equals(actor)) {
+            inbox.toPerson(assignee, actor, "assigned", caseId, nameOf(actor) + " gave you " + which);
+        }
+        UUID before = stored.assignee();
+        if (before != null && !sameAssignee && !before.equals(actor)) {
+            inbox.toPerson(before, actor, "taken_over", caseId, assignee != null && assignee.equals(actor)
+                    ? nameOf(actor) + " took over your " + which
+                    : nameOf(actor) + " gave your " + which + (assignee == null ? " back" : " to " + nameOf(assignee)));
+        }
     }
 
     /** Whether the actor may make this assignment, by the same rules as {@link #assign}. */
@@ -434,6 +447,10 @@ public class CaseService {
         details.addProperty("decidedBy", queued.decidedByName());
         details.addProperty("early", trigger != null);
         events.add(caseId, trigger, CaseEvents.WAVE_ISSUED, details);
+        if (trigger == null) {
+            inbox.toPerson(queued.decidedBy(), null, "wave", caseId,
+                    "The ban wave carried out your verdict in " + which(caseId, stored.target()));
+        }
         if (trigger != null) {
             record(trigger, "verdict_issued_before_wave", target.id(), caseId, details);
         }
@@ -480,7 +497,7 @@ public class CaseService {
                 "No verdict waits for the ban wave in case #" + caseId));
     }
 
-    /** Keeps a verdict that bans for good until someone else approves it, and tells those who may. */
+    /** Keeps a verdict that bans permanently until someone else approves it, and tells those who may. */
     private Verdict requestApproval(long caseId, UUID actor, Role role, KnownPlayer target, List<String> codes,
             boolean ipBan, String text, boolean atOnce, boolean tellReporters) {
         if (!role.has(Permission.PUNISH_PERMANENT)) {
@@ -501,6 +518,10 @@ public class CaseService {
         record(actor, "verdict_approval_requested", target.id(), caseId, details);
         alerts.send(Permission.PUNISH_PERMANENT, "alert.approval", List.of(nameOf(actor), target.name(),
                 String.valueOf(caseId)), null);
+        inbox.toStaff(other -> other.has(Permission.PUNISH_PERMANENT) && other.has(Permission.CASES_TAKE)
+                        && other.effectiveRank() >= approverRank, actor, "approval", caseId,
+                nameOf(actor) + " wants to ban " + target.name() + " permanently: case #" + caseId + " waits for a review",
+                Inbox.caseLink(caseId));
         return new Verdict(caseId, Resolution.JUSTIFIED, List.of(), List.of(), true, false);
     }
 
@@ -534,6 +555,8 @@ public class CaseService {
         details.addProperty("decidedBy", pending.requestedByName());
         events.add(caseId, approver, CaseEvents.APPROVED, details);
         record(approver, "verdict_approved", target.id(), caseId, details);
+        inbox.toPerson(pending.requestedBy(), approver, "approved", caseId,
+                nameOf(approver) + " approved your ban in " + which(caseId, target.id()));
         if (joinsWave(pending.reasons(), securityBans, pending.atOnce())) {
             // The verdict waits for the wave as its decider's, as one that needed no approval.
             cases.backTo(caseId, pending.requestedBy());
@@ -569,6 +592,8 @@ public class CaseService {
         details.addProperty("reason", reason.strip());
         events.add(caseId, approver, CaseEvents.APPROVAL_DECLINED, details);
         record(approver, "verdict_approval_declined", stored.target(), caseId, details);
+        inbox.toPerson(pending.requestedBy(), approver, "declined", caseId, nameOf(approver)
+                + " declined your verdict in " + which(caseId, stored.target()) + ": " + reason.strip());
         backToDecider(caseId, pending, approver);
     }
 
@@ -637,6 +662,8 @@ public class CaseService {
         events.add(caseId, actor, CaseEvents.VERDICT, details);
         details.addProperty("case", caseId);
         audit.record(actor, "case_verdict", target.id(), details);
+        inbox.aboutCase(caseId, actor, "verdict", nameOf(actor) + " closed " + which(caseId, target.id()) + " as "
+                + resolution.name().toLowerCase(Locale.ROOT));
 
         String actorName = nameOf(actor);
         if (!issued.isEmpty()) {
@@ -705,6 +732,8 @@ public class CaseService {
         events.add(caseId, actor, CaseEvents.REOPENED, details);
         details.addProperty("case", caseId);
         audit.record(actor, "case_reopened", stored.target(), details);
+        inbox.aboutCase(caseId, actor, "reopened", nameOf(actor) + " reopened " + which(caseId, stored.target())
+                + " to change the verdict");
 
         String actorName = nameOf(actor);
         revoked.forEach(punishment -> publisher.revoked(actorName, punishment));
@@ -729,6 +758,11 @@ public class CaseService {
 
     private static RequestException notFound(long caseId) {
         return new RequestException(ErrorCodes.NOT_FOUND, "There is no case #" + caseId);
+    }
+
+    /** "case #12 (BlazeRunner_07)", for the bell. */
+    private String which(long caseId, UUID target) {
+        return "case #" + caseId + " (" + nameOf(target) + ")";
     }
 
     private String nameOf(UUID player) {

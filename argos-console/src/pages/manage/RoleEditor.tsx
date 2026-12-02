@@ -44,7 +44,8 @@ function draftOf(role: RoleView | null): Draft {
     name: role?.name ?? "",
     node: role?.node ?? "",
     permissions: new Set(role?.permissions ?? []),
-    secondApproval: role?.secondApproval ?? false,
+    // A new role starts with it on: a permanent ban is worth a second look.
+    secondApproval: role?.secondApproval ?? true,
     rules: role?.rules ?? DEFAULT_RULES,
   };
 }
@@ -119,12 +120,14 @@ function Editor({ role, roles }: { role: RoleView | null; roles: Roles }) {
   function toggle(key: Permission, on: boolean) {
     setDraft((current) => {
       const permissions = new Set(current.permissions);
+      // Switching on Ban permanently switches its second approval on with it; it can be turned off below.
+      const approval = key === "punish.permanent" && on && !current.permissions.has(key) ? true : current.secondApproval;
       if (on) {
         permissions.add(key);
       } else {
         permissions.delete(key);
       }
-      return { ...current, permissions };
+      return { ...current, permissions, secondApproval: approval };
     });
   }
 
@@ -595,7 +598,7 @@ function General({ role, roles, draft, setDraft, nodeError, suggested, onDelete 
               permissions: new Set((template?.permissions ?? []).filter((key) =>
                 roles.permissions.find((permission) => permission.key === key)?.assignable)),
               rules: template && !template.owner ? template.rules : DEFAULT_RULES,
-              secondApproval: template?.secondApproval ?? false,
+              secondApproval: template?.secondApproval ?? true,
             }));
           }}>
             <option value="">Nothing</option>

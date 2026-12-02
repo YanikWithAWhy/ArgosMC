@@ -158,7 +158,7 @@ class BanWaveTest extends CoreIntegrationTest {
         long caseId = takenBy(decider, player("Wav"));
 
         assertEquals("no_permission", code(() -> service.decide(caseId, decider.id(), Resolution.JUSTIFIED,
-                List.of(permanent), false, "aimbot")), "banning for good needs its permission, now as later");
+                List.of(permanent), false, "aimbot")), "banning permanently needs its permission, now as later");
         assertTrue(waves.find(caseId).isEmpty());
     }
 

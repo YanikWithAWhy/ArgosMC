@@ -18,7 +18,7 @@ public class CaseEvents {
     public static final String VERDICT = "verdict";
     public static final String REOPENED = "reopened";
     public static final String MERGED = "merged";
-    /** A verdict that bans for good waits for a second person. */
+    /** A verdict that bans permanently waits for a second person. */
     public static final String APPROVAL_REQUESTED = "approval_requested";
     public static final String APPROVED = "approved";
     public static final String APPROVAL_DECLINED = "approval_declined";

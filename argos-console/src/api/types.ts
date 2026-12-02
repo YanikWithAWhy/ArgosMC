@@ -49,7 +49,7 @@ export interface Me {
 }
 
 /** How the rank of the one acting compares with the other's, see dev.argos.core.staff.RankRule. */
-export type RankRule = "HIGHER" | "SAME_OR_HIGHER" | "ANY";
+export type RankRule = "HIGHER" | "SAME_OR_HIGHER" | "ANY" | "NONE";
 
 /** How a role's permissions are weighed where ranks or timing matter, see dev.argos.core.staff.RoleRules. */
 export interface RoleRules {
@@ -112,7 +112,7 @@ export interface CaseRow {
   resolution: Resolution | null;
   waitingFor: string | null;
   waitingUntil: string | null;
-  /** A verdict that bans for good waits for a second person */
+  /** A verdict that bans permanently waits for a second person */
   awaitingApproval: boolean;
   /** A verdict waits for the next ban wave */
   awaitingWave: boolean;
@@ -329,6 +329,8 @@ export interface CaseDetail {
   wave: WaveVerdict | null;
   /** When the next ban wave runs; null while ban waves are off */
   nextBanWave: string | null;
+  /** The viewer follows the case: news about it comes to their bell */
+  following: boolean;
 }
 
 export interface WaveVerdict {

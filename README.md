@@ -131,8 +131,8 @@ which are ordinary roles Managers can change, rename or delete:
 | Admin | also what a score is made of and country, provider and VPN use of a player's connections (both logged), revoking any punishment, the audit log |
 | Manager | everything, always; the only role that manages staff, roles and Console accounts. It stays on top and cannot be changed |
 
-A role can be set so that its **permanent bans need a second approval** (*Permanent bans need a second approval* in
-Manage → Roles). A verdict of such a role that would ban permanently waits for another staff member of at least the
+A role can be set so that its **permanent bans need a second approval** (*Second approval* under *Ban permanently* in
+Manage → Roles; on for new roles and whenever *Ban permanently* is switched on). A verdict of such a role that would ban permanently waits for another staff member of at least the
 same rank who may ban permanently: the case goes to the status *Waiting for approval*, nobody has it, and nothing is
 punished yet. Only staff who may approve it can take it; they open *Review verdict* and approve it, which bans as the
 first one decided, or decline it with a reason, which gives the case back to them for a new verdict. The one who asked
@@ -294,6 +294,20 @@ how fast the database answers and how busy its connections are, which servers ar
 events each sent per minute over the last hour, and the warnings and errors the Core logged since it started, with
 hints such as a proxy that is not connected or a Console without HTTPS. It needs the permission `status.view`, which
 Admins have from the start. Everything on it is kept in memory and starts over when the Core restarts.
+
+## The bell
+
+The bell in the Console's bar collects news for each staff member: a case someone gave them or took over from them,
+new reports and notes on their cases, verdicts on cases they follow (*Follow* on any case), a verdict waiting for
+their review, the answer to their own verdict that waited for approval, a ban wave that carried out their verdict, new
+appeals (with `appeals.decide`) and Console access requests (with `staff.manage`). Nobody hears of what they did
+themselves, news about cases needs `cases.view`, and news is kept for 90 days. The count is asked for every half
+minute; a click on news opens what it is about.
+
+*News* in the account menu, or the gear in the bell, has a switch for each kind of news, grouped into your cases,
+cases you follow, second approval, ban waves, appeals and staff; a group shows only with the permissions it needs.
+News about a case you have counts as your case's, even if you follow it too. The page also lists the cases you follow,
+each with *Unfollow*.
 
 ## Notifications
 
