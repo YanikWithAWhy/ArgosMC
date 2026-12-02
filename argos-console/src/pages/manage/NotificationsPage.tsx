@@ -31,9 +31,8 @@ export default function NotificationsPage() {
         <div className="flex max-w-[64ch] flex-col gap-1">
           <h2 className="text-[1.25rem]">Notifications</h2>
           <p className="text-ink-2">
-            Argos posts to Discord when a case becomes critical, a player appeals, or a Panoptes rule alerts staff.
-            Create a webhook in Discord (Channel settings → Integrations → Webhooks) and paste its URL here. Messages do
-            not ping anyone.
+            Argos posts to Discord what staff should know at once; each webhook chooses what it gets. Create a webhook
+            in Discord (Channel settings → Integrations → Webhooks) and paste its URL here. Messages do not ping anyone.
           </p>
         </div>
         <Button variant="primary" icon={<Plus aria-hidden className="size-4" />} onClick={() => setAdding(true)}
@@ -42,8 +41,8 @@ export default function NotificationsPage() {
         </Button>
       </div>
       {data.isPending ? <Loading /> : data.isError ? <ErrorNote error={data.error} /> : data.data.webhooks.length === 0 ? (
-        <Empty title="No webhooks yet">Add a webhook to get critical cases, appeals and Panoptes alerts in a Discord
-          channel.</Empty>
+        <Empty title="No webhooks yet">Add a webhook to get critical cases, security bans, lost servers and more in a
+          Discord channel.</Empty>
       ) : (
         <ul className="m-0 flex list-none flex-col gap-3 p-0">
           {data.data.webhooks.map((webhook) => (

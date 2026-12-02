@@ -17,8 +17,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Discord webhooks for critical cases, appeals and Panoptes. The address never comes back from the Core: it is a
- * secret, so the Console only shows which webhook it is. Changes need a fresh code.
+ * Discord webhooks and what each one posts. The address never comes back from the Core: it is a secret, so the
+ * Console only shows which webhook it is. Changes need a fresh code.
  */
 @RestController
 @RequestMapping("/api/notifications")

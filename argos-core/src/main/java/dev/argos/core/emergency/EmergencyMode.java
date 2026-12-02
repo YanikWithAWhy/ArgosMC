@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.argos.core.audit.AuditLog;
 import dev.argos.core.connections.RequestException;
+import dev.argos.core.notify.Notifications;
 import dev.argos.core.players.KnownPlayer;
 import dev.argos.core.players.PlayerDirectory;
 import dev.argos.core.staff.Permission;
@@ -42,13 +43,16 @@ public class EmergencyMode {
     private final PlayerDirectory players;
     private final StaffAlerts alerts;
     private final AuditLog audit;
+    private final Notifications notifications;
 
-    EmergencyMode(JdbcClient jdbc, StaffDirectory staff, PlayerDirectory players, StaffAlerts alerts, AuditLog audit) {
+    EmergencyMode(JdbcClient jdbc, StaffDirectory staff, PlayerDirectory players, StaffAlerts alerts, AuditLog audit,
+            Notifications notifications) {
         this.jdbc = jdbc;
         this.staff = staff;
         this.players = players;
         this.alerts = alerts;
         this.audit = audit;
+        this.notifications = notifications;
     }
 
     public record State(Instant since, Instant until, UUID enabledBy, String enabledByName, String justification) {
@@ -66,7 +70,7 @@ public class EmergencyMode {
             throw new RequestException(ErrorCodes.INVALID_REQUEST, "Say why the emergency mode is needed");
         }
         Instant now = Instant.now();
-        String name = players.find(actor).map(KnownPlayer::name).orElse("?");
+        String name = nameOf(actor);
         State state = new State(now, now.plus(DURATION), actor, name, justification.strip());
         JsonObject value = new JsonObject();
         value.addProperty("since", state.since().toString());
@@ -81,6 +85,7 @@ public class EmergencyMode {
         audit.record(actor, "emergency_on", null, value);
         alerts.send(null, "alert.emergency-on", List.of(name, ALERT_TIME.format(state.until()),
                 state.justification()), null);
+        notifications.emergencyOn(name, state.until(), state.justification());
         return state;
     }
 
@@ -90,6 +95,7 @@ public class EmergencyMode {
         if (jdbc.sql("DELETE FROM core_settings WHERE key = ?").param(KEY).update() > 0) {
             audit.record(actor, "emergency_off", null, null);
             alerts.send(null, "alert.emergency-off", List.of(), null);
+            notifications.emergencyOff(nameOf(actor));
         }
     }
 
@@ -101,7 +107,12 @@ public class EmergencyMode {
             log.info("The emergency mode switched on by {} is over", state.get().enabledByName());
             audit.record(null, "emergency_expired", null, null);
             alerts.send(null, "alert.emergency-off", List.of(), null);
+            notifications.emergencyOff(null);
         }
+    }
+
+    private String nameOf(UUID id) {
+        return players.find(id).map(KnownPlayer::name).orElse("?");
     }
 
     private Optional<State> stored() {

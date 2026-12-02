@@ -6,9 +6,12 @@ import com.google.gson.JsonObject;
 import dev.argos.core.audit.AuditLog;
 import dev.argos.core.cases.CaseRepository.StoredCase;
 import dev.argos.core.connections.RequestException;
+import dev.argos.core.notify.Notifications;
 import dev.argos.core.players.KnownPlayer;
 import dev.argos.core.players.PlayerDirectory;
 import dev.argos.core.players.PlayerNotices;
+import dev.argos.core.punishments.CatalogReason;
+import dev.argos.core.punishments.PunishmentCatalog;
 import dev.argos.core.punishments.PunishmentPublisher;
 import dev.argos.core.punishments.PunishmentRepository;
 import dev.argos.core.punishments.PunishmentService;
@@ -101,12 +104,17 @@ public class CaseService {
     private final ReportRepository reports;
     private final PlayerNotices notices;
     private final Inbox inbox;
+    private final Notifications notifications;
+    private final PunishmentCatalog catalog;
 
     CaseService(CaseRepository cases, CaseEvents events, PunishmentService punishmentService,
             PunishmentRepository punishments, PunishmentPublisher publisher, PlayerDirectory players,
             StaffDirectory staff, AuditLog audit, RiskQueue risk, VerdictApprovals approvals, StaffAlerts alerts,
-            WaveVerdicts waves, BanWaveSettings waveSettings, ReportRepository reports, PlayerNotices notices, Inbox inbox) {
+            WaveVerdicts waves, BanWaveSettings waveSettings, ReportRepository reports, PlayerNotices notices,
+            Inbox inbox, Notifications notifications, PunishmentCatalog catalog) {
         this.inbox = inbox;
+        this.notifications = notifications;
+        this.catalog = catalog;
         this.cases = cases;
         this.events = events;
         this.punishmentService = punishmentService;
@@ -522,6 +530,8 @@ public class CaseService {
                         && other.effectiveRank() >= approverRank, actor, "approval", caseId,
                 nameOf(actor) + " wants to ban " + target.name() + " permanently: case #" + caseId + " waits for a review",
                 Inbox.caseLink(caseId));
+        notifications.approval(caseId, target.name(), codes.stream()
+                .map(code -> catalog.find(code).map(CatalogReason::name).orElse(code)).toList(), nameOf(actor), text);
         return new Verdict(caseId, Resolution.JUSTIFIED, List.of(), List.of(), true, false);
     }
 

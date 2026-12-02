@@ -80,7 +80,7 @@ public enum Permission {
             "See the status page: connected servers, load and recent problems", true),
     PANOPTES_MANAGE("panoptes.manage", "Administration", "Create and change Panoptes rules and word lists", true),
     NOTIFICATIONS_MANAGE("notifications.manage", "Administration",
-            "Set up the Discord notifications for critical cases, appeals and Panoptes", true),
+            "Set up the Discord webhooks and what each one posts", true),
     /** Running console commands on the game servers is as good as being an operator there. */
     PANOPTES_COMMANDS("panoptes.commands", "Administration",
             "Let Panoptes rules run console commands on the game servers", true),

@@ -53,10 +53,17 @@ Restart the servers. The Core's log shows each one connecting.
    docker compose run --rm core --set-role=YourName --role=manager
    ```
 
-2. Type `/console setup` in game, open the link, choose a password and connect an authenticator app.
-3. During setup, enter the one-time bootstrap code from the Core's log (`docker compose logs core`).
+2. Type `/console setup` in game, open the link, choose a password and connect an authenticator app. The command needs
+   the permission `argos.console.access` on the game server you are on; operators have it.
+3. During setup, enter the one-time bootstrap code from the Core's log. Every start of the Core makes a new one until
+   it is used, so take the last:
 
-Your staff then use `/console setup` too; a Manager approves their accounts in the Console.
+   ```bash
+   docker compose logs core | grep -i bootstrap | tail -n 1
+   ```
+
+Your staff then use `/console setup` too; a Manager approves their accounts in the Console. Give them
+`argos.console.access` on the proxy, which checks it, and on the game servers, where they type the command.
 
 ## Appeals
 

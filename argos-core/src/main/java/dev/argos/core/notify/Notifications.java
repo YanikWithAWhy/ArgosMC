@@ -12,6 +12,7 @@ import dev.argos.protocol.rpc.ErrorCodes;
 import jakarta.annotation.PreDestroy;
 import java.sql.Array;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collection;
@@ -23,6 +24,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -32,9 +34,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Tells Discord channels about what staff should know at once: a case that turned critical, a new appeal, a Panoptes
- * rule pointing at a player. Managers set up the webhooks in the Console. Messages go out one after another on a
- * thread of their own, after the change that caused them is in the database; a failure is shown at the webhook.
+ * Tells Discord channels about what staff should know at once, see {@link NotificationEvent}. Managers set up the
+ * webhooks in the Console. Messages go out one after another on a thread of their own, after the change that caused
+ * them is in the database; a failure is shown at the webhook.
  */
 @Service
 public class Notifications {
@@ -48,6 +50,9 @@ public class Notifications {
     private static final int COLOR_APPEAL = 0x0A6B6B;
     private static final int COLOR_PANOPTES = 0x9A6B12;
     private static final int COLOR_WAVE = 0x6C69E0;
+    private static final int COLOR_APPROVAL = 0x9A6B12;
+    private static final int COLOR_PROBLEM = 0xB3261E;
+    private static final int COLOR_GOOD = 0x2E7D4F;
     private static final Logger log = LoggerFactory.getLogger(Notifications.class);
 
     public record Webhook(long id, String name, String urlHint, Set<NotificationEvent> events, boolean enabled,
@@ -169,6 +174,78 @@ public class Notifications {
                 "Someone should look at this case now.", "/cases/" + caseId, COLOR_CRITICAL, fields));
     }
 
+    /**
+     * A permanent ban waits for a second person.
+     *
+     * @param reasons the names of the catalogue's reasons
+     */
+    public void approval(long caseId, String player, List<String> reasons, String decider, String justification) {
+        Map<String, String> fields = new LinkedHashMap<>();
+        fields.put("Player", plain(player));
+        fields.put("Reasons", plain(String.join(", ", reasons)));
+        fields.put("Verdict by", plain(decider));
+        publish(NotificationEvent.APPROVAL, message("Permanent ban to review: case #" + caseId, quote(justification),
+                "/cases/" + caseId, COLOR_APPROVAL, fields));
+    }
+
+    /** Staff locked an account until its case is decided. */
+    public void securityBan(long caseId, String player, String staff, String justification) {
+        Map<String, String> fields = new LinkedHashMap<>();
+        fields.put("Player", plain(player));
+        fields.put("Banned by", plain(staff));
+        fields.put("Case", "#" + caseId);
+        publish(NotificationEvent.SECURITY_BAN, message("New security ban", quote(justification), "/cases/" + caseId,
+                COLOR_PROBLEM, fields));
+    }
+
+    public void emergencyOn(String staff, Instant until, String justification) {
+        Map<String, String> fields = new LinkedHashMap<>();
+        fields.put("Switched on by", plain(staff));
+        fields.put("Ends", time(until));
+        publish(NotificationEvent.EMERGENCY, message("Emergency mode on", quote(justification), "/manage/emergency",
+                COLOR_PROBLEM, fields));
+    }
+
+    /** @param staff who switched it off, or {@code null} when its time was over */
+    public void emergencyOff(String staff) {
+        publish(NotificationEvent.EMERGENCY, message("Emergency mode off", staff == null ? "Its time was over." : null,
+                "/manage/emergency", COLOR_GOOD, staff == null ? Map.of() : Map.of("Switched off by", plain(staff))));
+    }
+
+    /**
+     * Servers that lost their connection and did not come back for a while, in one message.
+     *
+     * @param since when each was found to be gone, by what to call it, e.g. "Server survival"
+     */
+    public void serversLost(Map<String, Instant> since) {
+        publish(NotificationEvent.SERVER, message(since.size() == 1 ? only(since) + " disconnected"
+                : since.size() + " servers disconnected", since.size() == 1
+                ? "Since " + time(since.values().iterator().next())
+                : lines(since, at -> "since " + time(at)), "/manage/status", COLOR_PROBLEM, Map.of()));
+    }
+
+    /**
+     * Servers that are back after {@link #serversLost}.
+     *
+     * @param after how long each was gone, by what to call it
+     */
+    public void serversBack(Map<String, Duration> after) {
+        publish(NotificationEvent.SERVER, message(after.size() == 1 ? only(after) + " is back"
+                : after.size() + " servers are back", after.size() == 1
+                ? "After " + length(after.values().iterator().next())
+                : lines(after, gone -> "after " + length(gone)), "/manage/status", COLOR_GOOD, Map.of()));
+    }
+
+    private static String only(Map<String, ?> servers) {
+        return servers.keySet().iterator().next();
+    }
+
+    private static <T> String lines(Map<String, T> servers, Function<T, String> what) {
+        return servers.entrySet().stream()
+                .map(server -> "**" + plain(server.getKey()) + "** " + what.apply(server.getValue()))
+                .collect(Collectors.joining("\n"));
+    }
+
     /** A player appealed a ban or mute. */
     public void appeal(String player, String punishment, long punishmentId, boolean inGame, String text) {
         Map<String, String> fields = new LinkedHashMap<>();
@@ -284,6 +361,19 @@ public class Notifications {
             return "?";
         }
         return text.replaceAll("([\\\\*_~`|>#\\[\\]()<@])", "\\\\$1");
+    }
+
+    /** Discord shows it in the reader's own time zone. */
+    private static String time(Instant at) {
+        return "<t:" + at.getEpochSecond() + ":f>";
+    }
+
+    private static String length(Duration gone) {
+        long minutes = Math.max(1, gone.toMinutes());
+        if (minutes < 120) {
+            return minutes == 1 ? "1 minute" : minutes + " minutes";
+        }
+        return gone.toHours() < 48 ? gone.toHours() + " hours" : gone.toDays() + " days";
     }
 
     private static String quote(String text) {

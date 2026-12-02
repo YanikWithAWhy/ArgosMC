@@ -241,6 +241,7 @@ Staff need the permission `argos.console.access` (ops have it), or the Core lock
 plugin can take Console access away, never give it. The proxy checks it at login and at every server switch, with that
 server as the permission plugin's context, so give the node in the proxy's permission plugin. Game servers behind a
 proxy do not report it, so a compromised game server cannot lock anyone out; a standalone server checks it itself.
+`/console` is a command of the game server, so whoever types it needs the node there as well.
 Manager is never locked this way, since that role never comes from a node either. Set `console.access-check=false` in
 the proxy's `config.properties` (or `console-access-check: false` on a standalone server) if its permission plugin
 does not hand out the node.
@@ -311,11 +312,23 @@ each with *Unfollow*.
 
 ## Notifications
 
-*Manage → Notifications* sends messages to Discord channels through webhooks: when a case becomes critical, when a
-player appeals, and when a Panoptes rule tells the staff online. Each webhook chooses which of these it gets
-and can send a test message. Only Discord webhook addresses are accepted, they are stored encrypted with the Console
-key, and the messages mention nobody, whatever a player's name or appeal says. It needs the permission
-`notifications.manage`.
+*Manage → Notifications* sends messages to Discord channels through webhooks:
+
+| Event           | Posted when                                                                 |
+|-----------------|-----------------------------------------------------------------------------|
+| Critical cases  | a case reaches the priority Critical                                        |
+| Second approval | a permanent ban waits for a second person                                   |
+| Security bans   | staff lock an account, in game or in the Console                            |
+| New appeals     | a banned or muted player appeals                                            |
+| Panoptes        | a Panoptes rule tells the staff online                                      |
+| Ban waves       | a ban wave carries out the verdicts waiting for it                          |
+| Emergency mode  | it goes on or off, also when its 24 hours are over                          |
+| Lost servers    | a server or proxy is disconnected for over two minutes, and when it is back |
+
+A restart within two minutes is not posted, nor is a server whose token was revoked; servers lost at the same time
+share one message. Each webhook chooses which events it gets and can send a test message. Only Discord webhook
+addresses are accepted, they are stored encrypted with the Console key, and the messages mention nobody, whatever a
+player's name or appeal says. It needs the permission `notifications.manage`.
 
 ## Panoptes: rules that watch and act
 

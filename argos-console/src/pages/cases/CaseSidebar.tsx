@@ -50,7 +50,7 @@ export function CaseSidebar({ detail, back }: { detail: CaseDetail; back: Back }
         <Facts items={[
           [<span key="risk" title="Likelihood that the player broke the rules">Risk</span>, summary.risk],
           [<span key="urgency" title="Need for a quick look">Urgency</span>, summary.urgency],
-          ["Score", `${summary.score}, the two together`],
+          ["Score", summary.score],
         ]} />
         <Breakdown caseId={summary.id} />
       </Section>

@@ -6,6 +6,7 @@ import dev.argos.core.audit.AuditLog;
 import dev.argos.core.cases.CaseOrigin;
 import dev.argos.core.cases.CaseRepository;
 import dev.argos.core.connections.RequestException;
+import dev.argos.core.notify.Notifications;
 import dev.argos.core.players.KnownPlayer;
 import dev.argos.core.players.OnlinePlayers;
 import dev.argos.core.players.PlayerDirectory;
@@ -58,11 +59,13 @@ public class PunishmentService {
     private final AuditLog audit;
     private final InGamePolicy inGame;
     private final RiskQueue risk;
+    private final Notifications notifications;
     private final CoreProperties.DurationCombination combination;
 
     PunishmentService(PunishmentRepository punishments, PunishmentCatalog catalog, PlayerDirectory players,
             StaffDirectory staff, SessionRepository sessions, CaseRepository cases, OnlinePlayers online,
-            AuditLog audit, InGamePolicy inGame, RiskQueue risk, CoreProperties properties) {
+            AuditLog audit, InGamePolicy inGame, RiskQueue risk, Notifications notifications,
+            CoreProperties properties) {
         this.punishments = punishments;
         this.catalog = catalog;
         this.players = players;
@@ -73,6 +76,7 @@ public class PunishmentService {
         this.audit = audit;
         this.inGame = inGame;
         this.risk = risk;
+        this.notifications = notifications;
         this.combination = properties.punishments().combine();
     }
 
@@ -252,6 +256,8 @@ public class PunishmentService {
         PunishmentInfo info = punishments.info(id);
         risk.mark(target.id());
         record(actor, "security_ban", target.id(), List.of(info));
+        notifications.securityBan(caseId, target.name(), players.find(actor).map(KnownPlayer::name).orElse("?"),
+                justification);
         return info;
     }
 
