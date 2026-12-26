@@ -5,7 +5,7 @@ floodgate = "2.2.5-SNAPSHOT"
 grim-api = "1.6.0.12"
 packetevents = "2.14.0"
 # API 5.4 works with every LuckPerms from 5.4 on.
-luckperms-api = "5.4"
+luckperms-api = "5.5"
 velocity = "4.2.0"
 bungeecord = "1.21-R0.3"
 gson = "2.14.0"
