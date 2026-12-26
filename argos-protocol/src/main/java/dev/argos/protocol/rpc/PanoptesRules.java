@@ -54,8 +54,6 @@ public record PanoptesRules(List<Rule> rules, List<String> words) {
             DEATH, GAMEMODE, TELEPORT, PUNISHED, LIFTED);
     /** The triggers with a text, which the text conditions look at. */
     public static final Set<String> TEXT_TRIGGERS = Set.of(CHAT, PRIVATE, SIGN, BOOK, COMMAND);
-    /** The triggers where the text can still be stopped. */
-    public static final Set<String> STOPPABLE = Set.of(CHAT, PRIVATE, SIGN, BOOK, COMMAND);
     /**
      * The triggers about punishments. Their rules may not punish, kick or mute, or a rule could set itself off again
      * and again.

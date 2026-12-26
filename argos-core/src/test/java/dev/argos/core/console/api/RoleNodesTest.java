@@ -2,14 +2,17 @@ package dev.argos.core.console.api;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import dev.argos.common.CoreClient;
 import dev.argos.common.Events;
 import dev.argos.core.CoreIntegrationTest;
 import dev.argos.core.RecordingLogger;
+import dev.argos.core.cli.CommandLineTools;
 import dev.argos.core.console.auth.TestAccounts;
 import dev.argos.core.players.OnlinePlayers;
 import dev.argos.core.staff.Role;
@@ -24,9 +27,14 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.DefaultApplicationArguments;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Roles from permission nodes such as argos.role.moderator, reported by the proxy. */
 class RoleNodesTest extends CoreIntegrationTest {
@@ -39,6 +47,12 @@ class RoleNodesTest extends CoreIntegrationTest {
 
     @Autowired
     OnlinePlayers online;
+
+    @Autowired
+    CommandLineTools commandLine;
+
+    @Autowired
+    TransactionTemplate transactions;
 
     private Role role(Role template) {
         return roles.findByName(template.name()).orElseThrow();
@@ -105,6 +119,135 @@ class RoleNodesTest extends CoreIntegrationTest {
     }
 
     @Test
+    void whileSomeoneIsManagerNoOtherRoleIsAskedForOrGiven() throws Exception {
+        rolesFrom("NODES");
+        TestPlayer manager = staffMember(TestRoles.MANAGER);
+        byte[] secret = accounts.createActive(manager.id());
+        ConsoleHttp browser = loggedIn(manager, secret);
+        TestPlayer member = player("Star");
+        report(member, true);
+        assertEquals("Admin", staffRow(browser, member).getAsJsonObject("request").get("role").getAsString());
+
+        String role = "/api/staff/" + member.id() + "/role";
+        assertEquals(200, browser.put(role, Map.of("roleId", roles.owner().id()), freshCode(manager, secret)).status());
+        assertTrue(staffRow(browser, member).get("request").isJsonNull());
+        report(member, true);
+        assertTrue(sync.request(member.id()).isEmpty());
+
+        // One from before Argos cleared them, still open in someone's browser.
+        jdbc.sql("INSERT INTO staff_role_requests (player_uuid, role_id, server) VALUES (?, ?, 'proxy')")
+                .params(member.id(), role(TestRoles.ADMIN).id()).update();
+        assertTrue(staffRow(browser, member).get("request").isJsonNull());
+        assertEquals("invalid_request", browser.post(role + "-request/approve", null, freshCode(manager, secret)).code());
+        assertEquals(Optional.of("Manager"), roleName(member), "accepting it would have made them Admin");
+        report(member, true);
+        assertTrue(sync.request(member.id()).isEmpty(), "the next report clears it");
+    }
+
+    @Test
+    void anotherManagerTakesManagerAwayAndThenTheNodesCountAgain() throws Exception {
+        rolesFrom("NODES");
+        TestPlayer manager = staffMember(TestRoles.MANAGER);
+        byte[] secret = accounts.createActive(manager.id());
+        ConsoleHttp browser = loggedIn(manager, secret);
+        TestPlayer other = staffMember(TestRoles.MANAGER);
+        List<RoleNodes> pushed = new CopyOnWriteArrayList<>();
+        CoreClient proxy = client(GATEWAY_TOKEN, ServerRole.GATEWAY, new RecordingLogger());
+        proxy.onPush(Topics.ROLE_NODES, json -> pushed.add(Payloads.fromJson(json, RoleNodes.class)));
+        proxy.start();
+        awaitUntil(() -> !pushed.isEmpty());
+        assertFalse(pushed.getFirst().recheck());
+
+        assertEquals("invalid_request", browser.delete("/api/staff/" + manager.id() + "/role", freshCode(manager, secret))
+                .code(), "nobody takes their own role");
+        assertEquals(200, browser.delete("/api/staff/" + other.id() + "/role", freshCode(manager, secret)).status());
+        assertEquals(Optional.empty(), roleName(other));
+        awaitUntil(() -> pushed.stream().anyMatch(RoleNodes::recheck));
+
+        JsonObject everything = nodesData();
+        everything.addProperty("wildcard", true);
+        proxy.send(Events.player(EventTypes.STAFF_NODES, other.id(), other.name(), everything));
+        awaitUntil(() -> sync.request(other.id()).isPresent());
+        assertEquals("Admin", staffRow(browser, other).getAsJsonObject("request").get("role").getAsString());
+        assertEquals(200, browser.post("/api/staff/" + other.id() + "/role-request/approve", null,
+                freshCode(manager, secret)).status());
+        assertEquals(Optional.of("Admin"), roleName(other));
+    }
+
+    @Test
+    void theTeamIsListedByRankWithOrWithoutAnAccount() throws Exception {
+        rolesFrom("NODES");
+        TestPlayer manager = staffMember(TestRoles.MANAGER);
+        ConsoleHttp browser = loggedIn(manager, accounts.createActive(manager.id()));
+        TestPlayer supporter = staffMember(TestRoles.SUPPORTER);
+        accounts.createActive(supporter.id());
+        TestPlayer newManager = staffMember(TestRoles.MANAGER);
+        TestPlayer asking = player("Star");
+        report(asking, true);
+
+        List<String> listed = browser.get("/api/staff").body().getAsJsonArray().asList().stream()
+                .map(row -> row.getAsJsonObject().get("id").getAsString()).toList();
+        int waiting = listed.indexOf(asking.id().toString());
+        int withoutAccount = listed.indexOf(newManager.id().toString());
+        assertTrue(waiting < withoutAccount, "whoever waits for an answer comes first");
+        assertTrue(withoutAccount < listed.indexOf(supporter.id().toString()), "then the highest role");
+    }
+
+    @Test
+    void neitherNodesNorTheCommandLineTakeManagerAway() {
+        rolesFrom("NODES");
+        TestPlayer manager = staffMember(TestRoles.MANAGER);
+
+        report(manager, false);
+        report(manager, false, role(TestRoles.SUPPORTER));
+        assertEquals(Optional.of("Manager"), roleName(manager));
+
+        String[] remove = {"--remove-role=" + manager.name()};
+        String[] lower = {"--set-role=" + manager.name(), "--role=admin"};
+        for (String[] line : List.of(remove, lower)) {
+            String refused = assertThrows(IllegalArgumentException.class,
+                    () -> commandLine.run(new DefaultApplicationArguments(line))).getMessage();
+            assertTrue(refused.contains("Only another Manager"), refused);
+        }
+        assertEquals(Optional.of("Manager"), roleName(manager));
+    }
+
+    @Test
+    void whoeverBecomesManagerDuringAReportStaysManager() throws Exception {
+        TestPlayer lowered = staffMember(TestRoles.MODERATOR);
+        TestPlayer removed = staffMember(TestRoles.MODERATOR);
+        List<CompletableFuture<Boolean>> reports = transactions.execute(status -> {
+            staff.assign(lowered.id(), roles.owner());
+            staff.assign(removed.id(), roles.owner());
+            // Not committed yet: both wait for it, having read the old role.
+            List<CompletableFuture<Boolean>> waiting = List.of(
+                    CompletableFuture.supplyAsync(() -> staff.assignUnlessOwner(lowered.id(), role(TestRoles.SUPPORTER))),
+                    CompletableFuture.supplyAsync(() -> staff.revokeUnlessOwner(removed.id())));
+            untilBothWait();
+            return waiting;
+        });
+        assertFalse(reports.get(0).get(10, TimeUnit.SECONDS), "a lower role");
+        assertFalse(reports.get(1).get(10, TimeUnit.SECONDS), "no role");
+        assertEquals(Optional.of("Manager"), roleName(lowered));
+        assertEquals(Optional.of("Manager"), roleName(removed));
+
+        TestPlayer moderator = staffMember(TestRoles.MODERATOR);
+        assertTrue(staff.assignUnlessOwner(moderator.id(), role(TestRoles.SUPPORTER)));
+        assertEquals(Optional.of("Supporter"), roleName(moderator));
+        assertTrue(staff.revokeUnlessOwner(moderator.id()));
+        assertEquals(Optional.empty(), roleName(moderator));
+    }
+
+    private void untilBothWait() {
+        try {
+            awaitUntil(() -> jdbc.sql("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'")
+                    .query(Integer.class).single() >= 2);
+        } catch (InterruptedException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @Test
     void reportsCountOnlyWithRolesFromNodes() {
         rolesFrom("CONSOLE");
         TestPlayer member = staffMember(TestRoles.MODERATOR);
@@ -143,6 +286,24 @@ class RoleNodesTest extends CoreIntegrationTest {
         return browser.post("/api/auth/login", Map.of("name", name, "password", TestAccounts.PASSWORD));
     }
 
+    private ConsoleHttp loggedIn(TestPlayer player, byte[] secret) throws Exception {
+        ConsoleHttp browser = new ConsoleHttp(port);
+        assertEquals(200, browser.post("/api/auth/code", Map.of("challenge", login(browser, player.name()).json()
+                .get("challenge").getAsString(), "code", TestAccounts.code(secret, 0))).status());
+        return browser;
+    }
+
+    /** Every code works once; a test needs more than there are in its few seconds. */
+    private String freshCode(TestPlayer player, byte[] secret) {
+        jdbc.sql("UPDATE console_accounts SET totp_last_step = 0 WHERE staff_uuid = ?").param(player.id()).update();
+        return TestAccounts.code(secret, 0);
+    }
+
+    private static JsonObject staffRow(ConsoleHttp browser, TestPlayer player) throws Exception {
+        return browser.get("/api/staff").body().getAsJsonArray().asList().stream().map(JsonElement::getAsJsonObject)
+                .filter(row -> row.get("id").getAsString().equals(player.id().toString())).findFirst().orElseThrow();
+    }
+
     @Test
     void switchingToNodesLocksOutStaffWhoAreOffline() {
         TestPlayer manager = staffMember(TestRoles.MANAGER);
@@ -166,12 +327,32 @@ class RoleNodesTest extends CoreIntegrationTest {
     }
 
     @Test
+    void theServersCheckAgainOnlyOnceTheNewSourceIsSaved() throws Exception {
+        TestPlayer manager = staffMember(TestRoles.MANAGER);
+        List<RoleNodes> pushed = new CopyOnWriteArrayList<>();
+        CoreClient proxy = client(GATEWAY_TOKEN, ServerRole.GATEWAY, new RecordingLogger());
+        proxy.onPush(Topics.ROLE_NODES, json -> pushed.add(Payloads.fromJson(json, RoleNodes.class)));
+        proxy.start();
+        awaitUntil(() -> !pushed.isEmpty());
+
+        transactions.executeWithoutResult(status -> {
+            sync.switchSource(manager.id(), dev.argos.core.staff.RoleSettings.Source.NODES);
+            try {
+                Thread.sleep(500);
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
+            assertTrue(pushed.stream().noneMatch(RoleNodes::recheck),
+                    "what they report before it is saved is ignored, and an unchanged result only repeated hourly");
+        });
+        awaitUntil(() -> pushed.stream().anyMatch(push -> push.recheck() && push.active()));
+    }
+
+    @Test
     void theProbeAndDuplicateNodesAreRefused() throws Exception {
         TestPlayer manager = staffMember(TestRoles.MANAGER);
         byte[] secret = accounts.createActive(manager.id());
-        ConsoleHttp browser = new ConsoleHttp(port);
-        browser.post("/api/auth/code", Map.of("challenge", login(browser, manager.name()).json().get("challenge")
-                .getAsString(), "code", TestAccounts.code(secret, 0)));
+        ConsoleHttp browser = loggedIn(manager, secret);
 
         String code = TestAccounts.code(secret, 1);
         ConsoleHttp.Response probe = browser.post("/api/roles", Map.of("name", "Probe role", "permissions", List.of(),

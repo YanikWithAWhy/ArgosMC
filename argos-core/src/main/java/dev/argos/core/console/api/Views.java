@@ -204,6 +204,11 @@ public final class Views {
             boolean banned) {
     }
 
+    /** @param hasAccount whether they have a Console account in whatever state, so they cannot make another */
+    public record Candidate(UUID id, String name, boolean online, String server, Instant lastSeen,
+            boolean hasAccount) {
+    }
+
     public record NameChange(String name, Instant from, Instant to) {
     }
 

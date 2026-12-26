@@ -47,6 +47,8 @@ public record CoreProperties(
     /**
      * @param publicUrl address staff open the Console at, used in setup links. Cookies are only sent over HTTPS
      *     when it starts with {@code https}.
+     * @param pluginUrl address the servers' plugins connect to; null for {@code /agent} under the public one.
+     *     They differ while {@code npm run dev} serves the Console.
      * @param keyFile key that encrypts the staff's TOTP secrets; created on first start. Back it up with the IP
      *     hash key: without it, every staff member has to set up their account again.
      * @param sessionLifetime a login ends after this time at the latest
@@ -59,6 +61,7 @@ public record CoreProperties(
      */
     public record Console(
             @DefaultValue("http://localhost:8080") URI publicUrl,
+            URI pluginUrl,
             @DefaultValue("data/console.key") Path keyFile,
             @DefaultValue("12h") Duration sessionLifetime,
             @DefaultValue("2h") Duration sessionIdleTimeout,
@@ -68,6 +71,16 @@ public record CoreProperties(
 
         public boolean secure() {
             return "https".equalsIgnoreCase(publicUrl.getScheme());
+        }
+
+        /** The Console's address without a slash at the end, to put paths behind. */
+        public String address() {
+            return publicUrl.toString().replaceAll("/+$", "");
+        }
+
+        /** Where the servers' plugins find the Core. */
+        public String pluginAddress() {
+            return pluginUrl != null ? pluginUrl.toString() : address().replaceFirst("(?i)^http", "ws") + "/agent";
         }
     }
 

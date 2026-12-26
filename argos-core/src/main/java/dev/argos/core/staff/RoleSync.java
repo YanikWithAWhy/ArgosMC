@@ -7,6 +7,7 @@ import dev.argos.core.connections.ConnectionListener;
 import dev.argos.core.connections.ConnectionRegistry;
 import dev.argos.core.connections.RequestException;
 import dev.argos.core.players.OnlinePlayers;
+import dev.argos.core.support.AfterCommit;
 import dev.argos.core.support.Sql;
 import dev.argos.protocol.Push;
 import dev.argos.protocol.rpc.ErrorCodes;
@@ -29,8 +30,11 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Roles from permission nodes. The proxy (or a standalone Agent) checks every player for the nodes of the roles and
  * reports which they have; the highest of those roles counts. A lower role or none takes effect at once, a higher
- * one waits until a Manager confirms it. Manager itself never comes from a node. Whoever has a wildcard such as
- * {@code *} has every role node, so they get the highest role; whoever should not sets the probe node to false.
+ * one waits until a Manager confirms it. Whoever has a wildcard such as {@code *} has every role node, so for them
+ * the highest role below Manager counts, unless {@code argos.role.*} is set to false for them.
+ *
+ * <p>Manager itself neither comes from a node nor goes with one: only another Manager takes it away, in the Console.
+ * Until then the nodes of a Manager do not count and ask for no other role.
  *
  * <p>The Console only lets in staff whose role the proxy confirmed while they were online: at all, and with the
  * game check switched on, within the last 24 hours.
@@ -91,7 +95,8 @@ public class RoleSync implements ConnectionListener {
         }
         Optional<Role> current = staff.roleOf(player);
         if (current.isPresent() && current.get().owner()) {
-            // Manager is given out in the Console only; nodes neither raise nor lower it.
+            // Manager is given and taken in the Console only: nodes neither lower it nor ask for another role.
+            dropRequest(player);
             confirm(player, wasOnline, now);
             return;
         }
@@ -102,8 +107,7 @@ public class RoleSync implements ConnectionListener {
 
         if (best.isEmpty()) {
             dropRequest(player);
-            if (current.isPresent()) {
-                staff.revoke(player);
+            if (current.isPresent() && staff.revokeUnlessOwner(player)) {
                 auditChange(player, current.get(), null, server);
             }
             return;
@@ -113,8 +117,7 @@ public class RoleSync implements ConnectionListener {
             request(player, name, role, server);
         } else {
             dropRequest(player);
-            if (role.id() != current.get().id()) {
-                staff.assign(player, role);
+            if (role.id() != current.get().id() && staff.assignUnlessOwner(player, role)) {
                 auditChange(player, current.get(), role, server);
             }
         }
@@ -191,7 +194,10 @@ public class RoleSync implements ConnectionListener {
         Role role = roles.find(request.roleId()).orElseThrow(() -> new RequestException(ErrorCodes.INVALID_REQUEST,
                 "This role does not exist any more"));
         Optional<Role> previous = staff.roleOf(player);
-        staff.assign(player, role);
+        if (!staff.assignUnlessOwner(player, role)) {
+            throw new RequestException(ErrorCodes.INVALID_REQUEST,
+                    request.name() + " became Manager in the meantime, so there is nothing to confirm");
+        }
         dropRequest(player);
         JsonObject details = new JsonObject();
         details.addProperty("source", "nodes");
@@ -256,7 +262,7 @@ public class RoleSync implements ConnectionListener {
         details.addProperty("from", from.name());
         details.addProperty("to", to.name());
         audit.record(actor, "role_source_changed", null, details);
-        publish(true);
+        AfterCommit.run(() -> publish(true));
     }
 
     @Transactional
@@ -321,6 +327,16 @@ public class RoleSync implements ConnectionListener {
         RoleNodes snapshot = snapshot(recheck);
         connections.push(connection -> connection.hello().handlesLogins(), Topics.ROLE_NODES, snapshot);
         lastPublished = snapshot(false);
+    }
+
+    /**
+     * Has the login servers report everyone online again as soon as the current change is saved. On their own they
+     * repeat an unchanged result only once an hour, and what they said about a Manager until now did not count.
+     */
+    public void recheck() {
+        if (settings.nodes()) {
+            AfterCommit.run(() -> publish(true));
+        }
     }
 
     /** Roles and staff change in many places; whatever changed reaches the servers within a minute. */

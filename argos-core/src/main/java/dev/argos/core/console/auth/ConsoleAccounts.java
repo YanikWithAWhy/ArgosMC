@@ -64,6 +64,11 @@ public class ConsoleAccounts {
                 .single();
     }
 
+    /** Whether anyone has an account, in whatever state. */
+    public boolean any() {
+        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM console_accounts)").query(Boolean.class).single();
+    }
+
     /** Whether someone with the owner role (Manager) can already approve others. */
     public boolean anyActiveOwner() {
         return jdbc.sql("""

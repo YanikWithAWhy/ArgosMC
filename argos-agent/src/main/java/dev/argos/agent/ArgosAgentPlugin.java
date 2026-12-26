@@ -125,9 +125,9 @@ public final class ArgosAgentPlugin extends JavaPlugin {
         if (config.standalone()) {
             // Without a proxy, this server checks logins and carries out kicks itself.
             loginGuard = new LoginGuard(punishments, messages, config.allowWhenCoreUnknown());
-            loginGuard.bind(client);
+            loginGuard.bind(client, logger);
             punishments.onAdded(punishment -> sync(() -> loginGuard.playersToKick(punishment)
-                    .forEach(playerId -> kick(playerId, messages.denial(punishment)))));
+                    .forEach(playerId -> kick(playerId, loginGuard.denial(playerId, punishment)))));
             client.onPush(Topics.KICK_PLAYER, json -> {
                 KickPlayer kick = Payloads.fromJson(json, KickPlayer.class);
                 sync(() -> kick(kick.playerId(), messages.get("kick.message", messages.reasons(kick.punishment()))));

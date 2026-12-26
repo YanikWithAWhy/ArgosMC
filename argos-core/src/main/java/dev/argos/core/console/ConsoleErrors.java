@@ -18,6 +18,9 @@ public final class ConsoleErrors {
     /** Roles come from permission nodes and this staff member's role was not confirmed in game lately. */
     public static final String CONFIRM_IN_GAME = "confirm_in_game";
 
+    /** The visit to the onboarding is over: it took too long, or a Manager has access by now. */
+    public static final String ONBOARDING_ENDED = "onboarding_ended";
+
     private ConsoleErrors() {
     }
 }

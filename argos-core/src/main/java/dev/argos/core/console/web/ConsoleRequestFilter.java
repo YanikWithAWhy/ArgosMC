@@ -17,8 +17,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 /**
  * Guards {@code /api}. Every request must carry the Console's own header: browsers do not let other sites set
  * custom headers without CORS, which the Core never allows, so this, together with the SameSite cookie, stops
- * cross-site requests. Then the session cookie decides who is asking; only the login and setup endpoints work
- * without one.
+ * cross-site requests. Then the session cookie decides who is asking; only the login, setup, onboarding
+ * and appeal endpoints work without one.
  */
 public class ConsoleRequestFilter extends OncePerRequestFilter {
 
@@ -27,7 +27,11 @@ public class ConsoleRequestFilter extends OncePerRequestFilter {
     private static final Set<String> PUBLIC = Set.of("/api/auth/login", "/api/auth/code", "/api/auth/in-game",
             "/api/auth/passkey/options", "/api/auth/passkey",
             "/api/auth/in-game/status", "/api/setup/start", "/api/setup/password", "/api/setup/complete",
-            "/api/appeal", "/api/appeal/submit", "/api/appeal/lookup");
+            "/api/appeal", "/api/appeal/enter", "/api/appeal/submit", "/api/appeal/leave",
+            // Before the first Manager has an account. All but the first two need the bootstrap code entered before.
+            "/api/onboarding", "/api/onboarding/enter", "/api/onboarding/servers", "/api/onboarding/servers/token",
+            "/api/onboarding/servers/remove", "/api/onboarding/players", "/api/onboarding/choose",
+            "/api/onboarding/password", "/api/onboarding/complete");
 
     private final ConsoleAuth auth;
     private final SessionCookie cookie;

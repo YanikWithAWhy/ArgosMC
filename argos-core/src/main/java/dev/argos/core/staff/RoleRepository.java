@@ -75,10 +75,6 @@ public class RoleRepository {
                 .update();
     }
 
-    void rename(long id, String name) {
-        jdbc.sql("UPDATE staff_roles SET name = ? WHERE id = ?").params(name, id).update();
-    }
-
     void rank(long id, int rank) {
         jdbc.sql("UPDATE staff_roles SET rank = ? WHERE id = ?").params(rank, id).update();
     }

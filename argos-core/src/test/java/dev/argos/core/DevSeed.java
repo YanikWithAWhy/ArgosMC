@@ -2,6 +2,7 @@ package dev.argos.core;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import dev.argos.core.appeals.AppealCodes;
 import dev.argos.core.cases.CaseRepository;
 import dev.argos.core.cases.CaseScoring;
 import dev.argos.core.cases.CaseService;
@@ -18,6 +19,7 @@ import dev.argos.core.reports.ReportService;
 import dev.argos.core.staff.RoleRepository;
 import dev.argos.core.staff.StaffDirectory;
 import dev.argos.core.support.Sql;
+import dev.argos.protocol.AppealCode;
 import dev.argos.protocol.rpc.ReportRequest;
 import java.nio.charset.StandardCharsets;
 import java.sql.Types;
@@ -61,6 +63,7 @@ class DevSeed {
     private final OnlinePlayers online;
     private final TestAccounts accounts;
     private final AltLinks altLinks;
+    private final AppealCodes appealCodes;
     private final String password;
     private final String totpSecret;
 
@@ -68,8 +71,10 @@ class DevSeed {
             SessionRepository sessions, FlagIngest flags,
             ReportService reports, PunishmentService punishments, CaseRepository cases, CaseService caseService,
             CaseScoring scoring, OnlinePlayers online, TestAccounts accounts, AltLinks altLinks,
+            AppealCodes appealCodes,
             @Value("${argos.dev.password}") String password, @Value("${argos.dev.totp-secret}") String totpSecret) {
         this.altLinks = altLinks;
+        this.appealCodes = appealCodes;
         this.jdbc = jdbc;
         this.players = players;
         this.staff = staff;
@@ -174,12 +179,77 @@ class DevSeed {
         activity(gateway, lobby, now, blaze, creeper, notch, pixel, moss);
         panoptes(lobby, now, notch, pixel);
         UUID evader = linkedAccounts(gateway, admin, now, pixel);
+        String appealCode = appeals(admin, senior, moderator);
 
         for (UUID id : List.of(blaze, creeper, notch, pixel, ender, lava, moss, quartz, evader)) {
             scoring.evaluate(id);
         }
         log.warn("Seeded example data for the Console. Log in as DevAdmin, Mod_Mara or Support_Sam with the password "
                 + "and TOTP secret from application-dev.yml. Development only.");
+        log.warn("To try the appeal page (/appeal) without joining the game, use the code {}. It works once and "
+                + "opens the page for the banned example player BoxedBen.", appealCode);
+    }
+
+    /**
+     * Appeals in every state, and a banned player who has not appealed yet.
+     *
+     * @return a code for the appeal page, as that player's ban screen would show it
+     */
+    private String appeals(UUID admin, UUID senior, UUID moderator) {
+        UUID griefer = UUID.nameUUIDFromBytes("OfflinePlayer:GrieferGus".getBytes(StandardCharsets.UTF_8));
+        long grief = jdbc.sql("SELECT id FROM punishments WHERE target_uuid = ?").param(griefer).query(Long.class)
+                .single();
+        appeal(grief, "WEB", "The lava was already flowing when I came to the spawn. I only placed blocks to stop it, "
+                + "you can see that in the logs. Please have a look at who placed the first bucket.", "3 hours", null,
+                null, null, null);
+        long spam = punish(player("LoudLena", Duration.ofDays(25), 45), "MUTE", "spam",
+                "Wrote the same line eleven times", moderator, "5 hours", "2 days");
+        appeal(spam, "INGAME", "sorry my little brother was on my pc, can you unmute me please", "40 minutes", null,
+                null, null, null);
+        long wrong = punish(player("TurtleTom", Duration.ofDays(80), 190), "BAN", "hacking",
+                "Reach and Timer flags on survival", moderator, "4 days", null);
+        appeal(wrong, "WEB", "I had terrible lag that evening, my ping was over 600. I have never used a hacked client.",
+                "3 days", "ACCEPTED", "You are right, the server had a lag spike at that time. Sorry for the trouble!",
+                "Flags match the lag spike on survival.", senior);
+        jdbc.sql("UPDATE punishments SET revoked_at = now() - interval '2 days', revoked_by = ?, "
+                + "revoke_reason = 'Appeal accepted' WHERE id = ?").params(senior, wrong).update();
+        long insult = punish(player("GrumpyGreg", Duration.ofDays(33), 70), "MUTE", "insult",
+                "Insulted several players in global chat", moderator, "6 days", "24 days");
+        appeal(insult, "WEB", "everyone insults everyone here why am I the only one who gets muted", "5 days", "REJECTED",
+                "The rules count for everyone. The mute ends by itself.", null, admin);
+        UUID ben = player("BoxedBen", Duration.ofDays(12), 18);
+        punish(ben, "BAN", "hacking", "Killaura flags on the lobby, clear in the blackbox recording", moderator,
+                "2 hours", "30 days");
+        String code = AppealCode.random();
+        appealCodes.add(ben, code, Duration.ofDays(1));
+        return code;
+    }
+
+    private long punish(UUID player, String type, String reason, String justification, UUID issuer, String ago,
+            String left) {
+        return jdbc.sql("""
+                INSERT INTO punishments (target_uuid, type, reason_ids, levels, justification, source, issued_by,
+                                         starts_at, ends_at)
+                SELECT ?::uuid, ?, ARRAY[id], ARRAY[1], ?, 'CONSOLE', ?::uuid, now() - ?::interval, now() + ?::interval
+                FROM punishment_reasons WHERE code = ? RETURNING id
+                """)
+                .params(player, type, justification, issuer, ago, left, reason)
+                .query(Long.class)
+                .single();
+    }
+
+    private void appeal(long punishment, String source, String text, String ago, String status, String reply,
+            String note, UUID decidedBy) {
+        jdbc.sql("""
+                INSERT INTO appeals (punishment_id, player_uuid, source, text, created_at, status, reply, note,
+                                     decided_by, decided_at)
+                SELECT id, target_uuid, ?, ?, now() - ?::interval, ?, ?, ?, ?::uuid,
+                       CASE WHEN ?::uuid IS NULL THEN NULL ELSE now() - ?::interval / 2 END
+                FROM punishments WHERE id = ?
+                """)
+                .params(source, text, ago, status == null ? "OPEN" : status, reply, note, decidedBy, decidedBy, ago,
+                        punishment)
+                .update();
     }
 
     /**

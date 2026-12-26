@@ -21,7 +21,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * The secret that protects staff logins at rest: it encrypts TOTP secrets and the hashes of passwords, and keys the
- * hashes of backup codes. It lives in a file next to the Core, never in the database, and is never sent to any
+ * hashes of backup codes. It also seals what the appeal page leaves in a player's browser. It lives in a file next to the Core, never in the database, and is never sent to any
  * server. A database leak alone therefore gives nobody a working second factor, nor a hash to guess passwords with.
  */
 @Component
@@ -34,6 +34,7 @@ public class ConsoleKey {
 
     private final SecretKeySpec encryptionKey;
     private final SecretKeySpec passwordKey;
+    private final SecretKeySpec appealKey;
     private final SecretKeySpec macKey;
     private final SecureRandom random = new SecureRandom();
 
@@ -48,6 +49,7 @@ public class ConsoleKey {
         }
         this.encryptionKey = new SecretKeySpec(derive(master, "argos totp encryption"), "AES");
         this.passwordKey = new SecretKeySpec(derive(master, "argos password hashes"), "AES");
+        this.appealKey = new SecretKeySpec(derive(master, "argos appeal visits"), "AES");
         this.macKey = new SecretKeySpec(derive(master, "argos backup codes"), "HmacSHA256");
     }
 
@@ -67,6 +69,15 @@ public class ConsoleKey {
     /** @throws IllegalStateException if the hash was not encrypted with this key */
     String decryptPasswordHash(String stored) {
         return decrypt(passwordKey, stored);
+    }
+
+    String encryptAppealVisit(String visit) {
+        return encrypt(appealKey, visit);
+    }
+
+    /** @throws IllegalStateException if this Core did not make the value */
+    String decryptAppealVisit(String token) {
+        return decrypt(appealKey, token);
     }
 
     private String encrypt(SecretKeySpec with, String plain) {

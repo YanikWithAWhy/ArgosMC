@@ -28,15 +28,16 @@ public final class PlayerListener {
             return;
         }
         Player player = event.getPlayer();
-        runtime.checkLogin(player.getUniqueId(), player.getRemoteAddress().getAddress()).ifPresent(message ->
-                event.setResult(ResultedEvent.ComponentResult.denied(ArgosVelocityPlugin.component(message))));
+        runtime.checkLogin(player.getUniqueId(), player.getRemoteAddress().getAddress(), player.isOnlineMode())
+                .ifPresent(message -> event.setResult(
+                        ResultedEvent.ComponentResult.denied(ArgosVelocityPlugin.component(message))));
     }
 
     @Subscribe
     public void onPostLogin(PostLoginEvent event) {
         Player player = event.getPlayer();
         runtime.loggedIn(player.getUniqueId(), player.getUsername(), player.getRemoteAddress().getAddress(),
-                player.getProtocolVersion().getProtocol(),
+                player.isOnlineMode(), player.getProtocolVersion().getProtocol(),
                 player.getVirtualHost().map(InetSocketAddress::getHostString).orElse(null));
     }
 

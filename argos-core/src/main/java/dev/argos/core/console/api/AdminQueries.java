@@ -34,7 +34,7 @@ class AdminQueries {
 
     /**
      * Everyone with a role, a Console account or a role from nodes waiting for a Manager; what waits for a Manager
-     * first, then by rank.
+     * first, then by rank. A Manager never waits for another role.
      */
     List<Views.StaffRow> staff() {
         Instant now = Instant.now();
@@ -49,10 +49,10 @@ class AdminQueries {
                 LEFT JOIN staff s ON s.uuid = p.uuid
                 LEFT JOIN staff_roles r ON r.id = s.role_id AND s.status = 'ACTIVE'
                 LEFT JOIN console_accounts a ON a.staff_uuid = p.uuid
-                LEFT JOIN staff_role_requests q ON q.player_uuid = p.uuid
+                LEFT JOIN staff_role_requests q ON q.player_uuid = p.uuid AND r.owner IS NOT TRUE
                 LEFT JOIN staff_roles qr ON qr.id = q.role_id
                 WHERE r.id IS NOT NULL OR a.staff_uuid IS NOT NULL OR q.player_uuid IS NOT NULL
-                ORDER BY q.status = 'PENDING' DESC NULLS LAST, a.status = 'PENDING' DESC NULLS LAST,
+                ORDER BY coalesce(q.status = 'PENDING', false) DESC, coalesce(a.status = 'PENDING', false) DESC,
                          r.owner DESC NULLS LAST, r.rank DESC NULLS LAST, lower(p.name)
                 """)
                 .query((rs, row) -> {

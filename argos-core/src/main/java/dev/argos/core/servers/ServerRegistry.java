@@ -69,6 +69,11 @@ public class ServerRegistry {
                 .update() > 0;
     }
 
+    /** Deletes a server that never connected, so nothing refers to it. @return whether there was one */
+    public boolean removeUnused(String name) {
+        return jdbc.sql("DELETE FROM servers WHERE name = ? AND last_seen IS NULL").param(name).update() > 0;
+    }
+
     public boolean exists(String name) {
         return jdbc.sql("SELECT EXISTS (SELECT 1 FROM servers WHERE name = ?)").param(name).query(Boolean.class).single();
     }

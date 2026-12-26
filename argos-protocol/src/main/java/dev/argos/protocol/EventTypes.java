@@ -116,8 +116,8 @@ public final class EventTypes {
     /**
      * Which role nodes a player has (proxy, or standalone Agent), see {@link dev.argos.protocol.rpc.RoleNodes}.
      * Sent at login, and later when the result changes. Data: {@code roles} (ids of the roles whose node the player
-     * has), {@code wildcard} (the player has the probe node, so the nodes say nothing), {@code online} (false when a
-     * permission plugin was asked about a player who is not on the network).
+     * has), {@code wildcard} (the player has the probe node, so they count as having every role node), {@code online}
+     * (false when a permission plugin was asked about a player who is not on the network).
      */
     public static final String STAFF_NODES = "staff_nodes";
 

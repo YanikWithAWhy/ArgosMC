@@ -55,7 +55,7 @@ public final class GatewayRuntime implements AutoCloseable {
         this.guard = new LoginGuard(cache, messages, config.allowWhenCoreUnknown());
 
         cache.bind(client);
-        guard.bind(client);
+        guard.bind(client, logger);
         roleNodes = new RoleNodeChecker(client, new RoleNodeChecker.Permissions() {
             @Override
             public boolean has(UUID player, String node) {
@@ -70,7 +70,7 @@ public final class GatewayRuntime implements AutoCloseable {
         roleNodes.bind();
         // A new ban takes effect at once: the player, and for an IP ban everyone on that address, has to go.
         cache.onAdded(punishment -> guard.playersToKick(punishment)
-                .forEach(playerId -> platform.kick(playerId, messages.denial(punishment))));
+                .forEach(playerId -> platform.kick(playerId, guard.denial(playerId, punishment))));
         client.onPush(Topics.KICK_PLAYER, json -> {
             KickPlayer kick = Payloads.fromJson(json, KickPlayer.class);
             platform.kick(kick.playerId(), messages.get("kick.message", messages.reasons(kick.punishment())));
@@ -111,13 +111,18 @@ public final class GatewayRuntime implements AutoCloseable {
         client.send(Events.server(EventTypes.SERVER_START, data));
     }
 
-    /** @return the message to turn the player away with, or empty to let them in */
-    public Optional<String> checkLogin(UUID playerId, InetAddress address) {
-        return guard.check(playerId, address);
+    /**
+     * @param onlineMode whether Mojang confirmed this login
+     * @return the message to turn the player away with, or empty to let them in
+     */
+    public Optional<String> checkLogin(UUID playerId, InetAddress address, boolean onlineMode) {
+        return guard.check(playerId, address, onlineMode);
     }
 
-    public void loggedIn(UUID playerId, String name, InetAddress address, int protocolVersion, String virtualHost) {
-        guard.loggedIn(playerId, address);
+    /** @param onlineMode whether Mojang confirmed this login */
+    public void loggedIn(UUID playerId, String name, InetAddress address, boolean onlineMode, int protocolVersion,
+            String virtualHost) {
+        guard.loggedIn(playerId, address, onlineMode);
         JsonObject session = guard.sessionData(playerId, address, protocolVersion, virtualHost);
         consoleAccess(playerId, session);
         client.send(Events.player(EventTypes.SESSION_START, playerId, name, session));

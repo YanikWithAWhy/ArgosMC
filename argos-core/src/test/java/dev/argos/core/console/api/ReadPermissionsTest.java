@@ -67,6 +67,7 @@ class ReadPermissionsTest extends CoreIntegrationTest {
         assertEquals("Panoptes: blocked (Words)", titleOnly.get("title").getAsString());
         assertTrue(titleOnly.get("detail").isJsonNull(), "not what the player wrote");
         assertFalse(titleOnly.getAsJsonObject("data").has("trigger"));
+        assertFalse(titleOnly.getAsJsonObject("data").has("ruleId"), "no way to a page they may not open");
 
         ConsoleHttp moderator = loggedIn(TestRoles.MODERATOR);
         assertEquals(200, moderator.get("/api/panoptes").status());

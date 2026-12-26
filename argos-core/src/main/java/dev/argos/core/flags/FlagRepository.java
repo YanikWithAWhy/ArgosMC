@@ -89,15 +89,6 @@ public class FlagRepository {
                 .list();
     }
 
-    /** Whether a check that counts flagged the player; silent checks do not. */
-    public boolean flaggedSince(UUID player, Instant since) {
-        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM flags WHERE player_uuid = ? AND occurred_at > ? AND NOT "
-                        + SILENT + ")")
-                .params(player, Sql.utc(since))
-                .query(Boolean.class)
-                .single();
-    }
-
     public int countSince(Instant since) {
         return jdbc.sql("SELECT COALESCE(sum(flag_count), 0) FROM flags WHERE occurred_at > ? AND NOT " + SILENT)
                 .param(Sql.utc(since))

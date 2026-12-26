@@ -33,7 +33,7 @@ public final class PlayerListener implements Listener {
         if (guard == null || event.getLoginResult() != AsyncPlayerPreLoginEvent.Result.ALLOWED) {
             return;
         }
-        guard.check(event.getUniqueId(), event.getAddress())
+        guard.check(event.getUniqueId(), event.getAddress(), plugin.getServer().getOnlineMode())
                 .ifPresent(message -> event.disallow(AsyncPlayerPreLoginEvent.Result.KICK_BANNED, message));
     }
 
@@ -43,7 +43,7 @@ public final class PlayerListener implements Listener {
         LoginGuard guard = plugin.loginGuard();
         if (guard != null) {
             InetAddress address = address(player);
-            guard.loggedIn(player.getUniqueId(), address);
+            guard.loggedIn(player.getUniqueId(), address, plugin.getServer().getOnlineMode());
             plugin.client().send(Events.player(EventTypes.SESSION_START, player.getUniqueId(), player.getName(),
                     guard.sessionData(player.getUniqueId(), address, PaperExtras.protocolVersion(player),
                             PaperExtras.virtualHost(player))));

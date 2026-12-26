@@ -26,8 +26,8 @@ punishments-in-game: false
 # config.properties) and this setting does nothing, so a game server cannot lock anyone out.
 console-access-check: true
 
-# Where banned players can appeal, e.g. a Discord invite or a website. Shown at the bottom of the ban screen;
-# leave it empty for no such line.
+# Standalone only: another place where banned players can appeal, e.g. a Discord invite or a website, shown at the
+# bottom of the ban screen. Leave it empty to use the Core's appeal page, if the Core has appeals switched on.
 appeal: ""
 
 reports:

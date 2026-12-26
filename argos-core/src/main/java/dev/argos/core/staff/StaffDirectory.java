@@ -22,6 +22,18 @@ public class StaffDirectory {
             FROM staff s JOIN staff_roles r ON r.id = s.role_id
             WHERE s.uuid = ? AND s.status = 'ACTIVE'
             """;
+    private static final String ASSIGN = """
+            INSERT INTO staff (uuid, role_id, status, approved_at) VALUES (?, ?, 'ACTIVE', now())
+            ON CONFLICT (uuid) DO UPDATE SET role_id = EXCLUDED.role_id, status = 'ACTIVE', approved_at = now()
+            """;
+    private static final String REVOKE = "UPDATE staff SET role_id = NULL, status = 'LOCKED' WHERE uuid = ?";
+    /**
+     * Part of the statement, so it also holds for someone who becomes Manager in the very same moment. Compares the
+     * role's id, because PostgreSQL checks that again after waiting for the other change; an EXISTS it would not.
+     */
+    private static final String UNLESS_OWNER = """
+            (staff.status <> 'ACTIVE' OR staff.role_id IS DISTINCT FROM (SELECT id FROM staff_roles WHERE owner))
+            """;
 
     private final JdbcClient jdbc;
 
@@ -69,28 +81,33 @@ public class StaffDirectory {
                 .list();
     }
 
-    /** Gives a player a role right away. */
+    /**
+     * Gives a player a role right away, even a Manager a lower one. Only another Manager may do that, in the Console;
+     * everything else uses {@link #assignUnlessOwner}.
+     */
     public void assign(UUID playerId, Role role) {
-        jdbc.sql("""
-                INSERT INTO staff (uuid, role_id, status, approved_at) VALUES (?, ?, 'ACTIVE', now())
-                ON CONFLICT (uuid) DO UPDATE SET role_id = EXCLUDED.role_id, status = 'ACTIVE', approved_at = now()
-                """)
-                .params(playerId, role.id())
-                .update();
+        jdbc.sql(ASSIGN).params(playerId, role.id()).update();
+        if (role.owner()) {
+            // Nobody asks for another role while they are Manager.
+            jdbc.sql("DELETE FROM staff_role_requests WHERE player_uuid = ?").param(playerId).update();
+        }
     }
 
-    /** Takes the role away. The row stays, because punishments refer to the staff member who issued them. */
+    /** Gives a player a role unless they are Manager. @return false for a Manager, who stays one */
+    public boolean assignUnlessOwner(UUID playerId, Role role) {
+        return jdbc.sql(ASSIGN + " WHERE " + UNLESS_OWNER).params(playerId, role.id()).update() > 0;
+    }
+
+    /**
+     * Takes the role away, even from a Manager; see {@link #assign}. The row stays, because punishments refer to the
+     * staff member who issued them.
+     */
     public void revoke(UUID playerId) {
-        jdbc.sql("UPDATE staff SET role_id = NULL, status = 'LOCKED' WHERE uuid = ?").param(playerId).update();
+        jdbc.sql(REVOKE).param(playerId).update();
     }
 
-    /** Whether anyone still has the owner role, so the last Manager cannot be removed by accident. */
-    public int ownerCount() {
-        return jdbc.sql("""
-                SELECT count(*) FROM staff s JOIN staff_roles r ON r.id = s.role_id
-                WHERE s.status = 'ACTIVE' AND r.owner
-                """)
-                .query(Integer.class)
-                .single();
+    /** Takes the role away unless it is Manager. @return false for a Manager, who stays one */
+    public boolean revokeUnlessOwner(UUID playerId) {
+        return jdbc.sql(REVOKE + " AND " + UNLESS_OWNER).param(playerId).update() > 0;
     }
 }

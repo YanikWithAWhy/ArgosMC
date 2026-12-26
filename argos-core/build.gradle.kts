@@ -41,13 +41,14 @@ springBoot {
 
 // The Console (web app) is served by the Core from static/. Building it needs Node.js; leave it out with
 // -Pargos.skipConsole=true, e.g. to work on the Core alone. The API works either way.
+val skipConsole = providers.gradleProperty("argos.skipConsole").map(String::toBoolean).getOrElse(false)
 val console = configurations.create("console") {
     isCanBeConsumed = false
     isCanBeResolved = true
 }
 
 dependencies {
-    if (!providers.gradleProperty("argos.skipConsole").map(String::toBoolean).getOrElse(false)) {
+    if (!skipConsole) {
         console(project(path = ":argos-console", configuration = "consoleDist"))
     }
 }
@@ -89,4 +90,9 @@ tasks.named<org.springframework.boot.gradle.plugin.ResolveMainClassName>("resolv
 // The dev Core needs little memory; a smaller heap leaves room for the proxy and the game servers.
 tasks.named<JavaExec>("bootTestRun") {
     maxHeapSize = "1g"
+    // Without the Console in the Core, `npm run dev` serves it, so links lead there. The plugins still talk to the Core.
+    if (skipConsole && !providers.environmentVariable("ARGOS_PUBLIC_URL").isPresent) {
+        systemProperty("argos.core.console.public-url", "http://localhost:5173")
+        systemProperty("argos.core.console.plugin-url", "ws://localhost:\${server.port}/agent")
+    }
 }

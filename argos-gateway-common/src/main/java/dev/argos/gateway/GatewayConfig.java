@@ -14,7 +14,7 @@ import java.util.Properties;
  *     first start with the Core unreachable
  * @param inGamePunishments allow {@code /punish} in game at any time, not only in emergency mode. Only the proxy
  *     can switch this on, never a game server behind it.
- * @param appeal where banned players can appeal, shown on the ban screen; blank for none
+ * @param appeal another place where banned players can appeal, shown on the ban screen; blank for the Core's page
  * @param consoleAccessCheck tell the Core whether staff have {@code argos.console.access}, at login and at every server
  *     switch; without it, the Core locks their Console account. Only the proxy reports this, never a game server.
  */
@@ -44,8 +44,8 @@ public record GatewayConfig(CoreConnectionConfig connection, boolean allowWhenCo
             # using the Console.
             punishments.in-game=false
 
-            # Where banned players can appeal, e.g. a Discord invite or a website. Shown at the bottom of the ban
-            # screen; leave it empty for no such line.
+            # Another place where banned players can appeal, e.g. a Discord invite or a website, shown at the bottom of
+            # the ban screen. Leave it empty to use the Core's appeal page, if the Core has appeals switched on.
             appeal=
 
             # Staff need the permission argos.console.access, checked here at login and at every server switch

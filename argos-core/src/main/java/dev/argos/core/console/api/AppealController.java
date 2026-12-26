@@ -2,16 +2,20 @@ package dev.argos.core.console.api;
 
 import dev.argos.core.appeals.AppealService;
 import dev.argos.core.connections.RequestException;
+import dev.argos.core.console.auth.AppealVisits;
 import dev.argos.core.console.auth.ConsoleAuth.ConsoleUser;
+import dev.argos.core.console.web.AppealCookie;
 import dev.argos.core.staff.Permission;
 import dev.argos.core.support.Sql;
 import dev.argos.protocol.rpc.ErrorCodes;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -24,7 +28,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Appeals: the public appeal page, where banned players appeal without a login, and the staff's list of appeals.
+ * Appeals: the public appeal page, where banned players appeal with the code from their ban screen, and the staff's
+ * list of appeals.
  * Everyone who sees cases sees appeals; answering them needs {@link Permission#APPEALS_DECIDE}.
  */
 @RestController
@@ -38,21 +43,27 @@ class AppealController {
     private final PunishmentQueries punishments;
     private final Access access;
     private final JdbcClient jdbc;
+    private final AppealVisits visits;
+    private final AppealCookie cookie;
 
-    AppealController(AppealService appeals, PunishmentQueries punishments, Access access, JdbcClient jdbc) {
+    AppealController(AppealService appeals, PunishmentQueries punishments, Access access, JdbcClient jdbc,
+            AppealVisits visits, AppealCookie cookie) {
+        this.visits = visits;
+        this.cookie = cookie;
         this.appeals = appeals;
         this.punishments = punishments;
         this.access = access;
         this.jdbc = jdbc;
     }
 
-    record PageInfo(boolean enabled) {
+    /** @param own the visitor's own punishments, or {@code null} until they entered the code from their ban screen */
+    record PageInfo(boolean enabled, AppealService.Own own) {
     }
 
-    record SubmitBody(String name, Long banId, String text) {
+    record EnterBody(String code) {
     }
 
-    record LookupBody(String name, Long banId) {
+    record SubmitBody(Long punishmentId, String text) {
     }
 
     /**
@@ -78,25 +89,39 @@ class AppealController {
     // The public appeal page; see ConsoleRequestFilter for these paths.
 
     @GetMapping("/appeal")
-    PageInfo page() {
-        return new PageInfo(appeals.enabled());
+    PageInfo page(HttpServletRequest http) {
+        return new PageInfo(appeals.enabled(),
+                appeals.enabled() ? visitor(http).flatMap(appeals::own).orElse(null) : null);
     }
 
-    /** The punishment for a name and ID, with its appeal if there is one. */
-    @PostMapping("/appeal/lookup")
-    AppealService.Lookup lookup(@RequestBody LookupBody body, HttpServletRequest http) {
-        if (body.banId() == null) {
-            throw new RequestException(ErrorCodes.INVALID_REQUEST, "Give the ID from the ban screen");
-        }
-        return appeals.lookup(body.name(), body.banId(), http.getRemoteAddr());
+    /** Takes the code from the ban screen, which only the account's owner gets to see. */
+    @PostMapping("/appeal/enter")
+    PageInfo enter(@RequestBody EnterBody body, HttpServletRequest http, HttpServletResponse response) {
+        UUID player = appeals.enter(body.code(), http.getRemoteAddr());
+        cookie.set(response, visits.open(player), AppealVisits.LIFETIME);
+        return new PageInfo(true, appeals.own(player).orElse(null));
     }
 
     @PostMapping("/appeal/submit")
-    AppealService.State submit(@RequestBody SubmitBody body, HttpServletRequest http) {
-        if (body.banId() == null) {
-            throw new RequestException(ErrorCodes.INVALID_REQUEST, "Give the ID from the ban screen");
+    PageInfo submit(@RequestBody SubmitBody body, HttpServletRequest http) {
+        UUID player = visitor(http).orElseThrow(() -> new RequestException(ErrorCodes.NO_PERMISSION,
+                "Enter the code from your ban screen first"));
+        if (body.punishmentId() == null) {
+            throw new RequestException(ErrorCodes.INVALID_REQUEST, "Say which punishment this is about");
         }
-        return appeals.submit(body.name(), body.banId(), body.text(), http.getRemoteAddr());
+        appeals.submit(player, body.punishmentId(), body.text());
+        return new PageInfo(true, appeals.own(player).orElse(null));
+    }
+
+    /** Forgets the player on this browser, e.g. on a shared computer. */
+    @PostMapping("/appeal/leave")
+    PageInfo leave(HttpServletResponse response) {
+        cookie.clear(response);
+        return new PageInfo(appeals.enabled(), null);
+    }
+
+    private Optional<UUID> visitor(HttpServletRequest http) {
+        return cookie.read(http).flatMap(visits::find);
     }
 
     // For the staff.
@@ -112,7 +137,20 @@ class AppealController {
             where = "a.status = ?";
             params.add(wanted);
         }
-        params.add(PAGE);
+        long open = jdbc.sql("SELECT count(*) FROM appeals WHERE status = 'OPEN'").query(Long.class).single();
+        return new Appeals(find(user, where, params), open, appeals.enabled(),
+                user.role().has(Permission.APPEALS_DECIDE));
+    }
+
+    /** One appeal, for links to it. */
+    @GetMapping("/appeals/{id}")
+    Appeal one(ConsoleUser user, @PathVariable long id) {
+        access.require(user, Permission.CASES_VIEW);
+        return find(user, "a.id = ?", List.of(id)).stream().findFirst()
+                .orElseThrow(() -> new RequestException(ErrorCodes.NOT_FOUND, "There is no appeal #" + id));
+    }
+
+    private List<Appeal> find(ConsoleUser user, String where, List<Object> params) {
         record Row(long id, UUID player, String name, long punishmentId, String source, String text, String status,
                 String reply, String note, UUID decidedBy, String decidedByName, Instant decidedAt, Instant createdAt) {
         }
@@ -121,7 +159,7 @@ class AppealController {
                        a.decided_by, d.name AS decided_by_name, a.decided_at, a.created_at
                 FROM appeals a JOIN players pl ON pl.uuid = a.player_uuid
                 LEFT JOIN players d ON d.uuid = a.decided_by
-                WHERE """ + " " + where + " ORDER BY a.status = 'OPEN' DESC, a.created_at DESC LIMIT ?")
+                WHERE """ + " " + where + " ORDER BY a.status = 'OPEN' DESC, a.created_at DESC LIMIT " + PAGE)
                 .params(params)
                 .query((rs, row) -> new Row(rs.getLong("id"), rs.getObject("player_uuid", UUID.class),
                         rs.getString("name"), rs.getLong("punishment_id"), rs.getString("source"), rs.getString("text"),
@@ -130,15 +168,13 @@ class AppealController {
                         rs.getString("decided_by_name"), Sql.instant(rs, "decided_at"), Sql.instant(rs, "created_at")))
                 .list();
         Map<Long, Views.PunishmentRow> rowsById = punishments.byIds(user, rows.stream().map(Row::punishmentId).toList());
-        List<Appeal> list = rows.stream()
+        return rows.stream()
                 .map(row -> new Appeal(row.id(), new Views.PlayerRef(row.player(), row.name()),
                         rowsById.get(row.punishmentId()), row.source(), row.text(), row.status(), row.reply(),
                         row.note(),
                         row.decidedBy() == null ? null : new Views.PlayerRef(row.decidedBy(), row.decidedByName()),
                         row.decidedAt(), row.createdAt()))
                 .toList();
-        long open = jdbc.sql("SELECT count(*) FROM appeals WHERE status = 'OPEN'").query(Long.class).single();
-        return new Appeals(list, open, appeals.enabled(), user.role().has(Permission.APPEALS_DECIDE));
     }
 
     record Count(long open, boolean enabled) {

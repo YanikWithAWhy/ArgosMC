@@ -65,8 +65,8 @@ class ApiExceptionHandler {
         return switch (code) {
             case ConsoleErrors.UNAUTHENTICATED -> HttpStatus.UNAUTHORIZED;
             case ConsoleErrors.STEP_UP_REQUIRED, ConsoleErrors.FORBIDDEN_ORIGIN, ConsoleErrors.ACCOUNT_PENDING,
-                    ConsoleErrors.ACCOUNT_LOCKED, ErrorCodes.NO_PERMISSION, ErrorCodes.TARGET_PROTECTED,
-                    ErrorCodes.CONSOLE_ONLY -> HttpStatus.FORBIDDEN;
+                    ConsoleErrors.ACCOUNT_LOCKED, ConsoleErrors.ONBOARDING_ENDED, ErrorCodes.NO_PERMISSION,
+                    ErrorCodes.TARGET_PROTECTED, ErrorCodes.CONSOLE_ONLY -> HttpStatus.FORBIDDEN;
             case ErrorCodes.NOT_FOUND, ErrorCodes.UNKNOWN_PLAYER -> HttpStatus.NOT_FOUND;
             case ErrorCodes.ALREADY_REVOKED -> HttpStatus.CONFLICT;
             case ConsoleErrors.THROTTLED, ErrorCodes.COOLDOWN -> HttpStatus.TOO_MANY_REQUESTS;

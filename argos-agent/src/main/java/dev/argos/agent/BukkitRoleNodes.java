@@ -40,7 +40,7 @@ final class BukkitRoleNodes implements RoleNodeChecker.Permissions {
             for (String node : nodes) {
                 if (plugin.getServer().getPluginManager().getPermission(node) == null) {
                     plugin.getServer().getPluginManager().addPermission(new Permission(node,
-                            "Argos staff role; see the Console under Manage, Roles", PermissionDefault.FALSE));
+                            "Argos staff role; see the Console under Administer, Roles", PermissionDefault.FALSE));
                 }
             }
         });

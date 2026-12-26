@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.text.MessageFormat;
 import java.time.Duration;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.concurrent.CompletionException;
 import java.util.regex.Pattern;
@@ -26,16 +27,17 @@ public final class Messages {
     private static final String DEFAULTS = "/argos-messages.properties";
     /** Stands for the prefix in messages, so every line in the chat can be told apart as one of Argos. */
     static final String PREFIX_TOKEN = "%prefix%";
-    private static final String DEFAULT_PREFIX = "&8[&3Argos&8]";
-    private static final Pattern COLOR_CODE = Pattern.compile("&([0-9a-fk-orA-FK-OR])");
+    static final Pattern COLOR_CODE = Pattern.compile("&([0-9a-fk-orA-FK-OR])");
 
     private final Properties texts;
+    private final String prefix;
     private final String appeal;
     /** The Core's appeal page, used when the server's config names no place to appeal. */
     private volatile String appealPage;
 
     private Messages(Properties texts, String appeal) {
         this.texts = texts;
+        this.prefix = Gradient.apply(texts.getProperty("prefix"));
         this.appeal = appeal;
     }
 
@@ -87,7 +89,6 @@ public final class Messages {
             return key;
         }
         if (pattern.contains(PREFIX_TOKEN)) {
-            String prefix = texts.getProperty("prefix", DEFAULT_PREFIX);
             // MessageFormat reads apostrophes and braces; a prefix someone wrote shows as it is.
             String literal = args.length == 0 ? prefix : "'" + prefix.replace("'", "''") + "'";
             pattern = pattern.replace(PREFIX_TOKEN, literal);
@@ -110,17 +111,25 @@ public final class Messages {
         return get("error.generic", String.valueOf(cause.getMessage()));
     }
 
-    /** What a player sees when a ban keeps them out. */
+    /**
+     * The Core's appeal page, if this punishment can be appealed there: the Core takes appeals, and the server's
+     * config names no other place.
+     */
+    public Optional<String> appealPage(PunishmentInfo punishment) {
+        return punishment.type() == PunishmentType.SECURITY_BAN || appeal != null ? Optional.empty()
+                : Optional.ofNullable(appealPage);
+    }
+
+    /**
+     * What a player sees when a ban keeps them out. {@link LoginGuard} adds the way to the Core's appeal page, which
+     * depends on who sees it.
+     */
     public String denial(PunishmentInfo punishment) {
         if (punishment.type() == PunishmentType.SECURITY_BAN) {
             return get("login.security-ban", caseNumber(punishment), String.valueOf(punishment.id()));
         }
         String denial = get("login.banned", reasons(punishment), expiry(punishment), String.valueOf(punishment.id()));
-        if (appeal != null) {
-            return denial + get("login.appeal", appeal);
-        }
-        String page = appealPage;
-        return page == null ? denial : denial + get("login.appeal-page", page);
+        return appeal == null ? denial : denial + get("login.appeal", appeal);
     }
 
     public String reasons(PunishmentInfo punishment) {

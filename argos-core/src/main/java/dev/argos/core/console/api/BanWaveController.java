@@ -46,16 +46,6 @@ class BanWaveController {
         this.access = access;
     }
 
-    record WaveStatus(boolean enabled) {
-    }
-
-    /** Whether ban waves are on, for everyone who sets up the catalogue or gives verdicts. */
-    @GetMapping("/status")
-    WaveStatus status(ConsoleUser user) {
-        access.require(user, null);
-        return new WaveStatus(settings.current().enabled());
-    }
-
     @GetMapping
     Views.BanWaves overview(ConsoleUser user) {
         access.require(user, Permission.WAVES_MANAGE);

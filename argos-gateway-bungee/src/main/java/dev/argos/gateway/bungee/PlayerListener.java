@@ -31,10 +31,11 @@ public final class PlayerListener implements Listener {
             return;
         }
         PendingConnection connection = event.getConnection();
-        runtime.checkLogin(connection.getUniqueId(), address(connection.getSocketAddress())).ifPresent(message -> {
-            event.setReason(TextComponent.fromLegacy(message));
-            event.setCancelled(true);
-        });
+        runtime.checkLogin(connection.getUniqueId(), address(connection.getSocketAddress()),
+                connection.isOnlineMode()).ifPresent(message -> {
+                    event.setReason(TextComponent.fromLegacy(message));
+                    event.setCancelled(true);
+                });
     }
 
     @EventHandler
@@ -43,7 +44,7 @@ public final class PlayerListener implements Listener {
         PendingConnection connection = player.getPendingConnection();
         InetSocketAddress virtualHost = connection.getVirtualHost();
         runtime.loggedIn(player.getUniqueId(), player.getName(), address(player.getSocketAddress()),
-                connection.getVersion(), virtualHost == null ? null : virtualHost.getHostString());
+                connection.isOnlineMode(), connection.getVersion(), virtualHost == null ? null : virtualHost.getHostString());
     }
 
     @EventHandler

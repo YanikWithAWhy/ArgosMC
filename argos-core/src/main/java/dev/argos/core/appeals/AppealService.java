@@ -6,6 +6,7 @@ import dev.argos.core.CoreProperties;
 import dev.argos.core.audit.AuditLog;
 import dev.argos.core.connections.RequestException;
 import dev.argos.core.notify.Notifications;
+import dev.argos.core.players.PlayerDirectory;
 import dev.argos.core.punishments.PunishmentPublisher;
 import dev.argos.core.punishments.PunishmentRepository;
 import dev.argos.core.punishments.PunishmentService;
@@ -14,7 +15,10 @@ import dev.argos.core.staff.StaffAlerts;
 import dev.argos.core.staff.StaffDirectory;
 import dev.argos.core.support.Sql;
 import dev.argos.core.support.ThrottleKeys;
+import dev.argos.protocol.AppealCode;
 import dev.argos.protocol.PunishmentType;
+import dev.argos.protocol.rpc.AppealCodeRequest;
+import dev.argos.protocol.rpc.AppealCodeResult;
 import dev.argos.protocol.rpc.AppealRequest;
 import dev.argos.protocol.rpc.AppealResult;
 import dev.argos.protocol.rpc.ErrorCodes;
@@ -23,6 +27,7 @@ import dev.argos.protocol.rpc.RevokeRequest;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
@@ -37,9 +42,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Appeals against bans and mutes, when the Core has them switched on. A banned player appeals on the Core's appeal
- * page with their name and the punishment's ID, and with the same two looks up the answer later; a muted player can
- * also use {@code /appeal} in game. Each punishment can be appealed once. Accepting an appeal revokes the punishment, under
- * the usual rules for revoking.
+ * page. To get in they join the network once more: only the account's owner gets past Mojang's login check to the ban
+ * screen, and the code on it ({@link AppealCodes}) opens the page for exactly that account. A name and a ban ID would
+ * prove nothing, since both can be guessed or read off a screenshot. A muted player can also use {@code /appeal} in
+ * game. Each punishment can be appealed once. Accepting an appeal revokes the punishment, under the usual rules for
+ * revoking.
  */
 @Service
 public class AppealService {
@@ -47,33 +54,43 @@ public class AppealService {
     static final int MIN_TEXT = 20;
     static final int MAX_TEXT = 2000;
     static final int MAX_REPLY = 1000;
-    /** Requests to the public appeal page per address within the window; guessing names and IDs stays slow. */
-    static final int MAX_PUBLIC_REQUESTS = 15;
+    /** Codes tried on the public appeal page per address within the window; guessing one stays hopeless. */
+    static final int MAX_CODES = 15;
+    /** Punishments on the appeal page; nobody has more in force or appealed. */
+    private static final int MAX_SHOWN = 50;
     static final Duration PUBLIC_WINDOW = Duration.ofMinutes(15);
 
     public enum Status {
         OPEN, ACCEPTED, REJECTED
     }
 
-    /** What a player sees of their appeal. */
-    public record State(long punishmentId, String type, Status status, String reply, Instant createdAt,
-            Instant decidedAt) {
+    /** What a player sees of their appeal: never who decided it, nor the staff's note. */
+    public record State(Status status, String text, String reply, Instant createdAt, Instant decidedAt) {
     }
 
     /**
-     * What the appeal page shows for a name and punishment ID.
+     * One of the player's own punishments on the appeal page.
      *
      * @param reasons the catalogue reasons of the punishment
      * @param endsAt {@code null} for a permanent one
+     * @param active whether it is still in force
      * @param notAppealable why it cannot be appealed, or {@code null} if it can; only while there is no appeal yet
      * @param appeal the appeal, if there is one
      */
-    public record Lookup(long punishmentId, String type, List<String> reasons, Instant endsAt, String notAppealable,
-            State appeal) {
+    public record OwnPunishment(long id, String type, List<String> reasons, Instant startsAt, Instant endsAt,
+            boolean active, String notAppealable, State appeal) {
     }
 
-    private record Appealed(long id, UUID target, String name, PunishmentType type, Instant endsAt,
+    /** The appeal page of a player: everything in force against them, and what they appealed before. */
+    public record Own(String name, List<OwnPunishment> punishments) {
+    }
+
+    private record Appealed(long id, UUID target, String name, PunishmentType type, Instant startsAt, Instant endsAt,
             Instant revokedAt) {
+
+        boolean active() {
+            return revokedAt == null && (endsAt == null || endsAt.isAfter(Instant.now()));
+        }
     }
 
     private final JdbcClient jdbc;
@@ -85,12 +102,17 @@ public class AppealService {
     private final CoreProperties properties;
     private final Notifications notifications;
     private final StaffDirectory staff;
+    private final AppealCodes codes;
+    private final PlayerDirectory players;
     private final Map<String, Deque<Instant>> requests = new ConcurrentHashMap<>();
     private final Inbox inbox;
 
     AppealService(JdbcClient jdbc, PunishmentService punishments, PunishmentRepository stored,
             PunishmentPublisher publisher, StaffAlerts alerts, AuditLog audit, CoreProperties properties,
-            Notifications notifications, StaffDirectory staff, Inbox inbox) {
+            Notifications notifications, StaffDirectory staff, Inbox inbox, AppealCodes codes,
+            PlayerDirectory players) {
+        this.codes = codes;
+        this.players = players;
         this.inbox = inbox;
         this.staff = staff;
         this.jdbc = jdbc;
@@ -107,29 +129,72 @@ public class AppealService {
         return properties.appeals().enabled();
     }
 
-    /** The punishment with this ID, if it belongs to this name, and its appeal if there is one. */
-    public Lookup lookup(String name, long punishmentId, String address) {
+    /** Remembers the code a banned player sees right now, from the server that just turned them away. */
+    AppealCodeResult expect(AppealCodeRequest request) {
         requireEnabled();
-        throttle(address);
-        Appealed punishment = owned(name, punishmentId);
-        Optional<State> appeal = stateOf(punishmentId);
-        PunishmentInfo info = stored.info(punishmentId);
-        return new Lookup(punishmentId, punishment.type().name(), info.reasons(), punishment.endsAt(),
-                appeal.isPresent() ? null : whyNot(punishment), appeal.orElse(null));
+        Instant validUntil = codes.add(request.player(), request.code(), AppealCode.VALID)
+                .orElseThrow(() -> new RequestException(ErrorCodes.INVALID_REQUEST, "This is not an appeal code"));
+        return new AppealCodeResult(validUntil.toEpochMilli());
     }
 
-    /** An appeal from the appeal page. */
-    @Transactional
-    public State submit(String name, long punishmentId, String text, String address) {
+    /**
+     * Checks the code from a ban screen and uses it up.
+     *
+     * @return whose ban screen showed it
+     */
+    public UUID enter(String code, String address) {
         requireEnabled();
         throttle(address);
-        Appealed punishment = owned(name, punishmentId);
+        return codes.redeem(code).orElseThrow(() -> new RequestException(ErrorCodes.NOT_FOUND,
+                "This code does not work. Each one works once and for " + AppealCode.VALID.toMinutes()
+                        + " minutes, so join the server again to get a new one"));
+    }
+
+    /** What the appeal page shows a player who proved who they are; empty if the Core does not know them. */
+    public Optional<Own> own(UUID player) {
+        return players.find(player).map(known -> {
+            List<Appealed> shown = jdbc.sql("""
+                    SELECT p.id, p.target_uuid, pl.name, p.type, p.starts_at, p.ends_at, p.revoked_at
+                    FROM punishments p JOIN players pl ON pl.uuid = p.target_uuid
+                    LEFT JOIN appeals a ON a.punishment_id = p.id
+                    WHERE p.target_uuid = ? AND p.type IN ('BAN', 'IP_BAN', 'SECURITY_BAN', 'MUTE')
+                      AND (a.id IS NOT NULL OR p.revoked_at IS NULL AND (p.ends_at IS NULL OR p.ends_at > now()))
+                    ORDER BY p.starts_at DESC, p.id DESC LIMIT ?
+                    """)
+                    .params(player, MAX_SHOWN)
+                    .query((rs, row) -> appealed(rs))
+                    .list();
+            return new Own(known.name(), shown.stream()
+                    // What still keeps them out comes first.
+                    .sorted(Comparator.comparing(punishment -> punishment.active() ? 0 : 1))
+                    .map(punishment -> {
+                        State appeal = stateOf(punishment.id()).orElse(null);
+                        return new OwnPunishment(punishment.id(), punishment.type().name(),
+                                stored.info(punishment.id()).reasons(), punishment.startsAt(), punishment.endsAt(),
+                                punishment.active(), appeal == null ? whyNot(punishment) : null, appeal);
+                    })
+                    .toList());
+        });
+    }
+
+    /** An appeal from the appeal page, by the player who proved that the account is theirs. */
+    @Transactional
+    public void submit(UUID player, long punishmentId, String text) {
+        requireEnabled();
+        Appealed punishment = jdbc.sql("""
+                SELECT p.id, p.target_uuid, pl.name, p.type, p.starts_at, p.ends_at, p.revoked_at FROM punishments p
+                JOIN players pl ON pl.uuid = p.target_uuid
+                WHERE p.id = ? AND p.target_uuid = ?
+                """)
+                .params(punishmentId, player)
+                .query((rs, row) -> appealed(rs))
+                .optional()
+                .orElseThrow(() -> new RequestException(ErrorCodes.NOT_FOUND, "This is not a punishment of yours"));
         String why = whyNot(punishment);
         if (why != null) {
             throw new RequestException(ErrorCodes.INVALID_REQUEST, why);
         }
         insert(punishment, "WEB", text);
-        return stateOf(punishmentId).orElseThrow();
     }
 
     /** A muted player in game: appeals their mute with a text, or asks how the appeal stands without one. */
@@ -137,7 +202,7 @@ public class AppealService {
     public AppealResult inGame(AppealRequest request) {
         requireEnabled();
         Appealed mute = jdbc.sql("""
-                SELECT p.id, p.target_uuid, pl.name, p.type, p.ends_at, p.revoked_at FROM punishments p
+                SELECT p.id, p.target_uuid, pl.name, p.type, p.starts_at, p.ends_at, p.revoked_at FROM punishments p
                 JOIN players pl ON pl.uuid = p.target_uuid
                 WHERE p.target_uuid = ? AND p.type = 'MUTE' AND p.revoked_at IS NULL
                   AND (p.ends_at IS NULL OR p.ends_at > now())
@@ -213,19 +278,6 @@ public class AppealService {
         }
     }
 
-    private Appealed owned(String name, long punishmentId) {
-        return jdbc.sql("""
-                SELECT p.id, p.target_uuid, pl.name, p.type, p.ends_at, p.revoked_at FROM punishments p
-                JOIN players pl ON pl.uuid = p.target_uuid
-                WHERE p.id = ? AND lower(pl.name) = lower(?)
-                """)
-                .params(punishmentId, name == null ? "" : name.strip())
-                .query((rs, row) -> appealed(rs))
-                .optional()
-                .orElseThrow(() -> new RequestException(ErrorCodes.NOT_FOUND,
-                        "No ban or mute with this ID belongs to this name"));
-    }
-
     /** Why the punishment cannot be appealed, or {@code null} if it can. */
     private static String whyNot(Appealed punishment) {
         if (punishment.type() == PunishmentType.SECURITY_BAN) {
@@ -235,7 +287,7 @@ public class AppealService {
                 && punishment.type() != PunishmentType.MUTE) {
             return "Only bans and mutes can be appealed";
         }
-        if (punishment.revokedAt() != null || punishment.endsAt() != null && !punishment.endsAt().isAfter(Instant.now())) {
+        if (!punishment.active()) {
             return "This punishment is over already";
         }
         return null;
@@ -263,32 +315,27 @@ public class AppealService {
                 String.valueOf(punishment.id())), null);
         notifications.appeal(punishment.name(), type, punishment.id(), "INGAME".equals(source), written);
         inbox.toPermission(Permission.APPEALS_DECIDE, punishment.target(), "appeal", null,
-                punishment.name() + " appealed their " + type + " #" + punishment.id(), "/appeals");
+                punishment.name() + " appealed their " + type + " #" + punishment.id(), "/appeals?appeal=" + id.get());
         return id.get();
     }
 
     private Optional<State> stateOf(long punishmentId) {
         return jdbc.sql("""
-                SELECT a.punishment_id, p.type, a.status, a.reply, a.created_at, a.decided_at FROM appeals a
-                JOIN punishments p ON p.id = a.punishment_id WHERE a.punishment_id = ?
+                SELECT status, text, reply, created_at, decided_at FROM appeals WHERE punishment_id = ?
                 """)
                 .param(punishmentId)
-                .query((rs, row) -> state(rs))
+                .query((rs, row) -> new State(Status.valueOf(rs.getString("status")), rs.getString("text"),
+                        rs.getString("reply"), Sql.instant(rs, "created_at"), Sql.instant(rs, "decided_at")))
                 .optional();
-    }
-
-    private static State state(java.sql.ResultSet rs) throws java.sql.SQLException {
-        return new State(rs.getLong("punishment_id"), rs.getString("type"), Status.valueOf(rs.getString("status")),
-                rs.getString("reply"), Sql.instant(rs, "created_at"), Sql.instant(rs, "decided_at"));
     }
 
     private static Appealed appealed(java.sql.ResultSet rs) throws java.sql.SQLException {
         return new Appealed(rs.getLong("id"), rs.getObject("target_uuid", UUID.class), rs.getString("name"),
-                PunishmentType.valueOf(rs.getString("type")), Sql.instant(rs, "ends_at"),
-                Sql.instant(rs, "revoked_at"));
+                PunishmentType.valueOf(rs.getString("type")), Sql.instant(rs, "starts_at"),
+                Sql.instant(rs, "ends_at"), Sql.instant(rs, "revoked_at"));
     }
 
-    /** Counts a request to the public page; too many from one address within the window are refused. */
+    /** Counts a code tried on the public page; too many from one address within the window are refused. */
     private void throttle(String address) {
         Instant now = Instant.now();
         Deque<Instant> times = requests.computeIfAbsent(ThrottleKeys.address(address), ignored -> new ArrayDeque<>());
@@ -296,7 +343,7 @@ public class AppealService {
             while (!times.isEmpty() && !times.peekFirst().plus(PUBLIC_WINDOW).isAfter(now)) {
                 times.removeFirst();
             }
-            if (times.size() >= MAX_PUBLIC_REQUESTS) {
+            if (times.size() >= MAX_CODES) {
                 throw new RequestException(ErrorCodes.COOLDOWN, "Too many tries. Wait a few minutes.");
             }
             times.addLast(now);

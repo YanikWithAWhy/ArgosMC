@@ -98,14 +98,26 @@ public class CommandLineTools implements ApplicationRunner {
         Role role = roles.findByName(wanted).orElseThrow(() -> new IllegalArgumentException("There is no role "
                 + wanted + ". Roles: " + String.join(", ", roles.all().stream().map(Role::name).toList())));
         KnownPlayer player = player(playerName);
+        if (!role.owner()) {
+            requireNotManager(player);
+        }
         staff.assign(player.id(), role);
         System.out.println(player.name() + " is now " + role.name() + ". Servers pick this up within a minute.");
     }
 
     private void removeRole(String playerName) {
         KnownPlayer player = player(playerName);
+        requireNotManager(player);
         staff.revoke(player.id());
         System.out.println(player.name() + " has no staff role any more.");
+    }
+
+    /** Only another Manager takes that role away, in the Console. */
+    private void requireNotManager(KnownPlayer player) {
+        if (staff.roleOf(player.id()).filter(Role::owner).isPresent()) {
+            throw new IllegalArgumentException(player.name() + " is Manager. Only another Manager can change that, on "
+                    + "the Team page of the Console. If there is none, make one first with --set-role");
+        }
     }
 
     private KnownPlayer player(String name) {

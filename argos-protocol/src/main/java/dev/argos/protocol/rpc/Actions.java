@@ -46,6 +46,12 @@ public final class Actions {
     public static final String APPEAL = "appeal";
 
     /**
+     * {@link AppealCodeRequest} → {@link AppealCodeResult}. The code a banned player just got to see on their ban
+     * screen, which opens the appeal page for them. The Core takes it only from servers that check logins.
+     */
+    public static final String APPEAL_CODE = "appeal_code";
+
+    /**
      * {@link PunishmentSnapshotRequest} → {@link PunishmentSnapshot}. Every ban and mute in force, for a server whose
      * copy no longer matches the {@link PunishmentDigest}.
      */

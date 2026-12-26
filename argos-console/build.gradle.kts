@@ -1,5 +1,5 @@
 // The Console is a Vite + React app built with npm. This project only hands the build to Gradle, so that
-// ./gradlew build puts the Console into the Core's jar. Requires Node.js 22 or newer.
+// ./gradlew build puts the Console into the Core's jar. Requires Node.js 22.22 or newer.
 plugins {
     base
 }

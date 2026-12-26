@@ -9,8 +9,8 @@ import java.util.UUID;
  * {@link dev.argos.protocol.EventTypes#STAFF_NODES}.
  *
  * @param active whether roles come from nodes at all; when not, the servers check nothing
- * @param probe a node that belongs to no role: whoever has it has a wildcard such as {@code *}, so their role nodes
- *     say nothing
+ * @param probe a node that belongs to no role: whoever has it has a wildcard such as {@code *}, and counts as having
+ *     the node of every role
  * @param staff staff members whose roles come from nodes, so a server that can read permissions of offline
  *     players (LuckPerms) can check them when their permissions change
  * @param recheck check everyone now and report even unchanged results, e.g. right after switching to nodes

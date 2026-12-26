@@ -24,26 +24,36 @@ docker compose logs -f core
 The Core listens on `127.0.0.1:8080`. Put a reverse proxy with HTTPS in front of it; with Caddy, copy
 `Caddyfile.example`, put your domain in, and run Caddy. The Console is then at `https://your-domain`.
 
-## 2. Register your servers
+## 2. Set up Argos in the browser
 
-Each proxy and each game server gets a token of its own. The token is printed once:
+Open `https://your-domain/onboarding` and enter the one-time bootstrap code. The Core prints it between two thick lines
+at the end of its start output. Every start makes a new one until it is used, and this command finds the last:
 
 ```bash
-docker compose run --rm core --add-server=proxy --role=gateway
-docker compose run --rm core --add-server=lobby --role=agent
+docker compose logs core | grep -i bootstrap | tail -n 1
 ```
 
-Later you can do this in the Console under Manage, Servers.
+The setup leads you through five steps:
+
+1. Servers: add your proxy and every game server. Each gets a token of its own, shown once together with the lines for
+   its config. Section 3 says where the plugins go. The page shows each server as soon as it connects.
+2. Your player: join your network, then choose yourself from the list. You become Manager.
+3. Your access: choose a password, connect an authenticator app and keep the backup codes.
+4. Team: decide whether staff get their role from a permission node or from the Console.
+5. Rules: go through the punishments for each offence and change what does not fit.
+
+From step 4 on you can stop at any time. Sign in again to go on, or use the hint on the overview. Before that, a restart
+of the Core or a break of more than four hours asks for the bootstrap code again; your servers stay.
 
 ## 3. Install the plugins
 
-- On the proxy: `Argos-Velocity.jar` or `Argos-BungeeCord.jar` into `plugins/`. Start it once, then put the Core's
-  address (`wss://your-domain/agent`) and the proxy's token into `plugins/argos/config.properties`.
-- On every game server: `Argos-Agent.jar` into `plugins/`. Start it once, then put the address and that server's
-  token into `plugins/Argos/config.yml`.
+- On the proxy: `Argos-Velocity.jar` or `Argos-BungeeCord.jar` into `plugins/`. Start it once, then put the lines from
+  the setup into `plugins/argos/config.properties` (`plugins/Argos/config.properties` on BungeeCord).
+- On every game server: `Argos-Agent.jar` into `plugins/`. Start it once, then put that server's lines into
+  `plugins/Argos/config.yml`. Give it the name your proxy uses for it.
 - A single Paper server without proxy also sets `standalone: true` in its `config.yml`.
 
-Restart the servers. The Core's log shows each one connecting.
+Restart the servers. The setup and the Core's log show each one connecting.
 
 Guard the proxy's token (or that of a standalone server) like the keys of the Core: whoever connects with it gets the
 key behind the hashed IP addresses.
@@ -52,38 +62,47 @@ Argos stores no IP addresses, but your servers write them into their own logs. T
 `enable-player-address-logging = false` in `velocity.toml` and `log-ips=false` in every `server.properties`.
 BungeeCord logs them too; let nobody else read its logs, and delete old ones.
 
-## 4. Set up the first Console account
+## 4. Let your staff in
 
-1. Give yourself the role Manager, once you have joined:
+Staff with a role type `/console setup` in game, open the link, choose a password and connect an authenticator app. A
+Manager then approves their account in the Console. Give them `argos.console.access` on the proxy, which checks it, and
+on the game servers, where they type the command; operators have it.
 
-   ```bash
-   docker compose run --rm core --set-role=YourName --role=manager
-   ```
+## Without the browser
 
-2. Type `/console setup` in game, open the link, choose a password and connect an authenticator app. The command needs
-   the permission `argos.console.access` on the game server you are on; operators have it.
-3. During setup, enter the one-time bootstrap code from the Core's log. Every start of the Core makes a new one until
-   it is used, so take the last:
+Servers and the first Manager can also be set up on the command line. Each token is printed once:
 
-   ```bash
-   docker compose logs core | grep -i bootstrap | tail -n 1
-   ```
+```bash
+docker compose run --rm core --add-server=proxy --role=gateway
+docker compose run --rm core --add-server=lobby --role=agent
+docker compose run --rm core --set-role=YourName --role=manager     # once you have joined
+```
 
-Your staff then use `/console setup` too; a Manager approves their accounts in the Console. Give them
-`argos.console.access` on the proxy, which checks it, and on the game servers, where they type the command.
+Put the Core's address (`wss://your-domain/agent`) and the token into each plugin's config. Then type `/console setup`
+in game, open the link and enter the bootstrap code during the setup.
 
 ## Appeals
 
 Set `ARGOS_APPEALS=true` in `.env` and run `docker compose up -d` again. Banned players then appeal on
-`https://your-domain/appeal` with their name and the ban ID from the ban screen, and muted players with `/appeal`
-in game. The ban screen points to the appeal page by itself, unless the proxy's config names another place.
+`https://your-domain/appeal`, and muted players with `/appeal` in game. The ban screen points to the page by itself,
+unless `appeal` in the proxy's config names another place.
+
+To make sure that nobody appeals for someone else, the page asks for a code that only stands on the player's own ban
+screen. They get it by joining once more, and it works once, for 15 minutes. After that their browser stays signed in
+to the page for 30 days, so they can read the answer.
+
+- The code proves something only where Mojang checks the login, so the proxy needs `online-mode = true` (a standalone
+  server `online-mode=true` in `server.properties`). Without it the ban screen shows no code, and the log says why; name
+  another place to appeal in `appeal` then. Bedrock players who join through Floodgate get a code as well.
+- Someone who is only kept out by the IP ban of another account gets no code. Only the banned account can appeal.
+- Update the plugin on the proxy together with the Core. An older plugin shows no code.
 
 ## GeoIP
 
 For country, provider and VPN use of your players' connections, create a free account on
 [maxmind.com](https://www.maxmind.com/en/geolite2/signup) and a license key there. Put the account ID and the key into
 `.env` as `ARGOS_MAXMIND_ACCOUNT_ID` and `ARGOS_MAXMIND_LICENSE_KEY` and run `docker compose up -d` again. The Core
-downloads the databases and keeps them current; Manage, Status in the Console shows their date. Addresses are looked
+downloads the databases and keeps them current; Administer, Status in the Console shows their date. Addresses are looked
 up on your server, never sent to MaxMind.
 
 ## Monitoring

@@ -148,6 +148,29 @@ class ActivityApiTest extends CoreIntegrationTest {
                 "moment", Instant.now().plusSeconds(3600).toString())).code(), "no marks in the future");
     }
 
+    @Test
+    void theStoryNamesStaffWithTheirUuid() throws Exception {
+        TestPlayer target = player("Storied");
+        TestPlayer member = staffMember(TestRoles.MANAGER);
+        ConsoleHttp browser = loggedIn(member);
+        String of = "/api/players/" + target.id();
+        assertEquals(200, browser.post(of + "/notes", Map.of("body", "watch this one")).status());
+        assertEquals(200, browser.post(of + "/security-ban", Map.of("justification", "sold on a forum")).status());
+
+        JsonArray entries = browser.get(of + "/timeline?kinds=note,punishment,case").json().getAsJsonArray("entries");
+
+        assertEquals(3, entries.size(), entries.toString());
+        for (JsonElement entry : entries) {
+            JsonElement by = entry.getAsJsonObject().getAsJsonObject("data").get("by");
+            if (entry.getAsJsonObject().get("kind").getAsString().equals("case")) {
+                assertTrue(by.isJsonNull(), "Argos opened the case for the ban by itself: " + entry);
+            } else {
+                assertEquals(member.id().toString(), by.getAsJsonObject().get("id").getAsString(), entry.toString());
+                assertEquals(member.name(), by.getAsJsonObject().get("name").getAsString());
+            }
+        }
+    }
+
     private static String encode(Instant instant) {
         return URLEncoder.encode(instant.toString(), StandardCharsets.UTF_8);
     }
@@ -187,7 +210,10 @@ class ActivityApiTest extends CoreIntegrationTest {
     }
 
     private ConsoleHttp loggedIn(dev.argos.core.staff.Role role) throws Exception {
-        TestPlayer member = staffMember(role);
+        return loggedIn(staffMember(role));
+    }
+
+    private ConsoleHttp loggedIn(TestPlayer member) throws Exception {
         byte[] secret = accounts.createActive(member.id());
         ConsoleHttp browser = new ConsoleHttp(port);
         ConsoleHttp.Response started = browser.post("/api/auth/login", Map.of("name", member.name(),

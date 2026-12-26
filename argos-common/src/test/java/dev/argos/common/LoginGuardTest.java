@@ -21,8 +21,8 @@ class LoginGuardTest {
     void letsPlayersInWhileNothingIsKnownUnlessConfiguredOtherwise() {
         PunishmentCache empty = new PunishmentCache(null, new PunishmentCacheTest.SilentLogger());
 
-        assertTrue(guard(empty, true).check(UUID.randomUUID(), null).isEmpty());
-        assertFalse(guard(empty, false).check(UUID.randomUUID(), null).isEmpty());
+        assertTrue(guard(empty, true).check(UUID.randomUUID(), null, true).isEmpty());
+        assertFalse(guard(empty, false).check(UUID.randomUUID(), null, true).isEmpty());
     }
 
     @Test
@@ -31,9 +31,50 @@ class LoginGuardTest {
         PunishmentCache cache = new PunishmentCache(null, new PunishmentCacheTest.SilentLogger());
         cache.replaceAll(List.of(PunishmentCacheTest.ban(5, PunishmentType.BAN, player, null, null)));
 
-        String message = guard(cache, true).check(player, null).orElseThrow();
+        String message = guard(cache, true).check(player, null, true).orElseThrow();
 
         assertTrue(message.contains("Hacking") && message.contains("#5"), message);
+    }
+
+    @Test
+    void banScreenOffersACodeOnlyWhenTheCoreCanTakeIt() {
+        UUID player = UUID.randomUUID();
+        PunishmentCache cache = new PunishmentCache(null, new PunishmentCacheTest.SilentLogger());
+        cache.replaceAll(List.of(PunishmentCacheTest.ban(5, PunishmentType.BAN, player, null, null)));
+        Messages messages = Messages.load(directory, new PunishmentCacheTest.SilentLogger());
+        LoginGuard guard = new LoginGuard(cache, messages, true);
+
+        assertFalse(guard.check(player, null, true).orElseThrow().contains("ppeal"), "appeals are off");
+
+        messages.useAppealPage("https://argos.example.net/appeal");
+        String offline = guard.check(player, null, true).orElseThrow();
+        assertTrue(offline.contains("https://argos.example.net/appeal") && offline.contains("Join again"), offline);
+        assertFalse(offline.contains("Your code"), offline);
+    }
+
+    @Test
+    void banScreenShowsNoWayToAppealWithoutProofOfTheAccount() {
+        UUID player = UUID.randomUUID();
+        PunishmentCache cache = new PunishmentCache(null, new PunishmentCacheTest.SilentLogger());
+        cache.replaceAll(List.of(PunishmentCacheTest.ban(5, PunishmentType.BAN, player, null, null)));
+        Messages messages = Messages.load(directory, new PunishmentCacheTest.SilentLogger());
+        messages.useAppealPage("https://argos.example.net/appeal");
+
+        String denial = new LoginGuard(cache, messages, true).check(player, null, false).orElseThrow();
+
+        assertFalse(denial.contains("ppeal"), denial);
+    }
+
+    @Test
+    void someoneElsesIpBanSaysWhoCanAppealIt() {
+        Messages messages = Messages.load(directory, new PunishmentCacheTest.SilentLogger());
+        messages.useAppealPage("https://argos.example.net/appeal");
+        LoginGuard guard = new LoginGuard(new PunishmentCache(null, new PunishmentCacheTest.SilentLogger()), messages,
+                true);
+        var ban = PunishmentCacheTest.ban(5, PunishmentType.IP_BAN, UUID.randomUUID(), null, "hash");
+
+        assertTrue(guard.denial(UUID.randomUUID(), ban).contains("another account"));
+        assertFalse(guard.denial(ban.playerId(), ban).contains("another account"));
     }
 
     @Test

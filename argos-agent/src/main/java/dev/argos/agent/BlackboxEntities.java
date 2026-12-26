@@ -138,10 +138,6 @@ final class BlackboxEntities {
         return result;
     }
 
-    int tracked() {
-        return tracks.size();
-    }
-
     private static boolean kept(Entity entity) {
         return !(entity instanceof Player) && (entity instanceof LivingEntity || entity instanceof Projectile
                 || entity instanceof TNTPrimed || entity instanceof FallingBlock || entity instanceof Boat

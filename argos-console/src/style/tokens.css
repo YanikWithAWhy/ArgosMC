@@ -1,0 +1,196 @@
+/*
+ * Tokens in three steps: a theme picks hue, chroma and how dark the ground is; surfaces and inks follow from that;
+ * components only use the names in the last two blocks. Colour with a meaning (severity, outcome) never changes with
+ * the theme, so "critical" looks the same for everyone.
+ */
+@layer tokens {
+  :root {
+    color-scheme: dark;
+    --hue: 305;
+    --chroma: 0.013;
+    --base: 0.19;
+
+    --ground: oklch(var(--base) var(--chroma) var(--hue));
+    --panel: oklch(calc(var(--base) + 0.033) var(--chroma) var(--hue));
+    --raised: oklch(calc(var(--base) + 0.07) calc(var(--chroma) * 1.15) var(--hue));
+    --press: oklch(calc(var(--base) + 0.105) calc(var(--chroma) * 1.3) var(--hue));
+    --line: oklch(calc(var(--base) + 0.105) calc(var(--chroma) * 1.2) var(--hue));
+    --line-strong: oklch(max(calc(var(--base) + 0.315), 0.53) calc(var(--chroma) * 1.4) var(--hue));
+
+    --ink: oklch(0.925 0.008 var(--hue));
+    --ink-2: oklch(0.79 0.012 var(--hue));
+    --ink-3: oklch(0.715 0.014 var(--hue));
+
+    --critical: oklch(0.735 0.14 25);
+    --high: oklch(0.795 0.115 72);
+    --medium: oklch(0.755 0.085 250);
+    --low: oklch(0.715 0.014 var(--hue));
+    --good: oklch(0.785 0.1 158);
+    --critical-fill: oklch(0.735 0.14 25 / 0.14);
+    --high-fill: oklch(0.795 0.115 72 / 0.13);
+    --medium-fill: oklch(0.755 0.085 250 / 0.13);
+    --good-fill: oklch(0.785 0.1 158 / 0.13);
+    /* What a player does, in the diagram: kinds without a judgement in them */
+    --talk: oklch(0.695 0.11 188);
+    --game: oklch(0.66 0.13 300);
+    --danger-solid: oklch(0.56 0.17 25);
+    --on-danger: oklch(0.985 0.005 25);
+
+    --accent-l: 0.9;
+    --accent-c: 0.018;
+    --accent-h: var(--hue);
+    --accent: oklch(var(--accent-l) var(--accent-c) var(--accent-h));
+    --accent-hover: oklch(calc(var(--accent-l) + 0.05) var(--accent-c) var(--accent-h));
+    --on-accent: oklch(0.2 0.02 var(--accent-h));
+    --accent-fill: oklch(var(--accent-l) var(--accent-c) var(--accent-h) / 0.11);
+
+    --scrim: oklch(0.08 0.01 var(--hue) / 0.62);
+    --lift: 0 1px 0 oklch(1 0 0 / 0.04) inset, 0 18px 48px oklch(0.05 0.01 var(--hue) / 0.55);
+  }
+
+  :root[data-mode="light"] {
+    color-scheme: light;
+    --hue: 300;
+    --chroma: 0.006;
+    --base: 0.955;
+
+    --ground: oklch(var(--base) var(--chroma) var(--hue));
+    --panel: oklch(min(calc(var(--base) + 0.03), 1) calc(var(--chroma) * 0.6) var(--hue));
+    --raised: oklch(calc(var(--base) - 0.018) calc(var(--chroma) * 1.2) var(--hue));
+    --press: oklch(calc(var(--base) - 0.045) calc(var(--chroma) * 1.4) var(--hue));
+    --line: oklch(calc(var(--base) - 0.07) calc(var(--chroma) * 1.4) var(--hue));
+    --line-strong: oklch(calc(var(--base) - 0.35) calc(var(--chroma) * 2) var(--hue));
+
+    --ink: oklch(0.27 0.018 var(--hue));
+    --ink-2: oklch(0.41 0.018 var(--hue));
+    --ink-3: oklch(0.49 0.018 var(--hue));
+
+    --critical: oklch(0.5 0.175 25);
+    --high: oklch(0.49 0.105 62);
+    --medium: oklch(0.48 0.115 253);
+    --low: oklch(0.49 0.018 var(--hue));
+    --good: oklch(0.46 0.1 158);
+    --critical-fill: oklch(0.5 0.175 25 / 0.09);
+    --high-fill: oklch(0.6 0.12 70 / 0.13);
+    --medium-fill: oklch(0.48 0.115 253 / 0.09);
+    --good-fill: oklch(0.46 0.1 158 / 0.1);
+    --talk: oklch(0.59 0.108 186);
+    --game: oklch(0.5 0.15 300);
+    --danger-solid: oklch(0.5 0.175 25);
+
+    --accent-l: 0.33;
+    --accent-c: 0.03;
+    --accent-hover: oklch(calc(var(--accent-l) - 0.07) var(--accent-c) var(--accent-h));
+    --on-accent: oklch(0.985 0.004 var(--accent-h));
+    --accent-fill: oklch(var(--accent-l) var(--accent-c) var(--accent-h) / 0.08);
+
+    --scrim: oklch(0.3 0.02 var(--hue) / 0.38);
+    --lift: 0 18px 44px oklch(0.3 0.03 var(--hue) / 0.2);
+  }
+
+  /* Themes: names the Core stores for each account. The small pictures in the settings wear the same values. */
+  [data-picture-mode="dark"] { --hue: 305; --chroma: 0.013; --base: 0.19; }
+  [data-picture-mode="light"] { --hue: 300; --chroma: 0.006; --base: 0.955; }
+  :root[data-theme="darker"], [data-picture="darker"] { --base: 0.145; --chroma: 0.008; }
+  :root[data-theme="oceanic"], [data-picture="oceanic"] { --hue: 222; --chroma: 0.02; --base: 0.25; }
+  :root[data-theme="palenight"], [data-picture="palenight"] { --hue: 283; --chroma: 0.036; --base: 0.25; }
+  :root[data-theme="deep-ocean"], [data-picture="deep-ocean"] { --hue: 276; --chroma: 0.022; --base: 0.165; }
+  :root[data-mode="light"][data-theme="lighter"], [data-picture="lighter"] { --chroma: 0.002; --base: 0.975; }
+  :root[data-mode="light"][data-theme="solarized"], [data-picture="solarized"] { --hue: 92; --chroma: 0.022; --base: 0.945; }
+
+  /* Accents; "peacock" is what the Core stores for the standard one, which stays without a hue. */
+  [data-swatch="peacock"] { --accent-l: 0.9; --accent-c: 0.018; --accent-h: var(--hue); }
+  [data-mode="light"] [data-swatch="peacock"] { --accent-l: 0.33; --accent-c: 0.03; }
+  :root[data-accent="blue"], [data-swatch="blue"] { --accent-l: 0.78; --accent-c: 0.1; --accent-h: 250; }
+  :root[data-accent="indigo"], [data-swatch="indigo"] { --accent-l: 0.77; --accent-c: 0.105; --accent-h: 280; }
+  :root[data-accent="violet"], [data-swatch="violet"] { --accent-l: 0.78; --accent-c: 0.11; --accent-h: 303; }
+  :root[data-accent="plum"], [data-swatch="plum"] { --accent-l: 0.79; --accent-c: 0.1; --accent-h: 345; }
+  :root[data-accent="moss"], [data-swatch="moss"] { --accent-l: 0.8; --accent-c: 0.09; --accent-h: 135; }
+  :root[data-accent="graphite"], [data-swatch="graphite"] { --accent-l: 0.76; --accent-c: 0; }
+  :root[data-mode="light"][data-accent="blue"], [data-mode="light"] [data-swatch="blue"] { --accent-l: 0.45; --accent-c: 0.13; }
+  :root[data-mode="light"][data-accent="indigo"], [data-mode="light"] [data-swatch="indigo"] { --accent-l: 0.45; --accent-c: 0.15; }
+  :root[data-mode="light"][data-accent="violet"], [data-mode="light"] [data-swatch="violet"] { --accent-l: 0.46; --accent-c: 0.16; }
+  :root[data-mode="light"][data-accent="plum"], [data-mode="light"] [data-swatch="plum"] { --accent-l: 0.46; --accent-c: 0.14; }
+  :root[data-mode="light"][data-accent="moss"], [data-mode="light"] [data-swatch="moss"] { --accent-l: 0.43; --accent-c: 0.09; }
+  :root[data-mode="light"][data-accent="graphite"], [data-mode="light"] [data-swatch="graphite"] { --accent-l: 0.45; --accent-c: 0; }
+
+  :root[data-contrast="more"] {
+    --ink: oklch(0.99 0.002 var(--hue));
+    --ink-2: oklch(0.91 0.006 var(--hue));
+    --ink-3: oklch(0.85 0.008 var(--hue));
+    --line: oklch(calc(var(--base) + 0.3) calc(var(--chroma) * 1.2) var(--hue));
+    --line-strong: oklch(calc(var(--base) + 0.46) calc(var(--chroma) * 1.2) var(--hue));
+  }
+
+  :root[data-mode="light"][data-contrast="more"] {
+    --ink: oklch(0.14 0.01 var(--hue));
+    --ink-2: oklch(0.25 0.014 var(--hue));
+    --ink-3: oklch(0.33 0.014 var(--hue));
+    --line: oklch(calc(var(--base) - 0.27) calc(var(--chroma) * 1.4) var(--hue));
+    --line-strong: oklch(calc(var(--base) - 0.48) calc(var(--chroma) * 2) var(--hue));
+  }
+
+  :root {
+    --sans: "Atkinson Hyperlegible Next Variable", system-ui, sans-serif;
+    --mono: "Atkinson Hyperlegible Mono Variable", ui-monospace, monospace;
+
+    /* Type: a quiet scale; size and weight carry the hierarchy, not colour. */
+    --t-small: 0.8125rem;
+    --t-body: 0.9375rem;
+    --t-lead: 1.0625rem;
+    --t-title: 1.3125rem;
+    --t-page: 1.625rem;
+    --t-figure: 2.25rem;
+
+    --s-1: 0.25rem;
+    --s-2: 0.5rem;
+    --s-3: 0.75rem;
+    --s-4: 1rem;
+    --s-5: 1.5rem;
+    --s-6: 2rem;
+    --s-7: 3rem;
+
+    --control: 2.25rem;
+    --row: 2.75rem;
+    --r-mark: 3px;
+    --r-control: 6px;
+    --r-panel: 10px;
+
+    --nav-width: 14.5rem;
+    --bar-height: 3.25rem;
+
+    /*
+     * Motion: things arrive slowing down and leave speeding up, in about two thirds of the time. "quick" answers a
+     * pointer, "move" is for menus and rows, "travel" for whole panels. src/kit/motion.ts holds the same values.
+     */
+    --quick: 110ms;
+    --move: 190ms;
+    --travel: 300ms;
+    --leave: 130ms;
+    --arrive: cubic-bezier(0.2, 0.8, 0.2, 1);
+    --depart: cubic-bezier(0.4, 0, 1, 1);
+  }
+
+  :root[data-density="compact"] {
+    --t-small: 0.78125rem;
+    --t-body: 0.875rem;
+    --t-lead: 1rem;
+    --control: 2rem;
+    --row: 2.125rem;
+  }
+
+  @media (pointer: coarse) {
+    :root,
+    :root[data-density="compact"] {
+      --control: 2.75rem;
+      --row: 3rem;
+    }
+  }
+
+  :root[data-motion="reduce"] {
+    --quick: 1ms;
+    --move: 1ms;
+    --travel: 1ms;
+    --leave: 1ms;
+  }
+}

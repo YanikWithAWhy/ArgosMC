@@ -136,8 +136,7 @@ public class ConsoleAuth {
         }
         String token = setupTokens.create(actor, settings.setupLinkLifetime());
         audit.record(actor, "console_setup_link", actor, null);
-        String base = settings.publicUrl().toString().replaceAll("/+$", "");
-        return new ConsoleSetupResult(base + "/setup#" + token,
+        return new ConsoleSetupResult(settings.address() + "/setup#" + token,
                 Instant.now().plus(settings.setupLinkLifetime()).toEpochMilli());
     }
 
@@ -322,7 +321,8 @@ public class ConsoleAuth {
         return startSession(account, userAgent, null);
     }
 
-    private LoginResult startSession(Account account, String userAgent, String method) {
+    /** @param method what was used instead of password and code, or {@code null} */
+    LoginResult startSession(Account account, String userAgent, String method) {
         String token = sessions.create(account.id(), userAgent);
         accounts.recordLogin(account.id());
         throttle.succeeded(account.name());
@@ -753,7 +753,7 @@ public class ConsoleAuth {
         }
     }
 
-    private void requireAddressNotThrottled(String address, Instant now) {
+    void requireAddressNotThrottled(String address, Instant now) {
         Duration wait = throttle.waitForAddress(address, now);
         if (!wait.isZero()) {
             long minutes = Math.max(1, (wait.toSeconds() + 59) / 60);

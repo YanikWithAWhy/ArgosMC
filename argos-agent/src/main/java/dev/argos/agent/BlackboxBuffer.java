@@ -67,10 +67,6 @@ final class BlackboxBuffer {
         skin = texture;
     }
 
-    boolean hasSkin() {
-        return skin != null;
-    }
-
     synchronized void sample(long now, String playerName, String worldName, double px, double py, double pz,
             float pyaw, float ppitch, int flags, int pingMillis) {
         name = playerName;

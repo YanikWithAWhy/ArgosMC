@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -49,7 +50,7 @@ class PlayerQueries {
         if (id != null) {
             return jdbc.sql(ROW + " WHERE p.uuid = ?").param(id).query(this::row).list();
         }
-        String prefix = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+        String prefix = startsWith(text);
         return jdbc.sql(ROW + """
                  WHERE p.name ILIKE ? ESCAPE '\\'
                     OR EXISTS (SELECT 1 FROM name_history h WHERE h.player_uuid = p.uuid AND h.name ILIKE ? ESCAPE '\\')
@@ -58,6 +59,34 @@ class PlayerQueries {
                 .params(prefix, prefix, text, limit)
                 .query(this::row)
                 .list();
+    }
+
+    /**
+     * Whom the first Manager can be. Players online come first, by name, so nobody moves in the list while it is
+     * refreshed; the others follow by when they were seen last.
+     */
+    List<Views.Candidate> candidates(String query, int limit) {
+        return jdbc.sql("""
+                SELECT p.uuid, p.name, p.last_seen,
+                       EXISTS (SELECT 1 FROM console_accounts a WHERE a.staff_uuid = p.uuid) AS has_account
+                FROM players p WHERE p.name ILIKE ? ESCAPE '\\' ORDER BY p.last_seen DESC LIMIT ?
+                """)
+                .params(startsWith(query == null ? "" : query.strip()), limit)
+                .query((rs, row) -> {
+                    UUID id = rs.getObject("uuid", UUID.class);
+                    return new Views.Candidate(id, rs.getString("name"), online.isOnline(id),
+                            online.serverOf(id).orElse(null), Sql.instant(rs, "last_seen"),
+                            rs.getBoolean("has_account"));
+                })
+                .list().stream()
+                .sorted(Comparator.comparing((Views.Candidate candidate) -> !candidate.online())
+                        .thenComparing(candidate -> candidate.online() ? candidate.name().toLowerCase(Locale.ROOT) : ""))
+                .toList();
+    }
+
+    /** A LIKE pattern for names that start with the text. */
+    private static String startsWith(String text) {
+        return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
     }
 
     record Basics(UUID id, String name, String platform, Instant firstSeen, Instant lastSeen, long playtimeSeconds) {
@@ -178,7 +207,7 @@ class PlayerQueries {
         if (kinds.contains("punishment")) {
             entries.addAll(jdbc.sql("""
                     SELECT p.id, p.type, p.starts_at, p.ends_at, p.revoked_at, p.revoke_reason, p.justification,
-                           p.source, p.case_id, i.name AS issuer, r.name AS revoker,
+                           p.source, p.case_id, p.issued_by, i.name AS issuer, p.revoked_by, r.name AS revoker,
                            ARRAY(SELECT pr.name FROM unnest(p.reason_ids) WITH ORDINALITY AS u(reason_id, position)
                                  JOIN punishment_reasons pr ON pr.id = u.reason_id ORDER BY u.position) AS reasons
                     FROM punishments p
@@ -200,14 +229,14 @@ class PlayerQueries {
                         data.put("endsAt", Sql.instant(rs, "ends_at"));
                         data.put("source", rs.getString("source"));
                         data.put("caseId", rs.getObject("case_id", Long.class));
-                        data.put("by", rs.getString("issuer"));
+                        data.put("by", person(rs, "issued_by", "issuer"));
                         if (starts.isBefore(before)) {
                             both.add(new Views.TimelineEntry("punishment", starts, type + (reasons.isEmpty() ? "" : ": " + reasons),
                                     rs.getString("justification"), data));
                         }
                         if (revoked != null && revoked.isBefore(before)) {
                             Map<String, Object> revokedData = new LinkedHashMap<>(data);
-                            revokedData.put("by", rs.getString("revoker"));
+                            revokedData.put("by", person(rs, "revoked_by", "revoker"));
                             both.add(new Views.TimelineEntry("punishment", revoked, type + " #" + rs.getLong("id") + " revoked",
                                     rs.getString("revoke_reason"), revokedData));
                         }
@@ -258,7 +287,7 @@ class PlayerQueries {
         if (kinds.contains("note")) {
             entries.addAll(jdbc.sql("""
                     SELECT n.id, n.body, n.case_id, n.created_at, n.moment, COALESCE(n.moment, n.created_at) AS at,
-                           a.name AS author
+                           n.author_uuid, a.name AS author
                     FROM notes n JOIN players a ON a.uuid = n.author_uuid
                     WHERE n.player_uuid = ? AND COALESCE(n.moment, n.created_at) < ? ORDER BY at DESC LIMIT ?
                     """)
@@ -267,7 +296,7 @@ class PlayerQueries {
                         Map<String, Object> data = new LinkedHashMap<>();
                         data.put("id", rs.getLong("id"));
                         data.put("caseId", rs.getObject("case_id", Long.class));
-                        data.put("by", rs.getString("author"));
+                        data.put("by", person(rs, "author_uuid", "author"));
                         // A mark stands at the moment it marks; when it was written is kept with it.
                         boolean mark = rs.getObject("moment") != null;
                         data.put("mark", mark);
@@ -279,7 +308,8 @@ class PlayerQueries {
         }
         if (kinds.contains("case")) {
             entries.addAll(jdbc.sql("""
-                    SELECT e.case_id, e.kind, e.occurred_at, e.details->>'resolution' AS resolution, a.name AS actor
+                    SELECT e.case_id, e.kind, e.occurred_at, e.details->>'resolution' AS resolution, e.actor_uuid,
+                           a.name AS actor
                     FROM case_events e JOIN cases c ON c.id = e.case_id
                     LEFT JOIN players a ON a.uuid = e.actor_uuid
                     WHERE c.target_uuid = ? AND e.kind IN ('opened', 'verdict', 'reopened') AND e.occurred_at < ?
@@ -297,7 +327,7 @@ class PlayerQueries {
                         };
                         Map<String, Object> data = new LinkedHashMap<>();
                         data.put("caseId", caseId);
-                        data.put("by", actor);
+                        data.put("by", person(rs, "actor_uuid", "actor"));
                         return new Views.TimelineEntry("case", Sql.instant(rs, "occurred_at"), title,
                                 actor == null ? "by Argos" : "by " + actor, data);
                     })
@@ -330,8 +360,8 @@ class PlayerQueries {
         }
         if (kinds.contains("filtered")) {
             entries.addAll(jdbc.sql("""
-                    SELECT h.occurred_at, h.rule_name, h.trigger, h.text, h.detail, h.test_mode, h.actions, h.case_id,
-                           s.name AS server
+                    SELECT h.occurred_at, h.rule_id, h.rule_name, h.trigger, h.text, h.detail, h.test_mode, h.actions,
+                           h.case_id, s.name AS server
                     FROM panoptes_hits h LEFT JOIN servers s ON s.id = h.server_id
                     WHERE h.player_uuid = ? AND h.occurred_at < ? AND h.actions <> '[]'::jsonb
                     ORDER BY h.occurred_at DESC LIMIT ?
@@ -340,6 +370,8 @@ class PlayerQueries {
                     .query((rs, row) -> {
                         Map<String, Object> data = new LinkedHashMap<>();
                         data.put("server", rs.getString("server"));
+                        data.put("rule", rs.getString("rule_name"));
+                        data.put("ruleId", rs.getObject("rule_id", Long.class));
                         data.put("trigger", rs.getString("trigger"));
                         data.put("testMode", rs.getBoolean("test_mode"));
                         data.put("caseId", rs.getObject("case_id", Long.class));
@@ -362,6 +394,12 @@ class PlayerQueries {
             return new Views.Timeline(List.copyOf(page), page.getLast().at());
         }
         return new Views.Timeline(entries, null);
+    }
+
+    /** Who did something, so the Console can lead to them; {@code null} when it was Argos itself. */
+    private static Views.PlayerRef person(ResultSet rs, String uuid, String name) throws SQLException {
+        UUID id = rs.getObject(uuid, UUID.class);
+        return id == null ? null : new Views.PlayerRef(id, rs.getString(name));
     }
 
     private static final String ROW = """

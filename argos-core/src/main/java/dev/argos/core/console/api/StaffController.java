@@ -9,12 +9,9 @@ import dev.argos.core.players.KnownPlayer;
 import dev.argos.core.players.PlayerDirectory;
 import dev.argos.core.staff.Permission;
 import dev.argos.core.staff.Role;
-import dev.argos.core.staff.RoleRepository;
-import dev.argos.core.staff.RoleSettings;
 import dev.argos.core.staff.RoleSync;
 import dev.argos.core.staff.StaffDirectory;
 import dev.argos.protocol.rpc.ErrorCodes;
-import dev.argos.protocol.rpc.RoleNodes;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.UUID;
@@ -38,21 +35,19 @@ class StaffController {
 
     private final AdminQueries queries;
     private final StaffDirectory staff;
-    private final RoleRepository roles;
     private final PlayerDirectory players;
     private final ConsoleAuth auth;
     private final AuditLog audit;
     private final Access access;
     private final RoleSync roleSync;
-    private final RoleSettings roleSettings;
+    private final StaffRoles staffRoles;
 
-    StaffController(AdminQueries queries, StaffDirectory staff, RoleRepository roles, PlayerDirectory players,
-            ConsoleAuth auth, AuditLog audit, Access access, RoleSync roleSync, RoleSettings roleSettings) {
+    StaffController(AdminQueries queries, StaffDirectory staff, PlayerDirectory players, ConsoleAuth auth,
+            AuditLog audit, Access access, RoleSync roleSync, StaffRoles staffRoles) {
         this.roleSync = roleSync;
-        this.roleSettings = roleSettings;
+        this.staffRoles = staffRoles;
         this.queries = queries;
         this.staff = staff;
-        this.roles = roles;
         this.players = players;
         this.auth = auth;
         this.audit = audit;
@@ -84,7 +79,7 @@ class StaffController {
         KnownPlayer player = players.findByName(request.name().strip()).orElseThrow(() -> new RequestException(
                 ErrorCodes.UNKNOWN_PLAYER, "Nobody called " + request.name().strip()
                         + " has played here yet; they need to join once first"));
-        setRole(user, player.id(), request.roleId());
+        staffRoles.set(user, player.id(), request.roleId());
         return queries.staff();
     }
 
@@ -93,7 +88,7 @@ class StaffController {
     List<Views.StaffRow> role(ConsoleUser user, @PathVariable UUID id, @RequestBody RoleRequest request,
             HttpServletRequest http) {
         access.requireCode(user, Permission.STAFF_MANAGE, http);
-        setRole(user, id, request.roleId());
+        staffRoles.set(user, id, request.roleId());
         return queries.staff();
     }
 
@@ -101,11 +96,13 @@ class StaffController {
     @Transactional
     List<Views.StaffRow> removeRole(ConsoleUser user, @PathVariable UUID id, HttpServletRequest http) {
         access.requireCode(user, Permission.STAFF_MANAGE, http);
-        notSelf(user, id);
+        StaffRoles.notSelf(user, id);
         JsonObject details = new JsonObject();
         details.addProperty("role", staff.roleOf(id).map(Role::name).orElse(null));
         staff.revoke(id);
         audit.record(user.id(), "staff_role_removed", id, details);
+        // With roles from permission nodes, the nodes of a former Manager count from now on.
+        roleSync.recheck();
         return queries.staff();
     }
 
@@ -114,7 +111,7 @@ class StaffController {
     @Transactional
     List<Views.StaffRow> approveRole(ConsoleUser user, @PathVariable UUID id, HttpServletRequest http) {
         access.requireCode(user, Permission.STAFF_MANAGE, http);
-        notSelf(user, id);
+        StaffRoles.notSelf(user, id);
         roleSync.approve(user.id(), id);
         return queries.staff();
     }
@@ -131,7 +128,7 @@ class StaffController {
     @Transactional
     List<Views.StaffRow> approve(ConsoleUser user, @PathVariable UUID id, HttpServletRequest http) {
         access.requireCode(user, Permission.STAFF_MANAGE, http);
-        notSelf(user, id);
+        StaffRoles.notSelf(user, id);
         auth.approve(user.id(), id);
         return queries.staff();
     }
@@ -159,31 +156,5 @@ class StaffController {
         access.requireCode(user, Permission.STAFF_MANAGE, http);
         auth.reset(user.id(), id);
         return queries.staff();
-    }
-
-    private void setRole(ConsoleUser user, UUID id, Long roleId) {
-        if (roleId == null) {
-            throw new RequestException(ErrorCodes.INVALID_REQUEST, "Choose a role");
-        }
-        Role role = roles.find(roleId).orElseThrow(() -> new RequestException(ErrorCodes.INVALID_REQUEST,
-                "This role does not exist any more"));
-        if (roleSettings.nodes() && !role.owner()) {
-            throw new RequestException(ErrorCodes.INVALID_REQUEST, "Roles come from permission nodes: give "
-                    + RoleNodes.PREFIX + roles.node(role.id()).orElse("?")
-                    + " with your permission plugin, or switch the source of roles under Roles");
-        }
-        notSelf(user, id);
-        players.find(id).orElseThrow(() -> new RequestException(ErrorCodes.UNKNOWN_PLAYER, "Unknown player"));
-        JsonObject details = new JsonObject();
-        staff.roleOf(id).ifPresent(previous -> details.addProperty("from", previous.name()));
-        staff.assign(id, role);
-        details.addProperty("role", role.name());
-        audit.record(user.id(), "staff_role_set", id, details);
-    }
-
-    private static void notSelf(ConsoleUser user, UUID id) {
-        if (user.id().equals(id)) {
-            throw new RequestException(ErrorCodes.INVALID_REQUEST, "Ask another Manager to change your own access");
-        }
     }
 }
