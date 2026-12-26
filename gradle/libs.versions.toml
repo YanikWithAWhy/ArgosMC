@@ -1,6 +1,6 @@
 [versions]
 # Compiled against the oldest supported Minecraft version (1.21); runs on 26.x as well.
-spigot = "1.21.11-R0.2-SNAPSHOT"
+spigot = "26.2-R0.1-SNAPSHOT"
 floodgate = "2.2.5-SNAPSHOT"
 grim-api = "1.6.0.12"
 packetevents = "2.14.0"
